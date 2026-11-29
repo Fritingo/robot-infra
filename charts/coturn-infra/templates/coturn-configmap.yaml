@@ -2,6 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "coturn-infra.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "coturn-infra.labels" . | nindent 4 }}
 data:

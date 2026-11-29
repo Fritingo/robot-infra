@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>實戰嘗試紀錄與排解大全 — Robot-Infra v5</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="index.html">
+      <div class="brand-logo">R5</div>
+      <div>
+        <div class="brand-title">Robot-Infra v5</div>
+        <div class="brand-sub">多頁式技術與操作手冊</div>
+      </div>
+    </a>
+    <div class="nav-group-label">文件導覽</div>
+    <ul class="nav-list">
+      <li><a href="index.html">1. 系統總架構與元件功能</a></li>
+      <li><a href="minimal-start.html">2. 最小啟動方案（Minimal Start）</a></li>
+      <li><a href="k8s-architecture.html">3. K8s 功能地圖與 Namespace 隔離</a></li>
+      <li><a href="operations.html">4. 各環境操作與測試指令大全</a></li>
+      <li><a href="verification.html">5. 端對端功能驗證指南</a></li>
+      <li><a href="lessons-and-troubleshooting.html">6. 實戰嘗試紀錄與排解大全</a></li>
+      <li><a href="reference.html">7. 參數字典・安全與 CVE 報告</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <button id="themeToggle" class="btn" style="flex:1">淺色／深色</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h1>6. 實戰嘗試紀錄與排解大全（10 大真實踩坑與解法）</h1>
+      <p>完整記錄在 RTX 4070 Ti SUPER + Ubuntu 24.04 + kubeadm K8s v1.31 單節點環境實際嘗試與驗證過的問題、根因與永久解法。</p>
+    </div>
+
+    <section>
+      <details open>
+        <summary>1. Helm <code>NetworkPolicy</code> 報 <code>ipBlock.except: must be a strict subset of cidr</code></summary>
+        <div class="details-body"><strong>根因：</strong>將 <code>10.244.0.0/16</code> 與 <code>169.254.169.254/32</code> 無條件塞入所有 <code>allowedEgressCidrs</code>（如 <code>172.16.0.0/12</code>）。<br/><strong>解法：</strong>於 <code>_helpers.tpl</code> 新增 <code>cidrIsStrictSubset</code> 過濾，且 <code>networkPolicy.enabled</code> 預設改為 <code>false</code>。</div>
+      </details>
+      <details>
+        <summary>2. RTX 4070 Ti SUPER 不支援 MIG，且無 StorageClass</summary>
+        <div class="details-body"><strong>解法：</strong><code>k8s/base/deployment.yaml</code> 改為通用 <code>nvidia.com/gpu: 1</code>（MIG 抽成可插拔積木）；<code>pvc.yaml</code> 省略 <code>storageClassName</code> 自動沿用 <code>local-path</code>。</div>
+      </details>
+      <details>
+        <summary>3. <code>ingress-nginx</code> 升級 <code>hostNetwork: true</code> 後 Admission Webhook 拒絕連線，且 <code>dio</code> Ingress CLASS 為 <code>&lt;none&gt;</code></summary>
+        <div class="details-body"><strong>解法：</strong>單節點 <code>hostNetwork</code> 安裝時加上 <code>--set controller.admissionWebhooks.enabled=false</code> 與 <code>--set controller.watchIngressWithoutClass=true</code>。</div>
+      </details>
+      <details>
+        <summary>4. 桌面跳出 <code>/home/ubuntu/.local/share/user-places.xbel: Permission denied</code></summary>
+        <div class="details-body"><strong>根因：</strong>Kubelet 掛載第二 PVC（<code>/home/ubuntu/.local/share/containers</code>）時以 <code>root:root</code> 建立上層 <code>.local</code> 與 <code>.local/share</code>。<br/><strong>解法：</strong>v5 <code>init-perms.sh</code> 自動遞迴將 <code>.local</code>、<code>.local/share</code>、<code>.local/state</code> 改回 <code>ubuntu:ubuntu</code>。</div>
+      </details>
+      <details>
+        <summary>5. <code>mig-podman run</code> 報 <code>mount proc: Operation not permitted</code> 或 <code>--device ://nvidia.com</code> 錯誤</summary>
+        <div class="details-body"><strong>解法：</strong>K8s 非特權 Pod 遮罩了 <code>/proc/*</code>，v5 <code>mig-podman</code> 自動偵測並注入 <code>--pid=host --cgroups=no-conmon</code>；GPU 掛載請直接用 <code>mig-podman</code>，勿用非法語法 <code>--device ://nvidia.com</code>。</div>
+      </details>
+      <details>
+        <summary>6. WebSocket SSH 連線失敗（<code>-t</code>、<code>dio@</code>、<code>https://</code>、<code>pam_limits.so</code>）</summary>
+        <div class="details-body"><strong>解法：</strong>帳號須為 <code>ubuntu</code>；<code>websocat</code> 須用 <code>--binary --exit-on-eof -k</code>（不可用 <code>-t</code>）；v5 已註解 <code>pam_limits.so</code> 並加上 <code>--ping-interval 30</code> 與 <code>/tmp/pod-robotics.env</code>。</div>
+      </details>
+      <details>
+        <summary>7. ROS 2 所有 Domain 被打通，跨 Pod 未開 Zenoh 卻互相看到 Topic</summary>
+        <div class="details-body"><strong>根因：</strong>單節點 Flannel 上所有 Pod 同處一個 L2 網段，Fast DDS 預設會送 <code>SUBNET</code> 多播。<br/><strong>解法：</strong>v5 新增 <code>config/fastdds.xml</code> 硬鎖 <code>127.0.0.1</code> + <code>SHM</code>，物理封鎖 <code>eth0</code>，跨 Pod 強制只走經 Basic Auth + <code>--allow</code> 卡控的 Zenoh。</div>
+      </details>
+      <details>
+        <summary>8. WebRTC UDP Mux (50001) 從本機瀏覽器連不通或重建撞埠</summary>
+        <div class="details-body"><strong>解法：</strong>同台主機連自己 <code>hostPort</code> 易受 iptables hairpin 影響，請改用區網另一台電腦測試並開 <code>chrome://webrtc-internals</code>；重開機殘留的 <code>UnexpectedAdmissionError</code> Pod 須刪除釋放 <code>hostPort</code>。</div>
+      </details>
+      <details>
+        <summary>9. 主機重開機後 <code>kubectl</code> 連線 <code>6443</code> 被拒</summary>
+        <div class="details-body"><strong>解法：</strong><code>/etc/fstab</code> 重啟後重新掛載 <code>/swap.img</code> 導致 kubelet 失敗，執行 <code>sudo swapoff -a &amp;&amp; sudo sed -i '/swap/s/^/#/' /etc/fstab &amp;&amp; sudo systemctl restart kubelet</code>。</div>
+      </details>
+      <details>
+        <summary>10. 本機 <code>docker push</code> 出現 <code>permission denied</code> 連 <code>/var/run/docker.sock</code></summary>
+        <div class="details-body"><strong>解法：</strong>將 <code>dio</code> 加入 <code>docker</code> 群組（<code>sudo usermod -aG docker dio</code>）或使用 <code>sudo DOCKER_CONFIG=/home/dio/.docker docker buildx build ... --push</code> 沿用已登入的 DockerHub 憑證。</div>
+      </details>
+    </section>
+
+    <div class="pager">
+      <a class="btn" href="verification.html">← 上一頁：5. 端對端功能驗證指南</a>
+      <a class="btn" href="reference.html">下一頁：7. 參數字典・安全與 CVE 報告 →</a>
+    </div>
+  </main>
+  <script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>K8s 功能地圖與 Namespace 隔離 — Robot-Infra v5</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="index.html">
+      <div class="brand-logo">R5</div>
+      <div>
+        <div class="brand-title">Robot-Infra v5</div>
+        <div class="brand-sub">多頁式技術與操作手冊</div>
+      </div>
+    </a>
+    <div class="nav-group-label">文件導覽</div>
+    <ul class="nav-list">
+      <li><a href="index.html">1. 系統總架構與元件功能</a></li>
+      <li><a href="minimal-start.html">2. 最小啟動方案（Minimal Start）</a></li>
+      <li><a href="k8s-architecture.html">3. K8s 功能地圖與 Namespace 隔離</a></li>
+      <li><a href="operations.html">4. 各環境操作與測試指令大全</a></li>
+      <li><a href="verification.html">5. 端對端功能驗證指南</a></li>
+      <li><a href="lessons-and-troubleshooting.html">6. 實戰嘗試紀錄與排解大全</a></li>
+      <li><a href="reference.html">7. 參數字典・安全與 CVE 報告</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <button id="themeToggle" class="btn" style="flex:1">淺色／深色</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h1>3. K8s 各項功能與對應文件地圖 &amp; Helm Namespace 隔離保證</h1>
+      <p>明確標示每一項 Kubernetes 功能對應的專案檔案，並驗證 <code>helm install</code> 影響範圍 100% 僅限指定 Namespace。</p>
+    </div>
+
+    <section>
+      <h2><span class="sec-num">1</span>Helm Install 影響範圍保證（0 Cluster-Scoped 資源）</h2>
+      <div class="callout ok">
+        <strong>嚴格隔離保證：</strong>本專案全部 3 個 Helm Chart（<code>charts/robotics-infra</code>、<code>charts/selkies-user</code>、<code>charts/coturn-infra</code>）的所有模板均已明確寫入 <code>namespace: {{ .Release.Namespace }}</code>，且 <strong>0 個 Cluster-Scoped 資源</strong>（不包含任何 <code>Namespace</code>、<code>ClusterRole</code>、<code>ClusterRoleBinding</code>、<code>StorageClass</code>、<code>IngressClass</code>、<code>CRD</code> 或 <code>Webhook</code>）。
+      </div>
+      <div class="code-block">
+        <div class="code-header"><span>一鍵稽核全部 Helm Charts 是否 100% 僅影響指定 Namespace</span><button class="copy-btn">複製</button></div>
+        <pre><code>./deploy/verify-helm-namespace-scope.sh ns-audit-test
+# 預期輸出：
+# [OK] charts/robotics-infra (全功能開啟): 共 16 個資源，0 個 Cluster-Scoped，100% 鎖定 namespace=ns-audit-test
+# [OK] charts/selkies-user (dio + podman + monitoring): 共 7 個資源，0 個 Cluster-Scoped，100% 鎖定 namespace=ns-audit-test
+# [OK] charts/coturn-infra: 共 3 個資源，0 個 Cluster-Scoped，100% 鎖定 namespace=ns-audit-test
+# [PASS] 全部 Helm Charts 嚴格通過單一 Namespace (ns-audit-test) 隔離稽核！</code></pre>
+      </div>
+      <div class="callout warn">
+        <strong>節點共用資源提醒：</strong><code>charts/selkies-user</code> 若使用預設 <code>webrtc-udp-mux</code> 會在節點開啓單一 UDP <code>hostPort</code>（預設 <code>50001</code>）；<code>charts/coturn-infra</code> 若啟用會使用 <code>hostNetwork: true</code>。叢集前置元件（<code>gpu-operator</code>、<code>local-path-provisioner</code>、<code>ingress-nginx</code>）皆獨立於本 Chart 之外，絕不會被本 Chart 覆寫。
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">2</span>K8s 全功能 ↔ 對應專案檔案完整地圖</h2>
+      <div class="filter-bar">
+        <input id="tableFilter" class="param-filter" type="search" placeholder="篩選功能、檔案路徑或開關（例如：zenoh、mig、apparmor、seccomp、monitoring）..." />
+        <span id="tableFilterCount" class="param-count"></span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="filterable-table">
+          <thead><tr><th>K8s 功能模組</th><th>對應專案檔案</th><th>影響範圍</th><th>預設狀態 / 說明</th></tr></thead>
+          <tbody>
+            <tr><td><strong>離線 RTC ConfigMap</strong></td><td><code>charts/robotics-infra/templates/rtc-configmap.yaml</code></td><td>指定 Namespace</td><td>預設啟用（禁止連外網 STUN）</td></tr>
+            <tr><td><strong>Namespace LimitRange / Quota</strong></td><td><code>charts/robotics-infra/templates/limitrange.yaml</code><br/><code>charts/robotics-infra/templates/resourcequota.yaml</code></td><td>指定 Namespace</td><td>LimitRange 預設啟用；ResourceQuota 選配</td></tr>
+            <tr><td><strong>租戶 NetworkPolicy</strong></td><td><code>charts/robotics-infra/templates/networkpolicy.yaml</code></td><td>指定 Namespace</td><td>預設 <code>false</code>（Calico/Cilium 可開 <code>true</code>）</td></tr>
+            <tr><td><strong>認證版共用 Zenoh Hub</strong></td><td><code>charts/robotics-infra/templates/zenoh-hub-deployment.yaml</code><br/><code>charts/robotics-infra/templates/zenoh-hub-secret.yaml</code></td><td>指定 Namespace</td><td>選配 <code>rosZenohHub.enabled=true</code>，佔 0 GPU</td></tr>
+            <tr><td><strong>Prometheus / Grafana 整合</strong></td><td><code>charts/robotics-infra/templates/monitoring-configmap.yaml</code><br/><code>charts/robotics-infra/templates/monitoring-prometheus-operator.yaml</code></td><td>指定 Namespace</td><td>Exporter ConfigMap 預設啟用；CR 選配</td></tr>
+            <tr><td><strong>共用 Coturn 中繼</strong></td><td><code>charts/coturn-infra/templates/*</code><br/><code>charts/robotics-infra/templates/coturn-*.yaml</code></td><td>指定 Namespace</td><td>選配（<code>coturn.enabled=false</code>）</td></tr>
+            <tr><td><strong>Helm 使用者範本</strong></td><td><code>charts/selkies-user/templates/*</code></td><td>指定 Namespace</td><td>含 Deployment / PVC / Service / Ingress / Secret</td></tr>
+            <tr><td><strong>Kustomize 共用基底</strong></td><td><code>k8s/base/{deployment,pvc,service,ingress}.yaml</code></td><td>指定 Namespace</td><td>通用 <code>nvidia.com/gpu: 1</code> + <code>gpu.capability/rtx-gfx</code></td></tr>
+            <tr><td><strong>AppArmor 放行 UserNS</strong></td><td><code>k8s/components/apparmor-unconfined/</code></td><td>單一使用者 Pod</td><td>Ubuntu 24.04 必開（<code>dio</code>、<code>alice</code> 已啟用）</td></tr>
+            <tr><td><strong>跨 Pod ROS 2 Hub 注入</strong></td><td><code>k8s/components/cross-pod-ros/</code></td><td>單一使用者 Pod</td><td>注入 <code>ws://robotics-infra-zenoh-hub:7448</code></td></tr>
+            <tr><td><strong>純 CPU 模式（無 GPU）</strong></td><td><code>k8s/components/gpu-none/</code></td><td>單一使用者 Pod</td><td>移除 GPU 與 <code>gfx</code> 標籤，啟用軟體渲染</td></tr>
+            <tr><td><strong>RTX PRO 6000 MIG 切片</strong></td><td><code>k8s/components/gpu-mig-1g-24gb-gfx/</code><br/><code>k8s/components/gpu-mig-2g-48gb-gfx/</code></td><td>單一使用者 Pod</td><td>切換為 <code>1g.24gb.gfx</code> 或 <code>2g.48gb.gfx</code></td></tr>
+            <tr><td><strong>PRO 6000 節點鎖定</strong></td><td><code>k8s/components/node-pin-pro6000/</code></td><td>單一使用者 Pod</td><td>多卡混部排除 H200/H100/A100/B300</td></tr>
+            <tr><td><strong>動態 NodePort 備案</strong></td><td><code>k8s/components/service-nodeport/</code></td><td>單一使用者 Svc</td><td>無 Ingress 環境測試用</td></tr>
+            <tr><td><strong>客製 Seccomp / TUN / 監控</strong></td><td><code>k8s/components/seccomp-podman-localhost/</code><br/><code>k8s/components/smarter-device-tun/</code><br/><code>k8s/components/monitoring/</code></td><td>單一使用者 Pod</td><td>依生產資安與監控需求按需啟用</td></tr>
+            <tr><td><strong>純 TCP WebSockets / Isaac</strong></td><td><code>k8s/components/transport-websockets/</code><br/><code>k8s/components/shared-isaac-sim/</code></td><td>單一使用者 Pod</td><td>封鎖 UDP 或掛載唯讀 Isaac Sim 6.2</td></tr>
+            <tr><td><strong>使用者生命週期 CLI</strong></td><td><code>deploy/manage-user.sh</code><br/><code>deploy/verify-helm-namespace-scope.sh</code></td><td>本機維運腳本</td><td><code>preflight</code> / <code>create</code> / <code>apply</code> / <code>hibernate</code> / <code>wake</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="pager">
+      <a class="btn" href="minimal-start.html">← 上一頁：2. 最小啟動方案</a>
+      <a class="btn" href="operations.html">下一頁：4. 各環境操作與測試指令大全 →</a>
+    </div>
+  </main>
+  <script src="assets/app.js"></script>
+</body>
+</html>

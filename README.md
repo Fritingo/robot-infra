@@ -4,8 +4,9 @@
 
 本專案提供一套專為**完全離線純內網（Air-Gapped）**、**單一 Ingress IP 受限環境**與**多型號 GPU 混部叢集（共存 H200 / H100 / A100 / B300，嚴格僅觸及 RTX PRO 6000 且更新絕不中斷既有服務）**設計的生產級 Kubernetes 多使用者機器人開發平台。
 
-> 線上互動式專案架構與全參數說明頁（GitHub Pages）：**https://fritingo.github.io/robot-infra/**
-> 離線環境亦可直接以瀏覽器開啟 [project-overview.html](./project-overview.html) 或 [docs/index.html](./docs/index.html)（純單檔 HTML，零外部 CDN 依賴）。
+> 線上多頁式技術與操作手冊（GitHub Pages）：**https://fritingo.github.io/robot-infra/**
+> - [1. 系統總架構](./docs/index.html) | [2. 最小啟動方案](./docs/minimal-start.html) | [3. K8s 功能地圖與 Namespace 隔離](./docs/k8s-architecture.html) | [4. 操作與測試指令大全](./docs/operations.html) | [5. 端對端驗證指南](./docs/verification.html) | [6. 實戰排解大全](./docs/lessons-and-troubleshooting.html) | [7. 參數字典與 CVE](./docs/reference.html)
+> - Helm Namespace 隔離稽核：`./deploy/verify-helm-namespace-scope.sh`
 
 ---
 

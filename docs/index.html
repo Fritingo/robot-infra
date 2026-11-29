@@ -3,421 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台完整技術與操作手冊</title>
-  <style>
-    :root {
-      --bg: #0b1020;
-      --bg-elev: #121931;
-      --bg-card: #161f3d;
-      --bg-code: #0c1224;
-      --border: #25325c;
-      --text: #e6ecff;
-      --text-muted: #98a6cc;
-      --accent: #38bdf8;
-      --accent-2: #818cf8;
-      --green: #34d399;
-      --amber: #fbbf24;
-      --red: #f87171;
-      --purple: #c084fc;
-      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-      --radius: 14px;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", Roboto, Helvetica, Arial, sans-serif;
-    }
-    [data-theme="light"] {
-      --bg: #f4f7fc;
-      --bg-elev: #ffffff;
-      --bg-card: #ffffff;
-      --bg-code: #0f172a;
-      --border: #dbe3f3;
-      --text: #0f172a;
-      --text-muted: #475569;
-      --accent: #0284c7;
-      --accent-2: #4f46e5;
-      --green: #059669;
-      --amber: #d97706;
-      --red: #dc2626;
-      --purple: #7c3aed;
-      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
-    }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body {
-      margin: 0;
-      font-family: var(--sans);
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.66;
-      display: flex;
-      min-height: 100vh;
-    }
-
-    /* Sidebar */
-    .sidebar {
-      width: 290px;
-      flex-shrink: 0;
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      overflow-y: auto;
-      background: var(--bg-elev);
-      border-right: 1px solid var(--border);
-      padding: 20px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
-    }
-    .brand-logo {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      color: #fff;
-      font-size: 15px;
-      flex-shrink: 0;
-    }
-    .brand-title { font-weight: 700; font-size: 15px; line-height: 1.2; }
-    .brand-sub { font-size: 11.5px; color: var(--text-muted); }
-
-    .search-box {
-      width: 100%;
-      padding: 9px 12px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 13px;
-      outline: none;
-    }
-    .search-box:focus { border-color: var(--accent); }
-
-    .nav-group-label {
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--text-muted);
-      margin: 6px 8px 2px;
-      font-weight: 700;
-    }
-    .nav-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .nav-list a {
-      display: block;
-      padding: 6px 10px;
-      border-radius: 8px;
-      text-decoration: none;
-      color: var(--text-muted);
-      font-size: 13px;
-      transition: all 0.15s ease;
-    }
-    .nav-list a:hover, .nav-list a.active {
-      background: rgba(56, 189, 248, 0.14);
-      color: var(--accent);
-      font-weight: 600;
-    }
-    .sidebar-footer {
-      margin-top: auto;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      gap: 8px;
-    }
-    .btn {
-      cursor: pointer;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text);
-      padding: 7px 12px;
-      border-radius: 8px;
-      font-size: 12.5px;
-      font-weight: 600;
-      transition: all 0.15s ease;
-    }
-    .btn:hover { border-color: var(--accent); color: var(--accent); }
-
-    /* Main */
-    .main {
-      flex: 1;
-      min-width: 0;
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: 34px 38px 80px;
-    }
-    .hero {
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(129, 140, 248, 0.12));
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 28px 30px;
-      margin-bottom: 30px;
-      box-shadow: var(--shadow);
-    }
-    .hero h1 {
-      margin: 0 0 10px;
-      font-size: 27px;
-      line-height: 1.28;
-    }
-    .hero p { margin: 0 0 16px; color: var(--text-muted); font-size: 14.5px; }
-    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: rgba(56, 189, 248, 0.13);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      color: var(--accent);
-    }
-    .badge.green { background: rgba(52, 211, 153, 0.13); border-color: rgba(52, 211, 153, 0.35); color: var(--green); }
-    .badge.purple { background: rgba(192, 132, 252, 0.13); border-color: rgba(192, 132, 252, 0.35); color: var(--purple); }
-    .badge.amber { background: rgba(251, 191, 36, 0.13); border-color: rgba(251, 191, 36, 0.35); color: var(--amber); }
-
-    section { margin-bottom: 42px; scroll-margin-top: 20px; }
-    section.hidden-by-search { display: none; }
-    h2 {
-      font-size: 21px;
-      margin: 0 0 14px;
-      padding-bottom: 8px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    h2 .sec-num {
-      display: inline-grid;
-      place-items: center;
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 800;
-      background: rgba(56, 189, 248, 0.16);
-      color: var(--accent);
-      flex-shrink: 0;
-    }
-    h3 { font-size: 16.5px; margin: 20px 0 10px; }
-
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      box-shadow: var(--shadow);
-    }
-    .card h4 { margin: 0 0 8px; font-size: 15px; }
-    .card p { margin: 0; color: var(--text-muted); font-size: 13.5px; }
-    .metric { font-size: 28px; font-weight: 800; margin: 6px 0 4px; color: var(--accent); }
-    .metric.green { color: var(--green); }
-
-    .callout {
-      border-radius: 12px;
-      padding: 14px 18px;
-      margin: 14px 0;
-      font-size: 13.5px;
-      border-left: 4px solid var(--accent);
-      background: rgba(56, 189, 248, 0.08);
-    }
-    .callout.warn { border-left-color: var(--amber); background: rgba(251, 191, 36, 0.09); }
-    .callout.ok { border-left-color: var(--green); background: rgba(52, 211, 153, 0.09); }
-
-    .table-wrap {
-      overflow-x: auto;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--bg-card);
-      margin-bottom: 14px;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 13.2px; }
-    th, td {
-      padding: 10px 13px;
-      text-align: left;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }
-    th {
-      background: rgba(56, 189, 248, 0.07);
-      font-weight: 700;
-      font-size: 12.2px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-      white-space: nowrap;
-    }
-    tr:last-child td { border-bottom: none; }
-    tr.hidden-row { display: none; }
-    .table-wrap.hidden-row { display: none; }
-    h3.hidden-row { display: none; }
-
-    code {
-      font-family: var(--mono);
-      font-size: 12.5px;
-      background: rgba(129, 140, 248, 0.14);
-      padding: 2px 6px;
-      border-radius: 6px;
-    }
-    .code-block {
-      position: relative;
-      background: var(--bg-code);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      margin: 12px 0;
-      overflow: hidden;
-    }
-    .code-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 7px 14px;
-      background: rgba(255, 255, 255, 0.03);
-      border-bottom: 1px solid var(--border);
-      font-size: 12px;
-      color: #94a3b8;
-    }
-    .copy-btn {
-      cursor: pointer;
-      border: 1px solid #334155;
-      background: #1e293b;
-      color: #e2e8f0;
-      padding: 3px 10px;
-      border-radius: 6px;
-      font-size: 11.5px;
-    }
-    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
-    pre {
-      margin: 0;
-      padding: 14px 16px;
-      overflow-x: auto;
-      font-family: var(--mono);
-      font-size: 12.6px;
-      line-height: 1.55;
-      color: #e2e8f0;
-    }
-
-    /* Tabs */
-    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-    .tab-btn {
-      cursor: pointer;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text-muted);
-      padding: 8px 14px;
-      border-radius: 10px;
-      font-size: 13px;
-      font-weight: 600;
-    }
-    .tab-btn.active {
-      background: rgba(56, 189, 248, 0.16);
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-    .tab-panel { display: none; }
-    .tab-panel.active { display: block; }
-
-    /* Filter Bar */
-    .filter-bar {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-      margin-bottom: 12px;
-      flex-wrap: wrap;
-    }
-    .param-filter {
-      flex: 1;
-      min-width: 240px;
-      padding: 9px 14px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text);
-      font-size: 13.5px;
-      outline: none;
-    }
-    .param-filter:focus { border-color: var(--accent); }
-    .param-count { font-size: 12.5px; color: var(--text-muted); font-weight: 600; }
-
-    /* SVG Container */
-    .diagram-box {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px;
-      overflow-x: auto;
-      box-shadow: var(--shadow);
-    }
-    .pill {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .pill.ok { background: rgba(52, 211, 153, 0.15); color: var(--green); }
-    .pill.med { background: rgba(251, 191, 36, 0.15); color: var(--amber); }
-    .pill.high { background: rgba(248, 113, 113, 0.15); color: var(--red); }
-
-    details {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px 16px;
-      margin-bottom: 10px;
-    }
-    summary { cursor: pointer; font-weight: 700; font-size: 14px; }
-    details .details-body { margin-top: 10px; font-size: 13.5px; color: var(--text-muted); }
-
-    @media (max-width: 920px) {
-      body { flex-direction: column; }
-      .sidebar { width: 100%; height: auto; position: static; }
-      .main { padding: 20px 16px 60px; }
-    }
-  </style>
+  <title>Robot-Infra v5 — 系統總架構與元件功能</title>
+  <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand">
+    <a class="brand" href="index.html">
       <div class="brand-logo">R5</div>
       <div>
         <div class="brand-title">Robot-Infra v5</div>
-        <div class="brand-sub">GPU/CPU 機器人雲端開發平台</div>
+        <div class="brand-sub">多頁式技術與操作手冊</div>
       </div>
-    </div>
-
-    <input id="searchInput" class="search-box" type="search" placeholder="全域搜尋（如 ssh、fastdds、podman、helm）..." />
-
-    <div class="nav-group-label">快速導覽</div>
-    <ul class="nav-list" id="navList">
-      <li><a href="#sec-arch">1. 系統總架構與元件功能</a></li>
-      <li><a href="#sec-quickstart">2. 快速開始（Quick Start）</a></li>
-      <li><a href="#sec-commands">3. 各環境操作與測試指令大全</a></li>
-      <li><a href="#sec-verify">4. 功能驗證（Verification）指南</a></li>
-      <li><a href="#sec-params">5. 全平台可控參數字典</a></li>
-      <li><a href="#sec-components">6. 可插拔 Kustomize 積木</a></li>
-      <li><a href="#sec-security">7. 安全基線與 CVE 修補報告</a></li>
-      <li><a href="#sec-faq">8. 離線同步與常見問題排解</a></li>
+    </a>
+    <div class="nav-group-label">文件導覽</div>
+    <ul class="nav-list">
+      <li><a href="index.html">1. 系統總架構與元件功能</a></li>
+      <li><a href="minimal-start.html">2. 最小啟動方案（Minimal Start）</a></li>
+      <li><a href="k8s-architecture.html">3. K8s 功能地圖與 Namespace 隔離</a></li>
+      <li><a href="operations.html">4. 各環境操作與測試指令大全</a></li>
+      <li><a href="verification.html">5. 端對端功能驗證指南</a></li>
+      <li><a href="lessons-and-troubleshooting.html">6. 實戰嘗試紀錄與排解大全</a></li>
+      <li><a href="reference.html">7. 參數字典・安全與 CVE 報告</a></li>
     </ul>
-
     <div class="sidebar-footer">
       <button id="themeToggle" class="btn" style="flex:1">淺色／深色</button>
     </div>
@@ -425,572 +32,123 @@
 
   <main class="main">
     <div class="hero">
-      <h1>Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發與模擬平台</h1>
+      <h1>Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台</h1>
       <p>
-        Ubuntu 24.04 + Selkies v2.2.1 EGL/Software 桌面 + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（<code>127.0.0.1</code> + SHM，全 Domain 隔離）+ 跨 Pod <code>ros-bridge</code>（Zenoh Basic Auth + <code>--allow</code> 白名單）+ Rootless Podman + WebSocket SSH + Prometheus &amp; Grafana。
+        Ubuntu 24.04 + Selkies v2.2.1 EGL/Software 桌面 + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（<code>127.0.0.1</code> + SHM，跨 Pod 全 Domain 隔離）+ 受控 Zenoh 跨 Pod 橋接（Basic Auth + <code>--allow</code> 白名單）+ Rootless Podman + WebSocket SSH + Prometheus &amp; Grafana。
       </p>
       <div class="badges">
         <span class="badge">Docker Hub: fritingo/robot-infra:v5</span>
-        <span class="badge green">ROS_DOMAIN_ID=0 統一 + 跨 Pod 全隔離</span>
+        <span class="badge green">Helm 100% 單一 Namespace 隔離</span>
         <span class="badge purple">GPU GFX + 純 CPU 混部彈性</span>
-        <span class="badge amber">Ingress 443 單一入口（Web / SSH / Zenoh）</span>
+        <span class="badge amber">ROS_DOMAIN_ID=0 統一 + 跨 Pod 隔離</span>
       </div>
     </div>
 
-    <!-- 1. System Architecture & Components -->
-    <section id="sec-arch" class="searchable">
-      <h2><span class="sec-num">1</span>系統總架構與元件功能</h2>
-
+    <section>
+      <h2><span class="sec-num">1</span>系統總架構拓撲</h2>
       <div class="diagram-box" style="margin-bottom:16px">
-        <svg viewBox="0 0 980 370" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" style="font-family:var(--sans)">
+        <svg viewBox="0 0 980 360" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
-            </marker>
-            <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
             </marker>
             <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
             </marker>
           </defs>
-
-          <!-- Client -->
           <rect x="18" y="80" width="185" height="190" rx="12" fill="rgba(56,189,248,0.10)" stroke="#38bdf8" stroke-width="1.5" />
           <text x="110" y="108" text-anchor="middle" fill="#38bdf8" font-size="13.5" font-weight="700">開發者筆電 / 瀏覽器</text>
-          <text x="110" y="136" text-anchor="middle" fill="#cbd5e1" font-size="11.5">Chrome / Edge 桌面</text>
+          <text x="110" y="136" text-anchor="middle" fill="#cbd5e1" font-size="11.5">Web 桌面（HTTPS 443）</text>
           <text x="110" y="158" text-anchor="middle" fill="#cbd5e1" font-size="11.5">SSH / VS Code Remote</text>
           <text x="110" y="180" text-anchor="middle" fill="#cbd5e1" font-size="11.5">(websocat --binary -k)</text>
-          <text x="110" y="210" text-anchor="middle" fill="#94a3b8" font-size="11">僅需連線單一 Ingress 443</text>
-          <text x="110" y="232" text-anchor="middle" fill="#94a3b8" font-size="11">+ 選配 WebRTC UDP Mux</text>
+          <text x="110" y="212" text-anchor="middle" fill="#94a3b8" font-size="11">+ 選配 WebRTC UDP Mux</text>
 
-          <!-- Ingress -->
           <rect x="250" y="95" width="175" height="160" rx="12" fill="rgba(129,140,248,0.12)" stroke="#818cf8" stroke-width="1.5" />
           <text x="337" y="124" text-anchor="middle" fill="#818cf8" font-size="13.5" font-weight="700">Ingress-NGINX (443)</text>
           <text x="337" y="152" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/ → Selkies Web (:8080)</text>
           <text x="337" y="176" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/ssh → ssh-ws (:2223)</text>
           <text x="337" y="200" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/zenoh → zenoh-ws (:7448)</text>
-          <text x="337" y="228" text-anchor="middle" fill="#94a3b8" font-size="11">TLS 終止 &amp; Host 分流</text>
 
-          <!-- User Pod dio (GPU) -->
-          <rect x="475" y="18" width="485" height="155" rx="12" fill="rgba(52,211,153,0.08)" stroke="#34d399" stroke-width="1.5" />
+          <rect x="475" y="18" width="485" height="150" rx="12" fill="rgba(52,211,153,0.08)" stroke="#34d399" stroke-width="1.5" />
           <text x="717" y="42" text-anchor="middle" fill="#34d399" font-size="13.5" font-weight="700">dio Pod（GFX + GPU・ROS_DOMAIN_ID=0・Fast DDS 鎖 127.0.0.1 + SHM）</text>
-          <rect x="495" y="56" width="140" height="96" rx="8" fill="rgba(15,23,42,0.55)" stroke="#334155" />
-          <text x="565" y="78" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">Selkies + sshd</text>
-          <text x="565" y="98" text-anchor="middle" fill="#94a3b8" font-size="11">NVENC 硬體編碼</text>
-          <text x="565" y="116" text-anchor="middle" fill="#94a3b8" font-size="11">sshd :2222 / ws :2223</text>
-          <text x="565" y="134" text-anchor="middle" fill="#94a3b8" font-size="11">RTX GPU / MIG 加速</text>
+          <text x="717" y="74" text-anchor="middle" fill="#e2e8f0" font-size="12">Selkies NVENC + Rootless sshd (:2222) + mig-podman (--pid=host --cgroups=no-conmon)</text>
+          <text x="717" y="102" text-anchor="middle" fill="#94a3b8" font-size="11.5">標準 ros:jazzy-ros-base 與外層 Pod 零設定互通 · 私有 /private/* 絕不外洩</text>
+          <text x="717" y="132" text-anchor="middle" fill="#c084fc" font-size="11.5">ros-bridge hub -u ros-hub:... --allow '/shared/.*'</text>
 
-          <rect x="650" y="56" width="145" height="96" rx="8" fill="rgba(15,23,42,0.55)" stroke="#334155" />
-          <text x="722" y="78" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">mig-podman</text>
-          <text x="722" y="98" text-anchor="middle" fill="#94a3b8" font-size="11">--network=host --ipc=host</text>
-          <text x="722" y="116" text-anchor="middle" fill="#94a3b8" font-size="11">--pid=host --cgroups=no-conmon</text>
-          <text x="722" y="134" text-anchor="middle" fill="#34d399" font-size="11">同 Pod Fast DDS 直通</text>
+          <rect x="475" y="185" width="485" height="58" rx="10" fill="rgba(192,132,252,0.12)" stroke="#c084fc" stroke-width="1.5" />
+          <text x="717" y="210" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="700">robotics-infra-zenoh-hub（0 GPU・127.0.0.1:7447 鎖定・僅開放認證 :7448）</text>
+          <text x="717" y="230" text-anchor="middle" fill="#cbd5e1" font-size="11">未認證 / 錯密碼回 401 Unauthorized · 僅白名單 Topic 可跨 Pod 互通</text>
 
-          <rect x="810" y="56" width="132" height="96" rx="8" fill="rgba(15,23,42,0.55)" stroke="#334155" />
-          <text x="876" y="78" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">ros-bridge</text>
-          <text x="876" y="98" text-anchor="middle" fill="#94a3b8" font-size="11">--allow '/shared/.*'</text>
-          <text x="876" y="116" text-anchor="middle" fill="#94a3b8" font-size="11">私有 /private/* 不外洩</text>
-          <text x="876" y="134" text-anchor="middle" fill="#c084fc" font-size="11">Basic Auth 隧道</text>
+          <rect x="475" y="260" width="485" height="82" rx="12" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="1.5" />
+          <text x="717" y="284" text-anchor="middle" fill="#38bdf8" font-size="13.5" font-weight="700">alice Pod（純 CPU 模式 gpu-none・ROS_DOMAIN_ID=0・Fast DDS 鎖 127.0.0.1）</text>
+          <text x="717" y="310" text-anchor="middle" fill="#cbd5e1" font-size="11.5">自動清除 gpu.capability/rtx-gfx 標籤 · Mesa llvmpipe 軟體渲染 · 與 dio 雙向互通</text>
 
-          <!-- Zenoh Hub -->
-          <rect x="475" y="190" width="485" height="58" rx="10" fill="rgba(192,132,252,0.12)" stroke="#c084fc" stroke-width="1.5" />
-          <text x="717" y="216" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="700">robotics-infra-zenoh-hub（0 GPU・127.0.0.1:7447 鎖定・僅開放認證代理 :7448）</text>
-          <text x="717" y="236" text-anchor="middle" fill="#cbd5e1" font-size="11.2">未認證 / 錯密碼回 401 Unauthorized · 僅白名單 Topic 可跨 Pod 互通</text>
-
-          <!-- User Pod alice (CPU) -->
-          <rect x="475" y="264" width="485" height="88" rx="12" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="1.5" />
-          <text x="717" y="288" text-anchor="middle" fill="#38bdf8" font-size="13.5" font-weight="700">alice Pod（純 CPU 模式 gpu-none・ROS_DOMAIN_ID=0・Fast DDS 鎖 127.0.0.1）</text>
-          <text x="717" y="312" text-anchor="middle" fill="#cbd5e1" font-size="11.5">自動清除 gpu.capability/rtx-gfx 標籤 · Mesa llvmpipe 軟體渲染 · Selkies 桌面 + sshd</text>
-          <text x="717" y="334" text-anchor="middle" fill="#94a3b8" font-size="11">透過 ros-bridge hub -u ros-hub:... --allow '/shared/.*' 與 dio 雙向互通</text>
-
-          <!-- Arrows -->
           <line x1="203" y1="175" x2="248" y2="175" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
           <line x1="425" y1="140" x2="473" y2="108" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
-          <line x1="425" y1="210" x2="473" y2="300" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
-          <line x1="876" y1="152" x2="876" y2="188" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)" marker-start="url(#arr-purple)" />
-          <line x1="876" y1="248" x2="876" y2="262" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)" marker-start="url(#arr-purple)" />
+          <line x1="425" y1="210" x2="473" y2="295" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
+          <line x1="717" y1="168" x2="717" y2="183" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)" marker-start="url(#arr-purple)" />
+          <line x1="717" y1="243" x2="717" y2="258" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)" marker-start="url(#arr-purple)" />
         </svg>
       </div>
+    </section>
 
+    <section>
+      <h2><span class="sec-num">2</span>核心元件功能定位</h2>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>核心元件 / 檔案</th><th>功能定位</th><th>v5 強化與目前可達成之能力</th></tr></thead>
+          <thead><tr><th>核心元件</th><th>功能定位</th><th>v5 強化亮點</th></tr></thead>
           <tbody>
-            <tr><td><strong>Selkies v2.2.1 桌面</strong></td><td>瀏覽器低延遲遠端桌面（WebRTC / WebSockets 雙模）</td><td>支援 GPU NVENC 硬體編碼與純 CPU 軟體渲染；<code>init-perms.sh</code> 自動修正 PVC <code>.local</code> 權限消除桌面警告。</td></tr>
-            <tr><td><strong>Rootless OpenSSH + <code>ssh-ws</code></strong></td><td>經由單一 Ingress 443 <code>/ssh</code> 提供 SSH / SFTP / VS Code Remote</td><td><code>websocat :2223</code> 加 <code>--ping-interval 30</code> 防斷線，<code>/tmp/pod-robotics.env</code> 確保 SSH 登入完全繼承 Pod 環境。</td></tr>
-            <tr><td><strong>Fast DDS + <code>config/fastdds.xml</code></strong></td><td>Pod 內部與內層 <code>mig-podman</code> 預設 ROS 2 中介軟體</td><td>統一 <code>ROS_DOMAIN_ID=0</code> + <code>LOCALHOST</code> + <code>127.0.0.1</code> 白名單，物理封鎖 <code>eth0</code> 多播，徹底隔離跨 Pod 任意 Domain。</td></tr>
-            <tr><td><strong><code>ros-bridge</code> + Zenoh Hub</strong></td><td>跨 Pod / 跨實體機受控 ROS 2 橋接</td><td>強制 Basic Auth（未認證回 <code>401</code>、關閉裸 <code>7447</code>）+ <code>--allow</code> Topic 白名單，僅允許授權 Topic 跨 Pod 互通。</td></tr>
-            <tr><td><strong><code>mig-podman</code></strong></td><td>無特權 Pod 內嵌 Rootless Podman 容器包裝器</td><td>自動注入 GPU、X11、Fast DDS 與 K8s <code>--pid=host --cgroups=no-conmon</code>，讓標準 <code>ros:jazzy-ros-base</code> 零設定直通。</td></tr>
-            <tr><td><strong>Prometheus + Grafana</strong></td><td>選配 <code>:9108</code> Sidecar 監控與 22 面板離線儀表板</td><td>0 GPU 佔用、清洗高基數指標，涵蓋 FPS、RTT、VRAM、<code>/dev/shm</code>、PVC 與 <code>ros-bridge</code> 狀態。</td></tr>
+            <tr><td><strong>Selkies v2.2.1 桌面</strong></td><td>瀏覽器低延遲遠端桌面（WebRTC / WebSockets 雙模）</td><td>支援 GPU NVENC 與純 CPU 軟體渲染；<code>init-perms.sh</code> 自動修正 PVC <code>.local</code> 權限。</td></tr>
+            <tr><td><strong>Rootless OpenSSH + <code>ssh-ws</code></strong></td><td>單一 Ingress 443 <code>/ssh</code> 隧道（SSH / SFTP / VS Code）</td><td><code>--ping-interval 30</code> 保活、<code>/tmp/pod-robotics.env</code> 保留 Pod 環境、移除 <code>pam_limits.so</code> 阻擋。</td></tr>
+            <tr><td><strong>Fast DDS + <code>config/fastdds.xml</code></strong></td><td>Pod 內部與 <code>mig-podman</code> 預設 ROS 2 傳輸</td><td>統一 <code>ROS_DOMAIN_ID=0</code> + <code>127.0.0.1</code> 白名單，物理封鎖 <code>eth0</code> 多播。</td></tr>
+            <tr><td><strong><code>ros-bridge</code> + Zenoh Hub</strong></td><td>跨 Pod / 跨實體機受控 ROS 2 橋接</td><td>強制 Basic Auth（<code>401</code> 攔截、關閉裸 <code>7447</code>）+ <code>--allow</code> Topic 白名單。</td></tr>
+            <tr><td><strong><code>mig-podman</code></strong></td><td>無特權 Pod 內嵌 Rootless Podman</td><td>自動偵測 K8s <code>/proc</code> 遮罩並注入 <code>--pid=host --cgroups=no-conmon</code> 與 GPU 直通。</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- 2. Quick Start -->
-    <section id="sec-quickstart" class="searchable">
-      <h2><span class="sec-num">2</span>快速開始（Quick Start）</h2>
-
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="qs-init">1. 初期環境部署（單節點 K8s）</button>
-        <button class="tab-btn" data-tab="qs-helm">2. Helm Start（Infra + 使用者）</button>
-        <button class="tab-btn" data-tab="qs-docker">3. Docker Start（單機 / Compose）</button>
-      </div>
-
-      <div class="tab-panel active" data-panel="qs-init">
-        <div class="callout warn">
-          <strong>Ubuntu 單節點重開機必檢：</strong>kubelet 預設不允許開啟 Swap；請確認已永久關閉 Swap，否則重開機後 <code>6443</code> 會連線失敗。
+    <section>
+      <h2><span class="sec-num">3</span>分頁導覽</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h4>2. 最小啟動方案</h4>
+          <p>本機 Docker、單節點 K8s、Helm、Kustomize 與純內網離線最小啟動完整指令。</p>
+          <a class="card-link" href="minimal-start.html">前往最小啟動 →</a>
         </div>
-        <div class="code-block">
-          <div class="code-header"><span>Step 1：永久關閉 Swap + 安裝 StorageClass + Ingress-NGINX + TLS + 節點標籤</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 永久關閉 Swap（避免主機重開機後 kubelet 啟動失敗）
-sudo swapoff -a && sudo sed -i '/swap/s/^/#/' /etc/fstab && sudo systemctl restart kubelet
-
-# 2. 安裝本機 StorageClass (local-path-provisioner) 並設為預設
-kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.31/deploy/local-path-storage.yaml
-kubectl patch storageclass local-path -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
-
-# 3. 安裝 Ingress-NGINX（hostNetwork 監聽 80/443，停用 webhook 避免單節點 hairpin 阻擋）
-helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx && helm repo update
-helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
-  -n ingress-nginx --create-namespace \
-  --set controller.ingressClassResource.default=true \
-  --set controller.watchIngressWithoutClass=true \
-  --set controller.kind=DaemonSet \
-  --set controller.hostNetwork=true \
-  --set controller.dnsPolicy=ClusterFirstWithHostNet \
-  --set controller.service.type=ClusterIP \
-  --set controller.admissionWebhooks.enabled=false
-
-# 4. 建立 robotics Namespace 與自簽 *.selkies.local Wildcard TLS
-kubectl create namespace robotics --dry-run=client -o yaml | kubectl apply -f -
-openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-  -keyout /tmp/selkies.key -out /tmp/selkies.crt \
-  -subj "/CN=*.selkies.local/O=Robot-Infra" \
-  -addext "subjectAltName=DNS:*.selkies.local,DNS:selkies.local"
-kubectl -n robotics create secret tls selkies-wildcard-tls \
-  --cert=/tmp/selkies.crt --key=/tmp/selkies.key --dry-run=client -o yaml | kubectl apply -f -
-rm -f /tmp/selkies.key /tmp/selkies.crt
-
-# 5. 標記 GPU 節點具 GFX 圖形渲染能力，並設定本機 /etc/hosts
-kubectl label node "$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')" gpu.capability/rtx-gfx=true --overwrite
-echo "192.168.1.108 dio.selkies.local alice.selkies.local" | sudo tee -a /etc/hosts</code></pre>
+        <div class="card">
+          <h4>3. K8s 功能與文件地圖</h4>
+          <p>Helm 單一 Namespace 隔離保證、全 12 個 Kustomize 積木與所有檔案對照。</p>
+          <a class="card-link" href="k8s-architecture.html">前往 K8s 地圖 →</a>
         </div>
-      </div>
-
-      <div class="tab-panel" data-panel="qs-helm">
-        <div class="code-block">
-          <div class="code-header"><span>Helm Start — 部署基礎設施層（含認證版 Zenoh Hub）與使用者</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 部署基礎設施 Chart（預設關閉 NetworkPolicy；啟用具 Basic Auth 認證的共用 Zenoh Hub）
-helm upgrade --install robotics-infra ./charts/robotics-infra \
-  -n robotics --create-namespace \
-  --set rosZenohHub.enabled=true
-
-# （選配）若為多租戶 Calico/Cilium 生產叢集，可加上 NetworkPolicy：
-#   --set networkPolicy.enabled=true
-
-# 2A. 方式一（推薦）：使用 Kustomize 部署 GPU 使用者 (dio) 與純 CPU 使用者 (alice)
-kubectl apply -k k8s/users/dio
-kubectl apply -k k8s/users/alice
-
-# 2B. 方式二：使用全 Helm Chart (charts/selkies-user) 部署單一使用者
-helm upgrade --install selkies-dio ./charts/selkies-user \
-  -n robotics -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml</code></pre>
+        <div class="card">
+          <h4>4. 操作與測試指令大全</h4>
+          <p><code>kubectl</code>、<code>ros2</code>、<code>Selkies</code>（WebSocket SSH）與 <code>Podman</code> 指令。</p>
+          <a class="card-link" href="operations.html">前往指令大全 →</a>
         </div>
-      </div>
-
-      <div class="tab-panel" data-panel="qs-docker">
-        <div class="code-block">
-          <div class="code-header"><span>Docker Start（Linux Bash — 含 GPU、Seccomp、Podman 與 /ssh /zenoh 埠）</span><button class="copy-btn">複製</button></div>
-          <pre><code>docker rm -f test-selkies-v5 2>/dev/null || true
-docker run -d --name test-selkies-v5 \
-  --gpus all --shm-size=4g \
-  --cap-drop=ALL \
-  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
-  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
-  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
-  --device /dev/net/tun:/dev/net/tun \
-  -v selkies-podman-storage:/home/ubuntu/.local/share/containers \
-  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
-  -e TZ=Asia/Taipei \
-  -e PASSWD="TestPassword123!" \
-  -e SELKIES_ENABLE_BASIC_AUTH="true" \
-  -e SELKIES_BASIC_AUTH_USER="dio" \
-  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
-  -e SELKIES_MODE="websockets" \
-  -e ROS_DOMAIN_ID="0" \
-  fritingo/robot-infra:v5</code></pre>
+        <div class="card">
+          <h4>5. 端對端驗證指南</h4>
+          <p>7 大驗證關卡與預期輸出，含跨 Pod 隔離與 Podman 互通實測。</p>
+          <a class="card-link" href="verification.html">前往驗證指南 →</a>
         </div>
-        <div class="code-block">
-          <div class="code-header"><span>Docker Compose Start（一鍵啟動 Selkies v5 + Exporter + Prometheus + Grafana）</span><button class="copy-btn">複製</button></div>
-          <pre><code>docker compose -f monitoring/docker-compose.yml up -d
-# Selkies 桌面：http://localhost:8080  (dio / TestPassword123!)
-# Grafana 儀表：http://localhost:3000  (admin / robot-infra-admin)
-# Prometheus：  http://localhost:9090</code></pre>
+        <div class="card">
+          <h4>6. 實戰嘗試與排解大全</h4>
+          <p>完整記錄 4070 Ti SUPER + Ubuntu 24.04 實測踩過的 10 大坑與解法。</p>
+          <a class="card-link" href="lessons-and-troubleshooting.html">前往排解大全 →</a>
+        </div>
+        <div class="card">
+          <h4>7. 參數字典與 CVE 報告</h4>
+          <p>可即時篩選的全參數對照表、安全基線與 Trivy CVE 修補報告。</p>
+          <a class="card-link" href="reference.html">前往參數字典 →</a>
         </div>
       </div>
     </section>
 
-    <!-- 3. All Commands -->
-    <section id="sec-commands" class="searchable">
-      <h2><span class="sec-num">3</span>各環境操作與測試指令大全</h2>
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="cmd-kubectl">kubectl 管理與除錯</button>
-        <button class="tab-btn" data-tab="cmd-ros2">ros2 隔離與跨 Pod</button>
-        <button class="tab-btn" data-tab="cmd-selkies">Selkies &amp; WebSocket SSH</button>
-        <button class="tab-btn" data-tab="cmd-podman">Podman 容器運行</button>
-      </div>
-
-      <div class="tab-panel active" data-panel="cmd-kubectl">
-        <div class="code-block">
-          <div class="code-header"><span>kubectl 常用管理、進入容器與單人生命週期操作</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 查看 robotics 命名空間所有 Pod / PVC / Service / Ingress
-kubectl get pods,pvc,svc,ingress -n robotics -o wide
-
-# 2. 取得 dio / alice Pod 名稱並進入互動式終端機
-DIO_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=dio -o jsonpath='{.items[0].metadata.name}')
-ALICE_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=alice -o jsonpath='{.items[0].metadata.name}')
-kubectl exec -it -n robotics "$DIO_POD" -- bash
-
-# 3. 查看容器啟動日誌與環境變數
-kubectl logs -n robotics "$DIO_POD" --tail=50
-kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_" | sort
-
-# 4. 單人零中斷生命週期管理（新增 / 套用 / 休眠釋放 GPU / 喚醒）
-./deploy/manage-user.sh preflight
-./deploy/manage-user.sh create bob --udp-port 50003
-./deploy/manage-user.sh apply bob
-./deploy/manage-user.sh hibernate bob
-./deploy/manage-user.sh wake bob</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="cmd-ros2">
-        <div class="code-block">
-          <div class="code-header"><span>ROS 2 Jazzy — 同 Domain ID=0 預設隔離與跨 Pod Zenoh 受控互通</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 確認容器內 ROS 2 預設環境（全體統一 ROS_DOMAIN_ID=0 + Fast DDS 鎖 127.0.0.1）
-echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE PROFILE=$FASTDDS_DEFAULT_PROFILES_FILE"
-ros2 topic list
-
-# 2. 【隔離測試】未啟動 ros-bridge 時，即使 dio 與 alice 同為 ROS_DOMAIN_ID=0（或任意 Domain），跨 Pod 絕對看不到彼此 Topic
-#    (在 dio 執行 pub，在 alice 執行 ros2 topic list 應看不到 /isolated_test)
-ros2 topic pub -r 2 /isolated_test std_msgs/msg/String "{data: 'pod-local-only'}"
-
-# 3. 【跨 Pod 授權互通】在 dio 與 alice 同時啟動具 Basic Auth 與白名單卡控的 Zenoh Hub 橋接
-ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
-ros-bridge status
-
-# 4. 雙向測試：dio 發布 /shared/chatter -> alice 接收
-#    (dio)  ros2 topic pub -r 2 /shared/chatter std_msgs/msg/String "{data: 'hello from dio'}"
-#    (alice) ros2 topic echo /shared/chatter --once
-
-# 5. 【白名單攔截測試】dio 發布 /private/secret（不在 /shared/.* 白名單）
-#    -> dio 本身與自身 mig-podman 可收到，alice 完全看不到！
-ros2 topic pub -r 2 /private/secret std_msgs/msg/String "{data: 'secret'}"</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="cmd-selkies">
-        <div class="callout warn">
-          <strong>WebSocket SSH 常見誤區：</strong>
-          (1) 容器內 Linux SSH 帳號固定為 <code>ubuntu</code>（密碼為 <code>auth.env</code> 中的 <code>LINUX_PASSWORD</code>），不可填 <code>dio@</code>；
-          (2) <code>ssh</code> 主機欄位不可帶 <code>https://</code> 或 <code>/ssh</code>；
-          (3) <code>websocat</code> 必須使用 <code>--binary --exit-on-eof -k</code>，<strong>絕對不可加 <code>-t</code></strong>（文字模式會破壞 SSH 二進位協定）。
-        </div>
-        <div class="code-block">
-          <div class="code-header"><span>Step A：從 dio 容器複製 websocat 至宿主機（一次性）</span><button class="copy-btn">複製</button></div>
-          <pre><code>DIO_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=dio -o jsonpath='{.items[0].metadata.name}')
-kubectl cp -n robotics "${DIO_POD}:/usr/local/bin/websocat" /tmp/websocat
-sudo install -m 0755 /tmp/websocat /usr/local/bin/websocat
-rm -f /tmp/websocat
-websocat --version</code></pre>
-        </div>
-        <div class="code-block">
-          <div class="code-header"><span>Step B：透過 WebSocket 隧道 SSH 連線（單行指令與 ~/.ssh/config）</span><button class="copy-btn">複製</button></div>
-          <pre><code># 單行測試連線（帳號 ubuntu，密碼為 k8s/users/dio/auth.env 的 LINUX_PASSWORD）
-ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local
-
-# 或寫入 ~/.ssh/config（支援 VS Code Remote-SSH）
-cat &lt;&lt;'EOF' &gt;&gt; ~/.ssh/config
-Host dio-robot
-  HostName dio.selkies.local
-  User ubuntu
-  ProxyCommand websocat --binary --exit-on-eof -k wss://%h/ssh
-  ServerAliveInterval 30
-EOF
-ssh dio-robot</code></pre>
-        </div>
-        <div class="code-block">
-          <div class="code-header"><span>Selkies 容器內部服務與健康檢查指令</span><button class="copy-btn">複製</button></div>
-          <pre><code>supervisorctl status
-curl -fsS http://127.0.0.1:8080/api/health && echo ""
-DISPLAY=:20 xdpyinfo | head -n 10</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="cmd-podman">
-        <div class="callout">
-          <strong>Podman 無特權 K8s 參數說明：</strong>
-          <code>mig-podman</code> 會自動注入 <code>--network=host</code>（共享 Pod 網路，與外層 Fast DDS <code>127.0.0.1</code> 直通）、<code>--ipc=host</code>（共享 8GiB <code>/dev/shm</code>）、<code>--pid=host --cgroups=no-conmon</code>（繞過 K8s 非特權 <code>/proc</code> 遮罩限制，僅共享當前 Pod PID namespace），以及 GPU 裝置與驅動函式庫。
-        </div>
-        <div class="code-block">
-          <div class="code-header"><span>mig-podman GPU 與 ROS 2 同 Domain ID=0 互通測試指令</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 拉取標準官方 ROS 2 映像檔（原生僅含 Fast DDS，零設定直通）
-mig-podman pull docker.io/library/ros:jazzy-ros-base
-
-# 2. 驗證 GPU 直通與繼承 ROS_DOMAIN_ID=0 / rmw_fastrtps_cpp
-mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
-  bash -c 'echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION"; nvidia-smi --query-gpu=name --format=csv,noheader'
-
-# 3. 從內層 Podman 發布白名單 Topic，外層 Pod 與跨 Pod (alice) 皆可收到
-mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
-  bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic pub -r 2 --times 12 /shared/from_podman std_msgs/msg/String "{data: \"hello from podman\"}"'
-
-# （註）不可使用錯誤語法 --device ://nvidia.com；請直接使用 mig-podman 即可自動掛載 GPU。</code></pre>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. Verification Guide -->
-    <section id="sec-verify" class="searchable">
-      <h2><span class="sec-num">4</span>功能驗證（Verification）指南</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>驗證項目</th><th>執行指令摘要</th><th>預期結果</th></tr></thead>
-          <tbody>
-            <tr><td><strong>1. Ingress HTTPS</strong></td><td><code>curl -kfsS https://dio.selkies.local/api/health</code></td><td>回傳 <code>OK</code>；瀏覽器開啟出現 Selkies 桌面，無 <code>.local</code> 權限警告。</td></tr>
-            <tr><td><strong>2. GPU vs CPU 隔離</strong></td><td><code>dio</code> 跑 <code>nvidia-smi</code>；<code>alice</code> 跑 <code>xdpyinfo</code></td><td><code>dio</code> 顯示 RTX GPU；<code>alice</code> 無 GPU 配額但桌面與服務皆 <code>RUNNING</code>。</td></tr>
-            <tr><td><strong>3. WebSocket SSH</strong></td><td><code>ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local</code></td><td>成功登入 <code>ubuntu@dio-selkies-...</code>，且 <code>echo $ROS_DOMAIN_ID</code> 為 <code>0</code>。</td></tr>
-            <tr><td><strong>4. ROS 2 預設隔離</strong></td><td>未開 <code>ros-bridge</code> 時於 <code>dio</code> 發布 <code>/test</code></td><td><code>alice</code> 執行 <code>ros2 topic list</code> 看不到 <code>/test</code>（任何 Domain 皆隔離）。</td></tr>
-            <tr><td><strong>5. Zenoh 401 卡控</strong></td><td><code>curl -sSI http://robotics-infra-zenoh-hub.robotics.svc.cluster.local:7448/</code></td><td>回傳 <code>HTTP/1.1 401 Unauthorized</code>，且 <code>7447/TCP</code> 連線被拒。</td></tr>
-            <tr><td><strong>6. Podman ↔ 跨 Pod</strong></td><td>內層 <code>mig-podman</code> 發布 <code>/shared/from_podman</code> 與 <code>/private/secret</code></td><td><code>alice</code> 收到 <code>/shared/from_podman</code>，但完全看不到 <code>/private/secret</code>。</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 5. Parameter Explorer -->
-    <section id="sec-params" class="searchable">
-      <h2><span class="sec-num">5</span>全平台可控參數字典（支援即時篩選）</h2>
-      <div class="filter-bar">
-        <input id="paramFilter" class="param-filter" type="search" placeholder="篩選參數名稱、預設值或說明（例如：FASTDDS、ROS_、SELKIES_、rosZenohHub）..." />
-        <span id="paramCount" class="param-count"></span>
-      </div>
-
-      <div class="tabs" id="paramTabs">
-        <button class="tab-btn active" data-tab="p-ros">ROS 2 / Fast DDS / Zenoh</button>
-        <button class="tab-btn" data-tab="p-selkies">Selkies 串流與認證</button>
-        <button class="tab-btn" data-tab="p-infra">Helm 基礎設施</button>
-      </div>
-
-      <div class="tab-panel active" data-panel="p-ros">
-        <h3>ROS 2 / Fast DDS / Zenoh 關鍵參數</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>參數名稱</th><th>預設值</th><th>作用與說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>ROS_DOMAIN_ID</code></td><td><code>0</code></td><td>全體統一為 <code>0</code>，Pod 間靠 Fast DDS <code>127.0.0.1</code> 隔離，內層 <code>mig-podman</code> 直接共用。</td></tr>
-              <tr><td><code>RMW_IMPLEMENTATION</code></td><td><code>rmw_fastrtps_cpp</code></td><td>預設 Fast DDS，與官方 <code>ros:jazzy-ros-base</code> 原生互通。</td></tr>
-              <tr><td><code>ROS_AUTOMATIC_DISCOVERY_RANGE</code></td><td><code>LOCALHOST</code></td><td>限制 ROS 2 自動探索僅限本機 <code>lo</code>。</td></tr>
-              <tr><td><code>FASTDDS_DEFAULT_PROFILES_FILE</code></td><td><code>/etc/ros/fastdds.xml</code></td><td>硬鎖 UDPv4 僅限 <code>127.0.0.1</code> + SHM，物理封鎖 <code>eth0</code> 多播。</td></tr>
-              <tr><td><code>ROS_BRIDGE_HUB_ENDPOINT</code></td><td><code>ws://robotics-infra-zenoh-hub.robotics.svc.cluster.local:7448</code></td><td>由 <code>components/cross-pod-ros</code> 注入，指向認證 Zenoh Hub 代理。</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="p-selkies">
-        <h3>Selkies 桌面與 SSH 參數</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>參數名稱</th><th>預設值</th><th>作用與說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>SELKIES_MODE</code></td><td><code>webrtc</code></td><td>可選 <code>webrtc</code> 或 <code>websockets</code>；<code>SELKIES_ENABLE_DUAL_MODE=true</code> 支援網頁切換。</td></tr>
-              <tr><td><code>SELKIES_BASIC_AUTH_USER</code></td><td><code>ubuntu</code>（使用者覆寫）</td><td>網頁與 <code>/zenoh</code> Basic Auth 登入帳號。</td></tr>
-              <tr><td><code>PASSWD</code></td><td>Secret <code>LINUX_PASSWORD</code></td><td><code>init-perms.sh</code> 同步為 <code>ubuntu</code> 的 SSH / <code>sudo</code> 密碼。</td></tr>
-              <tr><td><code>SSH_AUTHORIZED_KEYS</code></td><td>（選填）</td><td>預先注入 SSH 公鑰至 <code>/home/ubuntu/.ssh/authorized_keys</code>。</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="p-infra">
-        <h3>charts/robotics-infra 與 charts/selkies-user 參數</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>參數路徑</th><th>預設值</th><th>作用與說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>networkPolicy.enabled</code></td><td><code>false</code></td><td>選配租戶隔離 NetworkPolicy（Calico/Cilium 環境可設 <code>true</code>）。</td></tr>
-              <tr><td><code>rosZenohHub.enabled</code></td><td><code>false</code></td><td>啟用叢集共用跨 Pod Zenoh Hub（佔 0 GPU）。</td></tr>
-              <tr><td><code>rosZenohHub.auth.enabled</code></td><td><code>true</code></td><td>關閉裸 <code>7447</code>，強制 <code>:7448</code> Basic Auth 驗證。</td></tr>
-              <tr><td><code>gpu.resourceName</code></td><td><code>nvidia.com/gpu</code></td><td>通用整卡；RTX PRO 6000 MIG 可改為 <code>nvidia.com/mig-1g.24gb.gfx</code>。</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- 6. Kustomize Components -->
-    <section id="sec-components" class="searchable">
-      <h2><span class="sec-num">6</span>可插拔 Kustomize 積木總覽（<code>k8s/components/</code>）</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>積木路徑</th><th>功能說明</th></tr></thead>
-          <tbody>
-            <tr><td><code>../../components/apparmor-unconfined</code></td><td>Ubuntu 24.04 宿主機開啟 <code>apparmor_restrict_unprivileged_userns=1</code> 時必開。</td></tr>
-            <tr><td><code>../../components/cross-pod-ros</code></td><td>注入 <code>ROS_BRIDGE_HUB_ENDPOINT</code>（認證端點 <code>:7448</code>）供 <code>ros-bridge hub</code> 使用。</td></tr>
-            <tr><td><code>../../components/gpu-none</code></td><td>純 CPU 模式：移除 GPU 申請與 <code>gpu.capability/rtx-gfx</code> 標籤並啟用軟體渲染。</td></tr>
-            <tr><td><code>../../components/gpu-mig-1g-24gb-gfx</code> / <code>2g-48gb-gfx</code></td><td>RTX PRO 6000 MIG 切片模式（取代預設整卡 <code>nvidia.com/gpu: 1</code>）。</td></tr>
-            <tr><td><code>../../components/node-pin-pro6000</code></td><td>多卡混部生產叢集專用：鎖定 RTX PRO 6000 節點，排除 A100/H100/H200/B300。</td></tr>
-            <tr><td><code>../../components/service-nodeport</code></td><td>無 Ingress Controller 的單機快速測試用，將 Service 轉為動態 NodePort。</td></tr>
-            <tr><td><code>../../components/seccomp-podman-localhost</code></td><td>套用 <code>podman-rootless.json</code>（封鎖 45 高危 syscall）。</td></tr>
-            <tr><td><code>../../components/monitoring</code></td><td>掛載 <code>:9108</code> Prometheus Metrics Sidecar（0 GPU）。</td></tr>
-            <tr><td><code>../../components/transport-websockets</code></td><td>移除 UDP <code>hostPort</code>，100% 走單一 Ingress TCP 443。</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 7. Security & CVE -->
-    <section id="sec-security" class="searchable">
-      <h2><span class="sec-num">7</span>安全基線與 Trivy CVE 修補報告</h2>
-      <div class="grid-4" style="margin-bottom:14px">
-        <div class="card"><h4>非 Root 執行</h4><div class="metric">UID 1000</div><p><code>USER ubuntu</code> + <code>fsGroup: 1000</code></p></div>
-        <div class="card"><h4>最小權限</h4><div class="metric">drop ALL</div><p>僅保留 6 項 <code>sudo/sshd</code> 必需能力</p></div>
-        <div class="card"><h4>可修補 CRITICAL</h4><div class="metric green">0</div><p>Trivy 掃描可修補 CRITICAL 清零</p></div>
-        <div class="card"><h4>跨 Pod 防護</h4><div class="metric green">雙層卡控</div><p>Basic Auth 401 + <code>--allow</code> 白名單</p></div>
-      </div>
-    </section>
-
-    <!-- 8. FAQ -->
-    <section id="sec-faq" class="searchable">
-      <h2><span class="sec-num">8</span>離線同步與常見問題排解（Troubleshooting）</h2>
-      <details open>
-        <summary>主機重開機後 <code>kubectl</code> 出現 <code>connection to 192.168.1.108:6443 was refused</code>？</summary>
-        <div class="details-body">Ubuntu 重開機後若 <code>/etc/fstab</code> 仍掛載 <code>/swap.img</code>，<code>kubelet</code> 會啟動失敗。執行 <code>sudo swapoff -a &amp;&amp; sudo sed -i '/swap/s/^/#/' /etc/fstab &amp;&amp; sudo systemctl restart kubelet</code> 即可永久修復。</div>
-      </details>
-      <details>
-        <summary>SSH 連 <code>wss://dio.selkies.local/ssh</code> 失敗或斷線？</summary>
-        <div class="details-body">1. 確認帳號為 <code>ubuntu</code>（非 <code>dio</code>）。<br/>2. <code>websocat</code> 必須帶 <code>--binary --exit-on-eof -k</code>（不可用 <code>-t</code>）。<br/>3. 確認 <code>dio-selkies-ingress</code> 已被 <code>ingress-nginx</code> 接管。</div>
-      </details>
-      <details>
-        <summary>桌面跳出 <code>/home/ubuntu/.local/share/user-places.xbel: Permission denied</code>？</summary>
-        <div class="details-body">v5 <code>init-perms.sh</code> 已自動遞迴修正 <code>.local</code> 與 <code>.local/share</code> 權限。若使用舊版 PVC，可執行 <code>kubectl exec -n robotics &lt;pod&gt; -- sudo chown -R 1000:1000 /home/ubuntu/.local</code> 立即修復。</div>
-      </details>
-      <details>
-        <summary><code>podman run</code> 出現 <code>mount proc: Operation not permitted</code> 或 <code>--device ://nvidia.com</code> 錯誤？</summary>
-        <div class="details-body">請直接使用專案內建 <code>mig-podman run ...</code>（v5 已自動注入 <code>--pid=host --cgroups=no-conmon</code> 與 GPU 裝置）；若使用舊版 v4 映像請手動加上 <code>--pid=host --cgroups=no-conmon</code>。</div>
-      </details>
-    </section>
+    <div class="pager">
+      <span></span>
+      <a class="btn" href="minimal-start.html">下一頁：2. 最小啟動方案 →</a>
+    </div>
   </main>
-
-  <script>
-    (function () {
-      const root = document.documentElement;
-      document.getElementById("themeToggle").addEventListener("click", () => {
-        root.setAttribute("data-theme", root.getAttribute("data-theme") === "light" ? "dark" : "light");
-      });
-
-      document.querySelectorAll(".tabs").forEach((group) => {
-        const btns = group.querySelectorAll(".tab-btn");
-        const parent = group.parentElement;
-        btns.forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const target = btn.getAttribute("data-tab");
-            btns.forEach((b) => b.classList.toggle("active", b === btn));
-            parent.querySelectorAll(":scope > .tab-panel").forEach((p) => {
-              p.classList.toggle("active", p.getAttribute("data-panel") === target);
-            });
-          });
-        });
-      });
-
-      const paramFilter = document.getElementById("paramFilter");
-      const paramCount = document.getElementById("paramCount");
-      const paramSection = document.getElementById("sec-params");
-      const paramPanels = Array.from(paramSection.querySelectorAll(":scope > .tab-panel"));
-      const paramTabBtns = Array.from(document.querySelectorAll("#paramTabs .tab-btn"));
-
-      function applyParamFilter() {
-        const q = paramFilter.value.trim().toLowerCase();
-        let matched = 0, total = 0;
-        paramPanels.forEach((panel, idx) => {
-          let panelHits = 0;
-          panel.querySelectorAll(".table-wrap").forEach((wrap) => {
-            let wrapHits = 0;
-            wrap.querySelectorAll(".param-table tbody tr").forEach((row) => {
-              total++;
-              const hit = !q || row.innerText.toLowerCase().includes(q);
-              row.classList.toggle("hidden-row", !hit);
-              if (hit) { matched++; panelHits++; wrapHits++; }
-            });
-            wrap.classList.toggle("hidden-row", !!q && wrapHits === 0);
-            const prev = wrap.previousElementSibling;
-            if (prev && prev.tagName === "H3") prev.classList.toggle("hidden-row", !!q && wrapHits === 0);
-          });
-          if (q) {
-            panel.classList.toggle("active", panelHits > 0);
-            paramTabBtns[idx].style.opacity = panelHits > 0 ? "1" : "0.4";
-          } else {
-            paramTabBtns[idx].style.opacity = "1";
-          }
-        });
-        if (!q) {
-          const activeBtn = paramTabBtns.find((b) => b.classList.contains("active")) || paramTabBtns[0];
-          const target = activeBtn.getAttribute("data-tab");
-          paramPanels.forEach((p) => p.classList.toggle("active", p.getAttribute("data-panel") === target));
-          paramCount.textContent = `共 ${total} 項可控參數`;
-        } else {
-          paramCount.textContent = `符合 ${matched} / ${total} 項參數`;
-        }
-      }
-      paramFilter.addEventListener("input", applyParamFilter);
-      applyParamFilter();
-
-      document.querySelectorAll(".copy-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const code = btn.closest(".code-block").querySelector("pre").innerText;
-          const done = () => {
-            const old = btn.textContent;
-            btn.textContent = "已複製 ✓";
-            setTimeout(() => (btn.textContent = old), 1500);
-          };
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(code).then(done);
-          } else {
-            const ta = document.createElement("textarea");
-            ta.value = code;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand("copy");
-            document.body.removeChild(ta);
-            done();
-          }
-        });
-      });
-
-      const searchInput = document.getElementById("searchInput");
-      const sections = Array.from(document.querySelectorAll("section.searchable"));
-      searchInput.addEventListener("input", () => {
-        const q = searchInput.value.trim().toLowerCase();
-        sections.forEach((sec) => {
-          sec.classList.toggle("hidden-by-search", !!q && !sec.innerText.toLowerCase().includes(q));
-        });
-      });
-
-      const navLinks = Array.from(document.querySelectorAll(".nav-list a"));
-      const onScroll = () => {
-        let currentId = sections[0]?.id || "";
-        for (const sec of sections) {
-          if (sec.classList.contains("hidden-by-search")) continue;
-          if (sec.getBoundingClientRect().top <= 110) currentId = sec.id;
-        }
-        navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + currentId));
-      };
-      window.addEventListener("scroll", onScroll, { passive: true });
-      onScroll();
-    })();
-  </script>
+  <script src="assets/app.js"></script>
 </body>
 </html>

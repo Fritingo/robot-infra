@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>參數字典・安全與 CVE 報告 — Robot-Infra v5</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="index.html">
+      <div class="brand-logo">R5</div>
+      <div>
+        <div class="brand-title">Robot-Infra v5</div>
+        <div class="brand-sub">多頁式技術與操作手冊</div>
+      </div>
+    </a>
+    <div class="nav-group-label">文件導覽</div>
+    <ul class="nav-list">
+      <li><a href="index.html">1. 系統總架構與元件功能</a></li>
+      <li><a href="minimal-start.html">2. 最小啟動方案（Minimal Start）</a></li>
+      <li><a href="k8s-architecture.html">3. K8s 功能地圖與 Namespace 隔離</a></li>
+      <li><a href="operations.html">4. 各環境操作與測試指令大全</a></li>
+      <li><a href="verification.html">5. 端對端功能驗證指南</a></li>
+      <li><a href="lessons-and-troubleshooting.html">6. 實戰嘗試紀錄與排解大全</a></li>
+      <li><a href="reference.html">7. 參數字典・安全與 CVE 報告</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <button id="themeToggle" class="btn" style="flex:1">淺色／深色</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h1>7. 全平台可控參數字典・安全基線與 CVE 報告</h1>
+      <p>支援即時篩選的核心環境變數與 Helm 參數、安全基線控制及 Trivy CVE 修補摘要。</p>
+    </div>
+
+    <section>
+      <h2><span class="sec-num">1</span>全平台可控參數（即時篩選）</h2>
+      <div class="filter-bar">
+        <input id="tableFilter" class="param-filter" type="search" placeholder="篩選參數名稱、預設值或說明（例如：FASTDDS、ROS_、SELKIES_、rosZenohHub）..." />
+        <span id="tableFilterCount" class="param-count"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="filterable-table">
+          <thead><tr><th>參數名稱</th><th>預設值</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td><code>ROS_DOMAIN_ID</code></td><td><code>0</code></td><td>全體統一為 0，Pod 間靠 Fast DDS <code>127.0.0.1</code> 隔離。</td></tr>
+            <tr><td><code>RMW_IMPLEMENTATION</code></td><td><code>rmw_fastrtps_cpp</code></td><td>預設 Fast DDS，與官方 <code>ros:jazzy-ros-base</code> 原生互通。</td></tr>
+            <tr><td><code>ROS_AUTOMATIC_DISCOVERY_RANGE</code></td><td><code>LOCALHOST</code></td><td>限制 ROS 2 探索僅限本機 <code>lo</code>。</td></tr>
+            <tr><td><code>FASTDDS_DEFAULT_PROFILES_FILE</code></td><td><code>/etc/ros/fastdds.xml</code></td><td>硬鎖 UDPv4 僅限 <code>127.0.0.1</code> + SHM，物理封鎖 <code>eth0</code> 多播。</td></tr>
+            <tr><td><code>ROS_BRIDGE_HUB_ENDPOINT</code></td><td><code>ws://robotics-infra-zenoh-hub:7448</code></td><td>指向同 Namespace 認證 Zenoh Hub 代理。</td></tr>
+            <tr><td><code>SELKIES_MODE</code></td><td><code>webrtc</code></td><td>可選 <code>webrtc</code> 或 <code>websockets</code>（<code>SELKIES_ENABLE_DUAL_MODE=true</code>）。</td></tr>
+            <tr><td><code>SELKIES_WEBRTC_UDP_MUX_PORT</code></td><td><code>50001</code></td><td>每位使用者唯一 UDP Mux 埠（須與 <code>hostPort</code> 一致）。</td></tr>
+            <tr><td><code>networkPolicy.enabled</code></td><td><code>false</code></td><td>選配租戶隔離 NetworkPolicy（Calico/Cilium 可開 <code>true</code>）。</td></tr>
+            <tr><td><code>rosZenohHub.enabled</code></td><td><code>false</code></td><td>啟用叢集共用跨 Pod Zenoh Hub（佔 0 GPU）。</td></tr>
+            <tr><td><code>rosZenohHub.auth.enabled</code></td><td><code>true</code></td><td>關閉裸 <code>7447</code>，強制 <code>:7448</code> Basic Auth 驗證。</td></tr>
+            <tr><td><code>gpu.resourceName</code></td><td><code>nvidia.com/gpu</code></td><td>通用整卡；RTX PRO 6000 MIG 可改為 <code>nvidia.com/mig-1g.24gb.gfx</code>。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">2</span>安全基線與 Trivy CVE 修補</h2>
+      <div class="grid-4">
+        <div class="card"><h4>非 Root 執行</h4><div class="metric">UID 1000</div><p><code>USER ubuntu</code> + <code>fsGroup: 1000</code></p></div>
+        <div class="card"><h4>最小權限</h4><div class="metric">drop ALL</div><p>僅保留 6 項 <code>sudo/sshd</code> 必需能力</p></div>
+        <div class="card"><h4>可修補 CRITICAL</h4><div class="metric green">0</div><p>Trivy 掃描可修補 CRITICAL 清零</p></div>
+        <div class="card"><h4>跨 Pod 防護</h4><div class="metric green">雙層卡控</div><p>Basic Auth 401 + <code>--allow</code> 白名單</p></div>
+      </div>
+    </section>
+
+    <div class="pager">
+      <a class="btn" href="lessons-and-troubleshooting.html">← 上一頁：6. 實戰嘗試紀錄與排解大全</a>
+      <a class="btn" href="index.html">回到首頁：1. 系統總架構 →</a>
+    </div>
+  </main>
+  <script src="assets/app.js"></script>
+</body>
+</html>

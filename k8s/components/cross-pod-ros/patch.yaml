@@ -9,7 +9,7 @@ spec:
         - name: selkies-desktop
           env:
             - name: ROS_BRIDGE_HUB_ENDPOINT
-              value: "ws://robotics-infra-zenoh-hub.robotics.svc.cluster.local:7448"
+              value: "ws://robotics-infra-zenoh-hub:7448"
             - name: ROS_BRIDGE_HUB_WSS_URL
               value: "wss://zenoh.selkies.local/zenoh"
             - name: ROS_BRIDGE_INSECURE_TLS

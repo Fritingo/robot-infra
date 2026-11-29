@@ -3,6 +3,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ include "selkies-user.name" . }}-pvc
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "selkies-user.labels" . | nindent 4 }}
     app.kubernetes.io/storage-type: personal
@@ -26,6 +27,7 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ include "selkies-user.name" . }}-podman-pvc
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "selkies-user.labels" . | nindent 4 }}
     app.kubernetes.io/storage-type: podman-storage

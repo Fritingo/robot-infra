@@ -3,6 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "robotics-infra.fullname" . }}-coturn-config
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "robotics-infra.labels" . | nindent 4 }}
     app.kubernetes.io/component: coturn

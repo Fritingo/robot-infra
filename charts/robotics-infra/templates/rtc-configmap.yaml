@@ -3,6 +3,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Values.airGapRtcConfig.name | quote }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "robotics-infra.labels" . | nindent 4 }}
 data:

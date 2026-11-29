@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>最小啟動方案 — Robot-Infra v5</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="index.html">
+      <div class="brand-logo">R5</div>
+      <div>
+        <div class="brand-title">Robot-Infra v5</div>
+        <div class="brand-sub">多頁式技術與操作手冊</div>
+      </div>
+    </a>
+    <div class="nav-group-label">文件導覽</div>
+    <ul class="nav-list">
+      <li><a href="index.html">1. 系統總架構與元件功能</a></li>
+      <li><a href="minimal-start.html">2. 最小啟動方案（Minimal Start）</a></li>
+      <li><a href="k8s-architecture.html">3. K8s 功能地圖與 Namespace 隔離</a></li>
+      <li><a href="operations.html">4. 各環境操作與測試指令大全</a></li>
+      <li><a href="verification.html">5. 端對端功能驗證指南</a></li>
+      <li><a href="lessons-and-troubleshooting.html">6. 實戰嘗試紀錄與排解大全</a></li>
+      <li><a href="reference.html">7. 參數字典・安全與 CVE 報告</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <button id="themeToggle" class="btn" style="flex:1">淺色／深色</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h1>2. 所有最小啟動方案（Minimal Start）</h1>
+      <p>依你的環境選擇最適合的最小啟動方式：本機 Docker、單節點 kubeadm K8s、Helm Chart、Kustomize 或純內網離線環境。</p>
+    </div>
+
+    <section>
+      <h2><span class="sec-num">1</span>方案總覽與適用場景</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>啟動方案</th><th>前置需求</th><th>適用情境</th></tr></thead>
+          <tbody>
+            <tr><td><strong>A. 本機 Docker 最小啟動</strong></td><td>Docker + NVIDIA Container Toolkit（CPU 版免）</td><td>單機快速驗證桌面、ROS 2、SSH 與 Podman</td></tr>
+            <tr><td><strong>B. 單節點 K8s 初始化</strong></td><td>Ubuntu 24.04 + kubeadm + Helm + GPU Operator</td><td>從零建立單節點 K8s（含 StorageClass 與 Ingress）</td></tr>
+            <tr><td><strong>C. Helm 最小啟動</strong></td><td>已備妥 K8s + Helm</td><td>維運端一鍵部署 <code>robotics-infra</code> + <code>selkies-user</code></td></tr>
+            <tr><td><strong>D. Kustomize 最小啟動</strong></td><td>已備妥 <code>robotics-infra</code> + kubectl</td><td>日常單人獨立上線（GPU <code>dio</code> + CPU <code>alice</code>）</td></tr>
+            <tr><td><strong>E. 純內網離線最小啟動</strong></td><td>私有 Harbor / Registry 或 <code>docker save/load</code></td><td>無外網 Air-Gapped 生產環境</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">2</span>各方案完整可複製指令</h2>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="ms-docker">A. 本機 Docker</button>
+        <button class="tab-btn" data-tab="ms-k8s-init">B. 單節點 K8s 初始化</button>
+        <button class="tab-btn" data-tab="ms-helm">C. Helm Start</button>
+        <button class="tab-btn" data-tab="ms-kustomize">D. Kustomize Start</button>
+        <button class="tab-btn" data-tab="ms-airgap">E. 純內網離線</button>
+      </div>
+
+      <div class="tab-panel active" data-panel="ms-docker">
+        <div class="code-block">
+          <div class="code-header"><span>GPU 版最小啟動（Linux Bash）</span><button class="copy-btn">複製</button></div>
+          <pre><code>docker rm -f selkies-v5 2>/dev/null || true
+docker run -d --name selkies-v5 \
+  --gpus all --shm-size=4g \
+  --cap-drop=ALL \
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+  --device /dev/net/tun:/dev/net/tun \
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+  -e PASSWD="TestPassword123!" \
+  -e SELKIES_BASIC_AUTH_USER="dio" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_MODE="websockets" \
+  fritingo/robot-infra:v5</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-header"><span>純 CPU 版最小啟動（免 GPU）</span><button class="copy-btn">複製</button></div>
+          <pre><code>docker run -d --name selkies-cpu-v5 --shm-size=4g \
+  -p 8080:8080 -p 2223:2223 \
+  -e PASSWD="TestPassword123!" \
+  -e SELKIES_BASIC_AUTH_USER="alice" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_MODE="websockets" \
+  -e NVIDIA_VISIBLE_DEVICES="void" \
+  -e NVIDIA_DRIVER_VERSION="none" \
+  -e LIBGL_ALWAYS_SOFTWARE="1" \
+  fritingo/robot-infra:v5</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-header"><span>Docker Compose 含 Prometheus + Grafana 監控</span><button class="copy-btn">複製</button></div>
+          <pre><code>docker compose -f monitoring/docker-compose.yml up -d
+# 桌面：http://localhost:8080 | Grafana：http://localhost:3000 | Prometheus：http://localhost:9090</code></pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="ms-k8s-init">
+        <div class="code-block">
+          <div class="code-header"><span>Ubuntu 單節點 K8s 前置環境（永久關 Swap + StorageClass + Ingress-NGINX + TLS + 標籤）</span><button class="copy-btn">複製</button></div>
+          <pre><code># 1. 永久關閉 Swap（避免主機重開機後 kubelet 啟動失敗）
+sudo swapoff -a && sudo sed -i '/swap/s/^/#/' /etc/fstab && sudo systemctl restart kubelet
+
+# 2. 安裝本機 StorageClass (local-path-provisioner) 並設為預設
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.31/deploy/local-path-storage.yaml
+kubectl patch storageclass local-path -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+
+# 3. 安裝 Ingress-NGINX（hostNetwork 監聽 80/443，單節點停用 admission webhook 避免 hairpin 拒絕）
+helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx && helm repo update
+helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+  -n ingress-nginx --create-namespace \
+  --set controller.ingressClassResource.default=true \
+  --set controller.watchIngressWithoutClass=true \
+  --set controller.kind=DaemonSet \
+  --set controller.hostNetwork=true \
+  --set controller.dnsPolicy=ClusterFirstWithHostNet \
+  --set controller.service.type=ClusterIP \
+  --set controller.admissionWebhooks.enabled=false
+
+# 4. 建立 robotics Namespace 與自簽 *.selkies.local TLS Secret
+kubectl create namespace robotics --dry-run=client -o yaml | kubectl apply -f -
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /tmp/selkies.key -out /tmp/selkies.crt \
+  -subj "/CN=*.selkies.local/O=Robot-Infra" \
+  -addext "subjectAltName=DNS:*.selkies.local,DNS:selkies.local"
+kubectl -n robotics create secret tls selkies-wildcard-tls \
+  --cert=/tmp/selkies.crt --key=/tmp/selkies.key --dry-run=client -o yaml | kubectl apply -f -
+rm -f /tmp/selkies.key /tmp/selkies.crt
+
+# 5. 標記 GPU 節點具 GFX 能力，並設定 /etc/hosts
+kubectl label node "$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')" gpu.capability/rtx-gfx=true --overwrite
+echo "192.168.1.108 dio.selkies.local alice.selkies.local" | sudo tee -a /etc/hosts</code></pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="ms-helm">
+        <div class="code-block">
+          <div class="code-header"><span>Helm 最小啟動（所有資源嚴格鎖定於 -n robotics）</span><button class="copy-btn">複製</button></div>
+          <pre><code># 1. 部署基礎設施層（含認證版共用 Zenoh Hub）
+helm upgrade --install robotics-infra ./charts/robotics-infra \
+  -n robotics --create-namespace \
+  --set rosZenohHub.enabled=true
+
+# 2. 部署單一使用者（Helm 版）
+helm upgrade --install selkies-dio ./charts/selkies-user \
+  -n robotics -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml</code></pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="ms-kustomize">
+        <div class="code-block">
+          <div class="code-header"><span>Kustomize 最小啟動（GPU dio + 純 CPU alice 共存）</span><button class="copy-btn">複製</button></div>
+          <pre><code># 1. 先部署基礎設施（同上）
+helm upgrade --install robotics-infra ./charts/robotics-infra \
+  -n robotics --create-namespace --set rosZenohHub.enabled=true
+
+# 2. 套用 GPU 使用者 (dio) 與純 CPU 使用者 (alice)
+kubectl apply -k k8s/users/dio
+kubectl apply -k k8s/users/alice
+
+# （備案）若叢集無 Ingress Controller，可於 kustomization.yaml 啟用 ../../components/service-nodeport</code></pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="ms-airgap">
+        <div class="code-block">
+          <div class="code-header"><span>純內網離線（Air-Gapped）映像覆寫與匯入</span><button class="copy-btn">複製</button></div>
+          <pre><code># 方式 1：於 k8s/users/&lt;user&gt;/kustomization.yaml 使用原生 images: 覆寫為私有 Registry
+# images:
+#   - name: docker.io/fritingo/robot-infra
+#     newName: registry.local/robotics/robot-infra
+#     newTag: v5
+
+# 方式 2：無 Registry 時直接打包匯入節點 containerd
+docker save fritingo/robot-infra:v5 -o robot-infra-v5.tar
+sudo ctr -n k8s.io images import robot-infra-v5.tar</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <div class="pager">
+      <a class="btn" href="index.html">← 上一頁：1. 系統總架構</a>
+      <a class="btn" href="k8s-architecture.html">下一頁：3. K8s 功能地圖與 Namespace 隔離 →</a>
+    </div>
+  </main>
+  <script src="assets/app.js"></script>
+</body>
+</html>
