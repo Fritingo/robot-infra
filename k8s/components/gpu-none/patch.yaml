@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: selkies
+spec:
+  template:
+    spec:
+      nodeSelector:
+        gpu.capability/rtx-gfx: null
+      containers:
+        - name: selkies-desktop
+          env:
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: ""
+            - name: NVIDIA_DRIVER_VERSION
+              value: "none"
+            - name: LIBGL_ALWAYS_SOFTWARE
+              value: "1"
+          resources:
+            requests:
+              nvidia.com/gpu: null
+            limits:
+              nvidia.com/gpu: null

@@ -45,6 +45,21 @@ if [[ -n "${EXTRA_KEYS}" ]]; then
   done <<< "${EXTRA_KEYS}"
 fi
 
+# 刷新非機密 Pod 環境變數至 /tmp/pod-robotics.env（防止 sshd 單獨重啟時環境遺失）
+ENV_FILE="/tmp/pod-robotics.env"
+: > "$ENV_FILE"
+for var in \
+  TZ ROS_DISTRO ROS_DOMAIN_ID RMW_IMPLEMENTATION ROS_AUTOMATIC_DISCOVERY_RANGE \
+  FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE CYCLONEDDS_URI \
+  ROS_BRIDGE_HUB_ENDPOINT ROS_BRIDGE_HUB_WSS_URL ROS_BRIDGE_INSECURE_TLS \
+  SELKIES_BASIC_AUTH_USER NVIDIA_DRIVER_CAPABILITIES LIBGL_ALWAYS_SOFTWARE \
+  VGL_DISPLAY ISAAC_SIM_RO_DIR ISAAC_ASSETS_RO_DIR; do
+  if [[ -n "${!var:-}" ]]; then
+    printf 'export %s=%q\n' "$var" "${!var}" >> "$ENV_FILE"
+  fi
+done
+chmod 0644 "$ENV_FILE" || true
+
 PASS_AUTH="yes"
 if [[ "${SSH_DISABLE_PASSWORD_AUTH:-false}" == "true" ]]; then
   PASS_AUTH="no"
@@ -68,6 +83,8 @@ UsePAM yes
 AllowTcpForwarding yes
 X11Forwarding no
 PrintMotd no
+UseDNS no
+TCPKeepAlive yes
 ClientAliveInterval 30
 ClientAliveCountMax 3
 Subsystem sftp internal-sftp

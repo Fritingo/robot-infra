@@ -21,36 +21,10 @@ spec:
       hostPID: false
       hostIPC: false
       terminationGracePeriodSeconds: 60
-      # 三重硬體排程鎖定：確保 Pod 絕對只排程至 RTX PRO 6000 Blackwell 節點，絕不碰觸 H200 / H100 / A100 / B300
+      # 預設選取具備 GFX 圖形渲染能力的 GPU 節點；純 CPU 模式（components/gpu-none）會自動清除此標籤
+      # 多卡混部 RTX PRO 6000 生產環境可再額外啟用 components/node-pin-pro6000
       nodeSelector:
-        robot-infra/gpu-pool: "rtx-pro-6000"
         gpu.capability/rtx-gfx: "true"
-      affinity:
-        nodeAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            nodeSelectorTerms:
-              - matchExpressions:
-                  - key: robot-infra/gpu-pool
-                    operator: In
-                    values:
-                      - rtx-pro-6000
-                  - key: nvidia.com/gpu.product
-                    operator: NotIn
-                    values:
-                      - NVIDIA-A100-SXM4-40GB
-                      - NVIDIA-A100-SXM4-80GB
-                      - NVIDIA-A100-PCIE-40GB
-                      - NVIDIA-A100-80GB-PCIe
-                      - NVIDIA-H100-80GB-HBM3
-                      - NVIDIA-H100-PCIe
-                      - NVIDIA-H100-NVL
-                      - NVIDIA-H200
-                      - NVIDIA-H200-SXM5-141GB
-                      - NVIDIA-H200-NVL
-                      - NVIDIA-B200
-                      - NVIDIA-B300
-                      - NVIDIA-GB200
-                      - NVIDIA-GB300
       securityContext:
         runAsUser: 1000
         runAsGroup: 1000
@@ -61,7 +35,8 @@ spec:
           type: Unconfined
       containers:
         - name: selkies-desktop
-          image: registry.local/robotics/robot-infra:v4
+          # 預設使用 Docker Hub 公開映像；純內網私有 Registry 可於使用者 kustomization.yaml 使用 images: 覆寫
+          image: docker.io/fritingo/robot-infra:v5
           imagePullPolicy: IfNotPresent
           securityContext:
             privileged: false
@@ -163,9 +138,11 @@ spec:
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "all"
             - name: ROS_DOMAIN_ID
-              value: "11"
+              value: "0"
             - name: RMW_IMPLEMENTATION
-              value: "rmw_cyclonedds_cpp"
+              value: "rmw_fastrtps_cpp"
+            - name: ROS_AUTOMATIC_DISCOVERY_RANGE
+              value: "LOCALHOST"
             - name: CYCLONEDDS_URI
               value: "file:///etc/ros/cyclonedds.xml"
             - name: BUILDAH_ISOLATION
@@ -175,12 +152,13 @@ spec:
               cpu: "4"
               memory: "16Gi"
               ephemeral-storage: "2Gi"
-              nvidia.com/mig-1g.24gb.gfx: 1
+              # 預設申請通用整卡 GPU；需要 MIG 切片或無 GPU 時請改啟用 components/gpu-mig-* 或 components/gpu-none
+              nvidia.com/gpu: 1
             limits:
               cpu: "8"
               memory: "32Gi"
               ephemeral-storage: "12Gi"
-              nvidia.com/mig-1g.24gb.gfx: 1
+              nvidia.com/gpu: 1
           volumeMounts:
             - name: dshm
               mountPath: /dev/shm

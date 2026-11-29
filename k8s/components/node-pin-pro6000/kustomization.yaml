@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# 多卡混部生產叢集專用：三重硬體鎖定（僅排程至 RTX PRO 6000 節點，嚴格排除 A100/H100/H200/B200/B300/GB200/GB300）
+patches:
+  - path: patch.yaml

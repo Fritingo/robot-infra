@@ -6,7 +6,6 @@
 user:
   name: "alice"
   enabled: true
-  rosDomainId: "12"
   auth:
     webUsername: "alice"
     webPassword: "AliceWebStrongPassword!2026"
@@ -18,5 +17,6 @@ transport:
 
 gpu:
   enabled: true
-  resourceName: "nvidia.com/mig-1g.24gb.gfx"
+  # 預設繼承 shared-defaults 的 nvidia.com/gpu；若部署於 RTX PRO 6000 MIG 節點可覆寫為 nvidia.com/mig-1g.24gb.gfx
+  resourceName: "nvidia.com/gpu"
   count: 1

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Robot-Infra v4 — 純內網多使用者 GPU 機器人開發平台完整技術與參數手冊（生產強化版）</title>
+  <title>Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台完整技術與操作手冊</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -83,7 +83,7 @@
       place-items: center;
       font-weight: 800;
       color: #fff;
-      font-size: 16px;
+      font-size: 15px;
       flex-shrink: 0;
     }
     .brand-title { font-weight: 700; font-size: 15px; line-height: 1.2; }
@@ -158,19 +158,22 @@
       max-width: 1160px;
       margin: 0 auto;
       padding: 34px 38px 80px;
-      width: 100%;
     }
     .hero {
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(129, 140, 248, 0.14));
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(129, 140, 248, 0.12));
       border: 1px solid var(--border);
       border-radius: 18px;
       padding: 28px 30px;
+      margin-bottom: 30px;
       box-shadow: var(--shadow);
-      margin-bottom: 28px;
     }
-    .hero h1 { margin: 0 0 10px; font-size: 27px; line-height: 1.25; }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 27px;
+      line-height: 1.28;
+    }
     .hero p { margin: 0 0 16px; color: var(--text-muted); font-size: 14.5px; }
-    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
     .badge {
       display: inline-flex;
       align-items: center;
@@ -179,17 +182,18 @@
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--bg-elev);
+      background: rgba(56, 189, 248, 0.13);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
     }
-    .badge.ok { border-color: rgba(52, 211, 153, 0.45); color: var(--green); }
-    .badge.info { border-color: rgba(56, 189, 248, 0.45); color: var(--accent); }
-    .badge.warn { border-color: rgba(251, 191, 36, 0.45); color: var(--amber); }
-    .badge.purple { border-color: rgba(192, 132, 252, 0.45); color: var(--purple); }
+    .badge.green { background: rgba(52, 211, 153, 0.13); border-color: rgba(52, 211, 153, 0.35); color: var(--green); }
+    .badge.purple { background: rgba(192, 132, 252, 0.13); border-color: rgba(192, 132, 252, 0.35); color: var(--purple); }
+    .badge.amber { background: rgba(251, 191, 36, 0.13); border-color: rgba(251, 191, 36, 0.35); color: var(--amber); }
 
-    section { margin-bottom: 38px; scroll-margin-top: 20px; }
-    section h2 {
-      font-size: 20.5px;
+    section { margin-bottom: 42px; scroll-margin-top: 20px; }
+    section.hidden-by-search { display: none; }
+    h2 {
+      font-size: 21px;
       margin: 0 0 14px;
       padding-bottom: 8px;
       border-bottom: 1px solid var(--border);
@@ -197,22 +201,24 @@
       align-items: center;
       gap: 10px;
     }
-    section h3 { font-size: 15.5px; margin: 18px 0 9px; color: var(--accent); }
-    .sec-num {
+    h2 .sec-num {
       display: inline-grid;
       place-items: center;
       width: 28px;
       height: 28px;
       border-radius: 8px;
-      background: rgba(56, 189, 248, 0.16);
-      color: var(--accent);
       font-size: 13px;
       font-weight: 800;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
       flex-shrink: 0;
     }
+    h3 { font-size: 16.5px; margin: 20px 0 10px; }
 
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+
     .card {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -221,41 +227,59 @@
       box-shadow: var(--shadow);
     }
     .card h4 { margin: 0 0 8px; font-size: 15px; }
-    .card p { margin: 0; font-size: 13.5px; color: var(--text-muted); }
-    .metric { font-size: 25px; font-weight: 800; line-height: 1.15; margin: 4px 0; }
+    .card p { margin: 0; color: var(--text-muted); font-size: 13.5px; }
+    .metric { font-size: 28px; font-weight: 800; margin: 6px 0 4px; color: var(--accent); }
     .metric.green { color: var(--green); }
-    .metric.accent { color: var(--accent); }
 
     .callout {
-      border-left: 4px solid var(--accent);
-      background: rgba(56, 189, 248, 0.08);
-      border-radius: 0 10px 10px 0;
-      padding: 12px 15px;
+      border-radius: 12px;
+      padding: 14px 18px;
       margin: 14px 0;
       font-size: 13.5px;
+      border-left: 4px solid var(--accent);
+      background: rgba(56, 189, 248, 0.08);
     }
-    .callout.ok { border-color: var(--green); background: rgba(52, 211, 153, 0.09); }
-    .callout.warn { border-color: var(--amber); background: rgba(251, 191, 36, 0.09); }
+    .callout.warn { border-left-color: var(--amber); background: rgba(251, 191, 36, 0.09); }
+    .callout.ok { border-left-color: var(--green); background: rgba(52, 211, 153, 0.09); }
 
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; margin: 12px 0; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--bg-card); }
-    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
-    th { background: rgba(56, 189, 248, 0.08); font-weight: 700; white-space: nowrap; }
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-card);
+      margin-bottom: 14px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13.2px; }
+    th, td {
+      padding: 10px 13px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: rgba(56, 189, 248, 0.07);
+      font-weight: 700;
+      font-size: 12.2px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
     tr:last-child td { border-bottom: none; }
-    tr:hover td { background: rgba(129, 140, 248, 0.06); }
+    tr.hidden-row { display: none; }
+    .table-wrap.hidden-row { display: none; }
+    h3.hidden-row { display: none; }
 
     code {
       font-family: var(--mono);
-      font-size: 12px;
+      font-size: 12.5px;
       background: rgba(129, 140, 248, 0.14);
-      padding: 2px 5px;
-      border-radius: 5px;
-      word-break: break-word;
+      padding: 2px 6px;
+      border-radius: 6px;
     }
     .code-block {
       position: relative;
       background: var(--bg-code);
-      color: #e2e8f0;
       border: 1px solid var(--border);
       border-radius: 12px;
       margin: 12px 0;
@@ -266,45 +290,42 @@
       justify-content: space-between;
       align-items: center;
       padding: 7px 14px;
-      background: rgba(255, 255, 255, 0.04);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid var(--border);
       font-size: 12px;
       color: #94a3b8;
-      font-family: var(--mono);
     }
     .copy-btn {
       cursor: pointer;
-      background: rgba(56, 189, 248, 0.16);
-      color: #7dd3fc;
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #e2e8f0;
+      padding: 3px 10px;
       border-radius: 6px;
-      padding: 3px 9px;
       font-size: 11.5px;
-      font-weight: 600;
     }
-    .copy-btn:hover { background: rgba(56, 189, 248, 0.28); }
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
     pre {
       margin: 0;
-      padding: 13px 15px;
+      padding: 14px 16px;
       overflow-x: auto;
       font-family: var(--mono);
-      font-size: 12.2px;
+      font-size: 12.6px;
       line-height: 1.55;
       color: #e2e8f0;
     }
-    pre code { background: transparent; padding: 0; color: inherit; word-break: normal; }
 
-    .tabs { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+    /* Tabs */
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
     .tab-btn {
       cursor: pointer;
-      padding: 7px 13px;
-      border-radius: 9px;
       border: 1px solid var(--border);
       background: var(--bg-card);
       color: var(--text-muted);
-      font-size: 12.8px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
       font-weight: 600;
-      transition: all 0.15s ease;
     }
     .tab-btn.active {
       background: rgba(56, 189, 248, 0.16);
@@ -314,775 +335,276 @@
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
 
-    .param-toolbar {
+    /* Filter Bar */
+    .filter-bar {
       display: flex;
-      flex-wrap: wrap;
       gap: 10px;
       align-items: center;
       margin-bottom: 12px;
+      flex-wrap: wrap;
     }
     .param-filter {
       flex: 1;
       min-width: 240px;
-      padding: 9px 13px;
-      border-radius: 9px;
+      padding: 9px 14px;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      background: var(--bg-elev);
+      background: var(--bg-card);
       color: var(--text);
-      font-size: 13px;
+      font-size: 13.5px;
       outline: none;
     }
     .param-filter:focus { border-color: var(--accent); }
     .param-count { font-size: 12.5px; color: var(--text-muted); font-weight: 600; }
 
-    .bar-row { margin: 11px 0; }
-    .bar-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; font-weight: 600; }
-    .bar-track { height: 11px; background: rgba(148, 163, 184, 0.18); border-radius: 999px; overflow: hidden; }
-    .bar-fill { height: 100%; }
-
-    .svg-box {
+    /* SVG Container */
+    .diagram-box {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 16px;
+      padding: 18px;
       overflow-x: auto;
       box-shadow: var(--shadow);
     }
-    .svg-box svg { width: 100%; min-width: 760px; height: auto; display: block; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill.ok { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+    .pill.med { background: rgba(251, 191, 36, 0.15); color: var(--amber); }
+    .pill.high { background: rgba(248, 113, 113, 0.15); color: var(--red); }
 
     details {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 12px 16px;
       margin-bottom: 10px;
     }
-    summary {
-      cursor: pointer;
-      font-weight: 700;
-      font-size: 14px;
-      list-style: none;
-      display: flex;
-      justify-content: flex-start;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    summary::after { content: "＋"; color: var(--accent); font-weight: 800; margin-left: auto; }
-    details[open] summary::after { content: "－"; }
+    summary { cursor: pointer; font-weight: 700; font-size: 14px; }
     details .details-body { margin-top: 10px; font-size: 13.5px; color: var(--text-muted); }
-
-    .tree {
-      font-family: var(--mono);
-      font-size: 12.2px;
-      line-height: 1.62;
-      background: var(--bg-code);
-      color: #cbd5e1;
-      padding: 15px 17px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      overflow-x: auto;
-      white-space: pre;
-    }
-    .tree .dir { color: #38bdf8; font-weight: 700; }
-    .tree .star { color: #34d399; font-weight: 700; }
-    .tree .cmt { color: #64748b; }
-
-    .hidden-by-search, .hidden-row { display: none !important; }
-    .pill {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 6px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .pill.crit { background: rgba(248, 113, 113, 0.18); color: var(--red); }
-    .pill.high { background: rgba(251, 146, 60, 0.2); color: #fb923c; }
-    .pill.med { background: rgba(251, 191, 36, 0.18); color: var(--amber); }
-    .pill.low { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
-    .pill.ok { background: rgba(52, 211, 153, 0.18); color: var(--green); }
 
     @media (max-width: 920px) {
       body { flex-direction: column; }
-      .sidebar { position: static; width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .sidebar { width: 100%; height: auto; position: static; }
       .main { padding: 20px 16px 60px; }
-    }
-    @media print {
-      .sidebar, .copy-btn, .param-toolbar { display: none !important; }
-      .tab-panel { display: block !important; margin-bottom: 16px; }
-      body { background: #fff; color: #000; }
     }
   </style>
 </head>
 <body>
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-logo">RI</div>
+      <div class="brand-logo">R5</div>
       <div>
-        <div class="brand-title">Robot-Infra v4</div>
-        <div class="brand-sub">完整技術架構與參數參考手冊</div>
+        <div class="brand-title">Robot-Infra v5</div>
+        <div class="brand-sub">GPU/CPU 機器人雲端開發平台</div>
       </div>
     </div>
 
-    <input id="searchInput" class="search-box" type="search" placeholder="全域章節搜尋（如 MIG、Seccomp、CVE）..." />
+    <input id="searchInput" class="search-box" type="search" placeholder="全域搜尋（如 ssh、fastdds、podman、helm）..." />
 
-    <div class="nav-group-label">快速開始與架構</div>
-    <ul class="nav-list">
-      <li><a href="#sec-overview">1. 專案總覽與取得專案包</a></li>
-      <li><a href="#sec-arch">2. 系統架構與網路拓撲</a></li>
-      <li><a href="#sec-transport">3. 三種純內網傳輸模式</a></li>
-      <li><a href="#sec-files">4. 專案目錄結構與檔案分工</a></li>
-    </ul>
-
-    <div class="nav-group-label">完整可控參數字典</div>
-    <ul class="nav-list">
-      <li><a href="#sec-params">5. 全平台可控參數與啟動參數</a></li>
-      <li><a href="#sec-cli">6. 內建 CLI 工具與 supervisord</a></li>
-    </ul>
-
-    <div class="nav-group-label">部署與日常操作</div>
-    <ul class="nav-list">
-      <li><a href="#sec-deploy">7. 完整部署步驟（Docker / Helm / K8s）</a></li>
-      <li><a href="#sec-dev">8. 容器內開發與離線同步</a></li>
-    </ul>
-
-    <div class="nav-group-label">資安與排解</div>
-    <ul class="nav-list">
-      <li><a href="#sec-security">9. 生產安全基線與 Seccomp</a></li>
-      <li><a href="#sec-cve">10. Trivy CVE 掃描修補報告</a></li>
-      <li><a href="#sec-faq">11. 常見問題排解</a></li>
+    <div class="nav-group-label">快速導覽</div>
+    <ul class="nav-list" id="navList">
+      <li><a href="#sec-arch">1. 系統總架構與元件功能</a></li>
+      <li><a href="#sec-quickstart">2. 快速開始（Quick Start）</a></li>
+      <li><a href="#sec-commands">3. 各環境操作與測試指令大全</a></li>
+      <li><a href="#sec-verify">4. 功能驗證（Verification）指南</a></li>
+      <li><a href="#sec-params">5. 全平台可控參數字典</a></li>
+      <li><a href="#sec-components">6. 可插拔 Kustomize 積木</a></li>
+      <li><a href="#sec-security">7. 安全基線與 CVE 修補報告</a></li>
+      <li><a href="#sec-faq">8. 離線同步與常見問題排解</a></li>
     </ul>
 
     <div class="sidebar-footer">
       <button id="themeToggle" class="btn" style="flex:1">淺色／深色</button>
-      <button onclick="window.print()" class="btn">列印 PDF</button>
     </div>
   </aside>
 
   <main class="main">
     <div class="hero">
-      <h1>Robot-Infra v4 — 純內網多使用者 GPU 機器人開發平台（生產強化版）</h1>
+      <h1>Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發與模擬平台</h1>
       <p>
-        專為<strong>無外網連線（Air-Gapped）</strong>、<strong>單一 Ingress IP 受限環境</strong>與<strong>多型號 GPU 混部叢集（共存 H200 / H100 / A100 / B300，嚴格僅觸及 RTX PRO 6000 且更新絕不中斷既有服務）</strong>打造。
-        整合 Selkies v2.2.1 EGL Desktop、ROS 2 Jazzy + MoveIt 2 + <strong>預設 CycloneDDS（lo 直通 Podman/Docker）</strong>、<strong>跨 Pod <code>ros-bridge</code>（Ingress <code>/zenoh</code> Basic Auth WSS + 零中斷 Hub）</strong>、無特權 Rootless Podman、<strong>Prometheus + Grafana 全棧監控</strong>與共用唯讀 Isaac Sim 6.2。
+        Ubuntu 24.04 + Selkies v2.2.1 EGL/Software 桌面 + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（<code>127.0.0.1</code> + SHM，全 Domain 隔離）+ 跨 Pod <code>ros-bridge</code>（Zenoh Basic Auth + <code>--allow</code> 白名單）+ Rootless Podman + WebSocket SSH + Prometheus &amp; Grafana。
       </p>
-      <div class="badge-row">
-        <span class="badge info">Image: fritingo/robot-infra:v4</span>
-        <span class="badge purple">Bundle: fritingo/robot-infra:v4-bundle</span>
-        <span class="badge ok">PRO 6000 專屬鎖定・原地 MIG 免改 ClusterPolicy</span>
-        <span class="badge ok">預設 CycloneDDS + Ingress /zenoh Basic Auth</span>
-        <span class="badge ok">Prometheus + 22 面板離線 Grafana</span>
-        <span class="badge ok">可修補 CRITICAL / HIGH CVE：0</span>
+      <div class="badges">
+        <span class="badge">Docker Hub: fritingo/robot-infra:v5</span>
+        <span class="badge green">ROS_DOMAIN_ID=0 統一 + 跨 Pod 全隔離</span>
+        <span class="badge purple">GPU GFX + 純 CPU 混部彈性</span>
+        <span class="badge amber">Ingress 443 單一入口（Web / SSH / Zenoh）</span>
       </div>
     </div>
 
-    <!-- 1. Overview & Quick Pull -->
-    <section id="sec-overview" class="searchable">
-      <h2><span class="sec-num">1</span>專案總覽與快速取得專案包</h2>
-      <div class="grid-4">
-        <div class="card">
-          <h4>單一 Ingress IP 分流</h4>
-          <div class="metric accent">1 IP</div>
-          <p>所有開發者共用單一 Ingress-NGINX TCP 443，同時承載 Web 桌面（<code>/</code>）與 SSH 隧道（<code>/ssh</code>），零 NodePort。</p>
-        </div>
-        <div class="card">
-          <h4>多人最低延遲媒體</h4>
-          <div class="metric green">0 Hops</div>
-          <p>預設 <code>webrtc-udp-mux</code> + <code>ICE-lite</code> + Downward API <code>status.hostIP</code>，零中繼跳數、零外網 STUN。</p>
-        </div>
-        <div class="card">
-          <h4>分層部署管理</h4>
-          <div class="metric accent">Helm + K8s</div>
-          <p>基礎設施交由 <code>charts/robotics-infra</code> 管一次；新增開發者直接 <code>kubectl apply -k k8s/users/&lt;user&gt;</code>。</p>
-        </div>
-        <div class="card">
-          <h4>CVE 漏洞清零修補</h4>
-          <div class="metric green">71 → 0</div>
-          <p>可修補 CRITICAL 與實質可修補 HIGH CVE 均已 100% 清零，內建客製 Seccomp 與 6 項最小 Capabilities。</p>
-        </div>
+    <!-- 1. System Architecture & Components -->
+    <section id="sec-arch" class="searchable">
+      <h2><span class="sec-num">1</span>系統總架構與元件功能</h2>
+
+      <div class="diagram-box" style="margin-bottom:16px">
+        <svg viewBox="0 0 980 370" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" style="font-family:var(--sans)">
+          <defs>
+            <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+            </marker>
+            <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+            </marker>
+            <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
+            </marker>
+          </defs>
+
+          <!-- Client -->
+          <rect x="18" y="80" width="185" height="190" rx="12" fill="rgba(56,189,248,0.10)" stroke="#38bdf8" stroke-width="1.5" />
+          <text x="110" y="108" text-anchor="middle" fill="#38bdf8" font-size="13.5" font-weight="700">開發者筆電 / 瀏覽器</text>
+          <text x="110" y="136" text-anchor="middle" fill="#cbd5e1" font-size="11.5">Chrome / Edge 桌面</text>
+          <text x="110" y="158" text-anchor="middle" fill="#cbd5e1" font-size="11.5">SSH / VS Code Remote</text>
+          <text x="110" y="180" text-anchor="middle" fill="#cbd5e1" font-size="11.5">(websocat --binary -k)</text>
+          <text x="110" y="210" text-anchor="middle" fill="#94a3b8" font-size="11">僅需連線單一 Ingress 443</text>
+          <text x="110" y="232" text-anchor="middle" fill="#94a3b8" font-size="11">+ 選配 WebRTC UDP Mux</text>
+
+          <!-- Ingress -->
+          <rect x="250" y="95" width="175" height="160" rx="12" fill="rgba(129,140,248,0.12)" stroke="#818cf8" stroke-width="1.5" />
+          <text x="337" y="124" text-anchor="middle" fill="#818cf8" font-size="13.5" font-weight="700">Ingress-NGINX (443)</text>
+          <text x="337" y="152" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/ → Selkies Web (:8080)</text>
+          <text x="337" y="176" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/ssh → ssh-ws (:2223)</text>
+          <text x="337" y="200" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/zenoh → zenoh-ws (:7448)</text>
+          <text x="337" y="228" text-anchor="middle" fill="#94a3b8" font-size="11">TLS 終止 &amp; Host 分流</text>
+
+          <!-- User Pod dio (GPU) -->
+          <rect x="475" y="18" width="485" height="155" rx="12" fill="rgba(52,211,153,0.08)" stroke="#34d399" stroke-width="1.5" />
+          <text x="717" y="42" text-anchor="middle" fill="#34d399" font-size="13.5" font-weight="700">dio Pod（GFX + GPU・ROS_DOMAIN_ID=0・Fast DDS 鎖 127.0.0.1 + SHM）</text>
+          <rect x="495" y="56" width="140" height="96" rx="8" fill="rgba(15,23,42,0.55)" stroke="#334155" />
+          <text x="565" y="78" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">Selkies + sshd</text>
+          <text x="565" y="98" text-anchor="middle" fill="#94a3b8" font-size="11">NVENC 硬體編碼</text>
+          <text x="565" y="116" text-anchor="middle" fill="#94a3b8" font-size="11">sshd :2222 / ws :2223</text>
+          <text x="565" y="134" text-anchor="middle" fill="#94a3b8" font-size="11">RTX GPU / MIG 加速</text>
+
+          <rect x="650" y="56" width="145" height="96" rx="8" fill="rgba(15,23,42,0.55)" stroke="#334155" />
+          <text x="722" y="78" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">mig-podman</text>
+          <text x="722" y="98" text-anchor="middle" fill="#94a3b8" font-size="11">--network=host --ipc=host</text>
+          <text x="722" y="116" text-anchor="middle" fill="#94a3b8" font-size="11">--pid=host --cgroups=no-conmon</text>
+          <text x="722" y="134" text-anchor="middle" fill="#34d399" font-size="11">同 Pod Fast DDS 直通</text>
+
+          <rect x="810" y="56" width="132" height="96" rx="8" fill="rgba(15,23,42,0.55)" stroke="#334155" />
+          <text x="876" y="78" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">ros-bridge</text>
+          <text x="876" y="98" text-anchor="middle" fill="#94a3b8" font-size="11">--allow '/shared/.*'</text>
+          <text x="876" y="116" text-anchor="middle" fill="#94a3b8" font-size="11">私有 /private/* 不外洩</text>
+          <text x="876" y="134" text-anchor="middle" fill="#c084fc" font-size="11">Basic Auth 隧道</text>
+
+          <!-- Zenoh Hub -->
+          <rect x="475" y="190" width="485" height="58" rx="10" fill="rgba(192,132,252,0.12)" stroke="#c084fc" stroke-width="1.5" />
+          <text x="717" y="216" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="700">robotics-infra-zenoh-hub（0 GPU・127.0.0.1:7447 鎖定・僅開放認證代理 :7448）</text>
+          <text x="717" y="236" text-anchor="middle" fill="#cbd5e1" font-size="11.2">未認證 / 錯密碼回 401 Unauthorized · 僅白名單 Topic 可跨 Pod 互通</text>
+
+          <!-- User Pod alice (CPU) -->
+          <rect x="475" y="264" width="485" height="88" rx="12" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="1.5" />
+          <text x="717" y="288" text-anchor="middle" fill="#38bdf8" font-size="13.5" font-weight="700">alice Pod（純 CPU 模式 gpu-none・ROS_DOMAIN_ID=0・Fast DDS 鎖 127.0.0.1）</text>
+          <text x="717" y="312" text-anchor="middle" fill="#cbd5e1" font-size="11.5">自動清除 gpu.capability/rtx-gfx 標籤 · Mesa llvmpipe 軟體渲染 · Selkies 桌面 + sshd</text>
+          <text x="717" y="334" text-anchor="middle" fill="#94a3b8" font-size="11">透過 ros-bridge hub -u ros-hub:... --allow '/shared/.*' 與 dio 雙向互通</text>
+
+          <!-- Arrows -->
+          <line x1="203" y1="175" x2="248" y2="175" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
+          <line x1="425" y1="140" x2="473" y2="108" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
+          <line x1="425" y1="210" x2="473" y2="300" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
+          <line x1="876" y1="152" x2="876" y2="188" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)" marker-start="url(#arr-purple)" />
+          <line x1="876" y1="248" x2="876" y2="262" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)" marker-start="url(#arr-purple)" />
+        </svg>
       </div>
 
-      <h3>從 Docker Hub 拉取專案壓縮包（<code>fritingo/robot-infra:v4-bundle</code>）</h3>
-      <div class="code-block">
-        <div class="code-header"><span>Docker / Podman 取出 robot-infra-v4-bundle.zip 並驗證 SHA256</span><button class="copy-btn">複製</button></div>
-        <pre><code>docker pull fritingo/robot-infra:v4-bundle
-CID=$(docker create fritingo/robot-infra:v4-bundle)
-docker cp "${CID}:/opt/bundle/robot-infra-v4-bundle.zip" ./robot-infra-v4-bundle.zip
-docker cp "${CID}:/opt/bundle/SHA256SUMS" ./SHA256SUMS
-docker rm -f "$CID" >/dev/null
-
-sha256sum -c SHA256SUMS
-unzip robot-infra-v4-bundle.zip -d robot-infra-v4</code></pre>
-      </div>
-
-      <h3>v4 生產強化更新與核心保證：零中斷維運・零全叢集異動・僅涉及 RTX PRO 6000</h3>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>隔離與防護面向</th><th>v4 生產強化實作機制</th><th>保證結果</th></tr></thead>
+          <thead><tr><th>核心元件 / 檔案</th><th>功能定位</th><th>v5 強化與目前可達成之能力</th></tr></thead>
           <tbody>
-            <tr><td><strong>零中斷更新與單人生命週期</strong></td><td><code>deploy/manage-user.sh</code> 強制單人獨立上線（<code>apply &lt;user&gt;</code>）、每位使用者獨立釘選映像標籤、自動生成 24 字元強密碼並攔截弱密碼；支援 <code>hibernate</code>/<code>wake</code> 縮容釋放 MIG 且保留 PVC；<code>zenoh-hub</code> 採 <code>maxUnavailable: 0</code> 滾動升級</td><td><strong>任何更新絕不導致其他在線開發者或既有服務中斷</strong></td></tr>
-            <tr><td><strong>原地非破壞式 MIG 與線上防切卡</strong></td><td><code>apply-pro6000-mig-safe.sh</code> 預設原地備份並更新既有 ConfigMap（<strong>完全不修改 <code>ClusterPolicy</code></strong>），且切卡前自動檢查節點是否有 Running 桌面 Pod（有則中止）</td><td>H200 / H100 / A100 / B300 上的 <code>nvidia-mig-manager</code> <strong>100% 零重載</strong>，且不會誤重置線上用戶 GPU</td></tr>
-            <tr><td><strong>跨 Pod ROS 2 + <code>/zenoh</code> Basic Auth</strong></td><td>Pod 內預設 <code>rmw_cyclonedds_cpp</code> 綁定 <code>lo</code> 直通 <code>mig-podman</code>；跨 Pod 經 <code>wss://&lt;user&gt;.selkies.local/zenoh</code>（v4 內建 <code>zenoh-ws-auth-proxy.py</code> 在握手前強制驗證 Basic Auth）</td><td>零額外 IP、0 pps DDS 外洩、杜絕未授權跨 Pod 存取 ROS 2 Topic</td></tr>
-            <tr><td><strong>嚴格僅排程 RTX PRO 6000</strong></td><td>三重硬體鎖定：<code>nodeSelector</code> + <code>nodeAffinity</code> <code>NotIn(A100/H100/H200/B200/B300/GB200/GB300)</code> + <code>+gfx</code> MIG；無 CPU 節點時基礎服務設 <code>NVIDIA_VISIBLE_DEVICES=void</code>（佔 0 GPU）</td><td><strong>無純 CPU 節點亦可直接部署，且絕不碰觸任何訓練卡節點</strong></td></tr>
-            <tr><td><strong>防搶核、日誌輪替與共用 Ingress 保護</strong></td><td>預設 <code>CMAKE_BUILD_PARALLEL_LEVEL=4</code> 防編譯搶核掉幀；<code>/api/health</code> HTTP 探針 + <code>preStop</code> 優雅停機；<code>ephemeral-storage</code> 配額 + Supervisor <code>10MB</code> 日誌輪替；Ingress <code>proxy-body-size: 4g</code></td><td>防止單人撐爆節點磁碟、編譯卡頓或拖慢公司共用 Ingress-NGINX</td></tr>
+            <tr><td><strong>Selkies v2.2.1 桌面</strong></td><td>瀏覽器低延遲遠端桌面（WebRTC / WebSockets 雙模）</td><td>支援 GPU NVENC 硬體編碼與純 CPU 軟體渲染；<code>init-perms.sh</code> 自動修正 PVC <code>.local</code> 權限消除桌面警告。</td></tr>
+            <tr><td><strong>Rootless OpenSSH + <code>ssh-ws</code></strong></td><td>經由單一 Ingress 443 <code>/ssh</code> 提供 SSH / SFTP / VS Code Remote</td><td><code>websocat :2223</code> 加 <code>--ping-interval 30</code> 防斷線，<code>/tmp/pod-robotics.env</code> 確保 SSH 登入完全繼承 Pod 環境。</td></tr>
+            <tr><td><strong>Fast DDS + <code>config/fastdds.xml</code></strong></td><td>Pod 內部與內層 <code>mig-podman</code> 預設 ROS 2 中介軟體</td><td>統一 <code>ROS_DOMAIN_ID=0</code> + <code>LOCALHOST</code> + <code>127.0.0.1</code> 白名單，物理封鎖 <code>eth0</code> 多播，徹底隔離跨 Pod 任意 Domain。</td></tr>
+            <tr><td><strong><code>ros-bridge</code> + Zenoh Hub</strong></td><td>跨 Pod / 跨實體機受控 ROS 2 橋接</td><td>強制 Basic Auth（未認證回 <code>401</code>、關閉裸 <code>7447</code>）+ <code>--allow</code> Topic 白名單，僅允許授權 Topic 跨 Pod 互通。</td></tr>
+            <tr><td><strong><code>mig-podman</code></strong></td><td>無特權 Pod 內嵌 Rootless Podman 容器包裝器</td><td>自動注入 GPU、X11、Fast DDS 與 K8s <code>--pid=host --cgroups=no-conmon</code>，讓標準 <code>ros:jazzy-ros-base</code> 零設定直通。</td></tr>
+            <tr><td><strong>Prometheus + Grafana</strong></td><td>選配 <code>:9108</code> Sidecar 監控與 22 面板離線儀表板</td><td>0 GPU 佔用、清洗高基數指標，涵蓋 FPS、RTT、VRAM、<code>/dev/shm</code>、PVC 與 <code>ros-bridge</code> 狀態。</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
-    <!-- 2. Architecture -->
-    <section id="sec-arch" class="searchable">
-      <h2><span class="sec-num">2</span>系統架構與網路拓撲</h2>
-      <div class="svg-box">
-        <svg viewBox="0 0 980 510" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">
-          <defs>
-            <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
-            </marker>
-            <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
-            </marker>
-            <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/>
-            </marker>
-          </defs>
+    <!-- 2. Quick Start -->
+    <section id="sec-quickstart" class="searchable">
+      <h2><span class="sec-num">2</span>快速開始（Quick Start）</h2>
 
-          <!-- Top direct WebRTC UDP Mux route cleanly above boxes (zero overlap) -->
-          <path d="M 211 164 L 240 164 L 240 28 L 572 28 L 572 132" fill="none" stroke="#34d399" stroke-width="2.2" stroke-dasharray="6 3" marker-end="url(#arr-green)"/>
-          <text x="278" y="20" fill="#34d399" font-size="11.5" font-weight="700">低延遲直連 WebRTC UDP Mux (status.hostIP:50001 — 零 Ingress 瓶頸、零外網 STUN)</text>
-
-          <rect x="12" y="48" width="215" height="448" rx="14" fill="rgba(56,189,248,0.06)" stroke="#38bdf8" stroke-dasharray="5 4"/>
-          <text x="26" y="72" fill="#38bdf8" font-size="13" font-weight="700">內網辦公端（Client）</text>
-          <rect x="255" y="48" width="712" height="448" rx="14" fill="rgba(129,140,248,0.06)" stroke="#818cf8" stroke-dasharray="5 4"/>
-          <text x="272" y="72" fill="#818cf8" font-size="13" font-weight="700">純內網 Linux K8s 叢集（Namespace: robotics・嚴格鎖定 RTX PRO 6000，不碰觸 H200/H100/A100/B300）</text>
-
-          <rect x="28" y="96" width="183" height="82" rx="10" fill="#161f3d" stroke="#38bdf8"/>
-          <text x="42" y="120" fill="#e6ecff" font-size="13" font-weight="700">Chrome / Edge 瀏覽器</text>
-          <text x="42" y="140" fill="#98a6cc" font-size="11.5">https://dio.selkies.local/</text>
-          <text x="42" y="158" fill="#34d399" font-size="11.5">WebRTC 視訊/音訊/鍵鼠</text>
-
-          <rect x="28" y="196" width="183" height="94" rx="10" fill="#161f3d" stroke="#c084fc"/>
-          <text x="42" y="218" fill="#e6ecff" font-size="13" font-weight="700">VS Code / SSH / 機器人</text>
-          <text x="42" y="238" fill="#98a6cc" font-size="11">wss://dio.selkies.local/ssh</text>
-          <text x="42" y="256" fill="#fbbf24" font-size="11">wss://dio.selkies.local/zenoh</text>
-          <text x="42" y="274" fill="#c084fc" font-size="10.5">免查 K8s svc・單一 443 隧道</text>
-
-          <rect x="28" y="310" width="183" height="168" rx="10" fill="#161f3d" stroke="#fbbf24"/>
-          <text x="42" y="334" fill="#fbbf24" font-size="12.5" font-weight="700">純內網與隔離保證</text>
-          <text x="42" y="356" fill="#98a6cc" font-size="11">• 零 stun.l.google.com</text>
-          <text x="42" y="375" fill="#98a6cc" font-size="11">• 零 DDS multicast 洩漏</text>
-          <text x="42" y="394" fill="#98a6cc" font-size="11">• 零個人 LoadBalancer IP</text>
-          <text x="42" y="413" fill="#98a6cc" font-size="11">• 零 SSH NodePort 暴露</text>
-          <text x="42" y="432" fill="#98a6cc" font-size="11">• 零影響 H200/H100/A100/B300</text>
-          <text x="42" y="451" fill="#98a6cc" font-size="11">• 零宿主機核心／網路更動</text>
-
-          <rect x="275" y="96" width="175" height="160" rx="10" fill="#161f3d" stroke="#38bdf8" stroke-width="1.5"/>
-          <text x="290" y="120" fill="#38bdf8" font-size="13" font-weight="700">Ingress-NGINX</text>
-          <text x="290" y="138" fill="#e6ecff" font-size="11.5">單一共享 IP : TCP 443</text>
-          <text x="290" y="158" fill="#98a6cc" font-size="11">Wildcard TLS 終止</text>
-          <text x="290" y="178" fill="#38bdf8" font-size="11">/      → svc:80 → Pod:8080</text>
-          <text x="290" y="196" fill="#c084fc" font-size="11">/ssh  → svc:2223 → Pod:2223</text>
-          <text x="290" y="214" fill="#fbbf24" font-size="11">/zenoh → svc:7448 → Pod:7448</text>
-          <text x="290" y="236" fill="#98a6cc" font-size="10.5">dio / alice.selkies.local</text>
-
-          <rect x="275" y="274" width="175" height="204" rx="10" fill="#161f3d" stroke="#818cf8"/>
-          <text x="290" y="298" fill="#818cf8" font-size="12.5" font-weight="700">Helm: robotics-infra</text>
-          <text x="290" y="320" fill="#e6ecff" font-size="11">• selkies-airgap-rtc-config</text>
-          <text x="298" y="336" fill="#98a6cc" font-size="10.5">(iceServers: [] 禁外網 STUN)</text>
-          <text x="290" y="358" fill="#e6ecff" font-size="11">• NetworkPolicy 租戶隔離</text>
-          <text x="298" y="374" fill="#98a6cc" font-size="10.5">(放行 Ingress DNAT &amp; Hub)</text>
-          <text x="290" y="396" fill="#e6ecff" font-size="11">• LimitRange &amp; Seccomp</text>
-          <text x="290" y="418" fill="#34d399" font-size="11">• 選配 zenoh-hub (0 GPU)</text>
-          <text x="298" y="434" fill="#98a6cc" font-size="10.5">集中 PRO 6000 節點 &lt;0.2ms</text>
-          <text x="290" y="456" fill="#98a6cc" font-size="10.5">• (選配) 共用 Coturn (0 GPU)</text>
-
-          <rect x="488" y="96" width="460" height="260" rx="12" fill="#161f3d" stroke="#34d399" stroke-width="1.5"/>
-          <text x="504" y="120" fill="#34d399" font-size="12.5" font-weight="700">使用者 Pod（k8s/users/dio — kubectl apply -k，非 Root UID 1000）</text>
-
-          <rect x="504" y="134" width="136" height="94" rx="8" fill="#0c1224" stroke="#38bdf8"/>
-          <text x="514" y="154" fill="#38bdf8" font-size="12" font-weight="700">Selkies v2.2.1</text>
-          <text x="514" y="172" fill="#e6ecff" font-size="11">TCP :8080 (BasicAuth)</text>
-          <text x="514" y="188" fill="#34d399" font-size="11">UDP :50001 hostPort</text>
-          <text x="514" y="204" fill="#98a6cc" font-size="10.5">X11/EGL + NVENC</text>
-
-          <rect x="652" y="134" width="136" height="94" rx="8" fill="#0c1224" stroke="#c084fc"/>
-          <text x="662" y="154" fill="#c084fc" font-size="12" font-weight="700">Rootless SSH</text>
-          <text x="662" y="172" fill="#e6ecff" font-size="11">websocat :2223</text>
-          <text x="662" y="188" fill="#e6ecff" font-size="11">→ sshd 127.0.0.1:2222</text>
-          <text x="662" y="204" fill="#98a6cc" font-size="10.5">HostKey 存個人 PVC</text>
-
-          <rect x="800" y="134" width="134" height="94" rx="8" fill="#0c1224" stroke="#fbbf24"/>
-          <text x="810" y="154" fill="#fbbf24" font-size="11.5" font-weight="700">CycloneDDS + Podman</text>
-          <text x="810" y="172" fill="#e6ecff" font-size="10.5">預設 lo 直通 mig-podman</text>
-          <text x="810" y="188" fill="#fbbf24" font-size="10.5">zenoh-ws :7448 → 7447</text>
-          <text x="810" y="204" fill="#98a6cc" font-size="10.5">ros-bridge 跨 Pod 橋接</text>
-
-          <rect x="504" y="240" width="430" height="102" rx="8" fill="rgba(52,211,153,0.08)" stroke="#34d399" stroke-dasharray="4 3"/>
-          <text x="516" y="262" fill="#34d399" font-size="12" font-weight="700">RTX PRO 6000 專屬鎖定與安全隔離邊界</text>
-          <text x="516" y="282" fill="#e6ecff" font-size="11">• GPU：robot-infra/gpu-pool=rtx-pro-6000 + NotIn(H200/H100/A100/B300) + +gfx MIG</text>
-          <text x="516" y="300" fill="#e6ecff" font-size="11">• 安全：privileged: false｜drop ALL + 6 Caps｜Localhost Seccomp（封鎖 45 高危 syscall）</text>
-          <text x="516" y="318" fill="#98a6cc" font-size="11">• /dev/shm: 8Gi Memory｜/dev/net/tun: CharDevice（OPA 可一鍵切換 smarter-device-tun）</text>
-
-          <rect x="488" y="376" width="145" height="102" rx="10" fill="#161f3d" stroke="#38bdf8"/>
-          <text x="500" y="398" fill="#38bdf8" font-size="12" font-weight="700">個人 PVC (RWO)</text>
-          <text x="500" y="416" fill="#e6ecff" font-size="11">/home/ubuntu</text>
-          <text x="500" y="434" fill="#98a6cc" font-size="10.5">程式 / SSH Keys /</text>
-          <text x="500" y="449" fill="#98a6cc" font-size="10.5">Isaac 快取 (~/.isaac-sim)</text>
-
-          <rect x="646" y="376" width="145" height="102" rx="10" fill="#161f3d" stroke="#fbbf24"/>
-          <text x="658" y="398" fill="#fbbf24" font-size="12" font-weight="700">Podman PVC (RWO)</text>
-          <text x="658" y="416" fill="#e6ecff" font-size="10.5">.local/share/containers</text>
-          <text x="658" y="434" fill="#98a6cc" font-size="10.5">實體 ext4/xfs NVMe 捲宗</text>
-          <text x="658" y="449" fill="#98a6cc" font-size="10.5">原生 overlay 免 FUSE</text>
-
-          <rect x="804" y="376" width="144" height="102" rx="10" fill="#161f3d" stroke="#c084fc"/>
-          <text x="816" y="398" fill="#c084fc" font-size="12" font-weight="700">共用唯讀 PVC (ROX)</text>
-          <text x="816" y="416" fill="#e6ecff" font-size="11">/opt/isaac-sim</text>
-          <text x="816" y="434" fill="#98a6cc" font-size="10.5">/opt/isaac-sim-assets</text>
-          <text x="816" y="449" fill="#98a6cc" font-size="10.5">多人零複製共用本體</text>
-
-          <line x1="211" y1="128" x2="273" y2="128" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)"/>
-          <text x="217" y="121" fill="#38bdf8" font-size="10">HTTPS</text>
-          <line x1="211" y1="226" x2="273" y2="196" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)"/>
-          <text x="215" y="204" fill="#c084fc" font-size="10">WSS</text>
-          <line x1="450" y1="158" x2="502" y2="158" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)"/>
-          <path d="M 450 194 L 470 194 L 470 86 L 720 86 L 720 132" fill="none" stroke="#c084fc" stroke-width="1.7" marker-end="url(#arr-purple)"/>
-          <path d="M 450 212 L 476 212 L 476 79 L 866 79 L 866 132" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-blue)"/>
-          <line x1="560" y1="356" x2="560" y2="374" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr-blue)"/>
-          <line x1="718" y1="356" x2="718" y2="374" stroke="#fbbf24" stroke-width="1.8"/>
-          <line x1="876" y1="356" x2="876" y2="374" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arr-purple)"/>
-        </svg>
-      </div>
-    </section>
-
-    <!-- 3. Transport Modes -->
-    <section id="sec-transport" class="searchable">
-      <h2><span class="sec-num">3</span>三種純內網傳輸模式比較</h2>
       <div class="tabs">
-        <button class="tab-btn active" data-tab="t-udpmux">模式 A：webrtc-udp-mux（預設推薦）</button>
-        <button class="tab-btn" data-tab="t-coturn">模式 B：webrtc-coturn（隔離私網）</button>
-        <button class="tab-btn" data-tab="t-ws">模式 C：websockets（純 TCP 443）</button>
+        <button class="tab-btn active" data-tab="qs-init">1. 初期環境部署（單節點 K8s）</button>
+        <button class="tab-btn" data-tab="qs-helm">2. Helm Start（Infra + 使用者）</button>
+        <button class="tab-btn" data-tab="qs-docker">3. Docker Start（單機 / Compose）</button>
       </div>
-      <div class="tab-panel active" data-panel="t-udpmux">
-        <div class="card">
-          <h4>WebRTC UDP Mux + ICE-lite（多人最低延遲・水平分散負載）</h4>
-          <p style="margin-bottom:10px">每位使用者配置 1 個全域唯一 UDP <code>hostPort</code>（<code>50001..50999</code>），Downward API 自動帶入排程到的 GPU 節點 <code>status.hostIP</code>，零中繼瓶頸、零外網 STUN。</p>
-          <div class="code-block">
-            <div class="code-header"><span>關鍵啟動參數</span><button class="copy-btn">複製</button></div>
-            <pre><code>SELKIES_MODE=webrtc
-SELKIES_ENABLE_DUAL_MODE=true        # 側邊欄仍保留一鍵切 WebSockets 保底
-SELKIES_WEBRTC_ICE_LITE=true
-SELKIES_WEBRTC_UDP_MUX_PORT=50001    # 同步設 containers[0].ports[3].containerPort/hostPort
-SELKIES_WEBRTC_PUBLIC_IP=&lt;status.hostIP&gt;
-SELKIES_RTC_CONFIG_JSON=/etc/selkies/rtc-config.json</code></pre>
-          </div>
+
+      <div class="tab-panel active" data-panel="qs-init">
+        <div class="callout warn">
+          <strong>Ubuntu 單節點重開機必檢：</strong>kubelet 預設不允許開啟 Swap；請確認已永久關閉 Swap，否則重開機後 <code>6443</code> 會連線失敗。
+        </div>
+        <div class="code-block">
+          <div class="code-header"><span>Step 1：永久關閉 Swap + 安裝 StorageClass + Ingress-NGINX + TLS + 節點標籤</span><button class="copy-btn">複製</button></div>
+          <pre><code># 1. 永久關閉 Swap（避免主機重開機後 kubelet 啟動失敗）
+sudo swapoff -a && sudo sed -i '/swap/s/^/#/' /etc/fstab && sudo systemctl restart kubelet
+
+# 2. 安裝本機 StorageClass (local-path-provisioner) 並設為預設
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.31/deploy/local-path-storage.yaml
+kubectl patch storageclass local-path -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+
+# 3. 安裝 Ingress-NGINX（hostNetwork 監聽 80/443，停用 webhook 避免單節點 hairpin 阻擋）
+helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx && helm repo update
+helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
+  -n ingress-nginx --create-namespace \
+  --set controller.ingressClassResource.default=true \
+  --set controller.watchIngressWithoutClass=true \
+  --set controller.kind=DaemonSet \
+  --set controller.hostNetwork=true \
+  --set controller.dnsPolicy=ClusterFirstWithHostNet \
+  --set controller.service.type=ClusterIP \
+  --set controller.admissionWebhooks.enabled=false
+
+# 4. 建立 robotics Namespace 與自簽 *.selkies.local Wildcard TLS
+kubectl create namespace robotics --dry-run=client -o yaml | kubectl apply -f -
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /tmp/selkies.key -out /tmp/selkies.crt \
+  -subj "/CN=*.selkies.local/O=Robot-Infra" \
+  -addext "subjectAltName=DNS:*.selkies.local,DNS:selkies.local"
+kubectl -n robotics create secret tls selkies-wildcard-tls \
+  --cert=/tmp/selkies.crt --key=/tmp/selkies.key --dry-run=client -o yaml | kubectl apply -f -
+rm -f /tmp/selkies.key /tmp/selkies.crt
+
+# 5. 標記 GPU 節點具 GFX 圖形渲染能力，並設定本機 /etc/hosts
+kubectl label node "$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')" gpu.capability/rtx-gfx=true --overwrite
+echo "192.168.1.108 dio.selkies.local alice.selkies.local" | sudo tee -a /etc/hosts</code></pre>
         </div>
       </div>
-      <div class="tab-panel" data-panel="t-coturn">
-        <div class="card">
-          <h4>內部共用 Coturn 中繼（客戶端無法直連 GPU 節點時適用）</h4>
-          <p style="margin-bottom:10px">在 <code>charts/robotics-infra/values.yaml</code> 開啟 <code>coturn.enabled: true</code>，全叢集共用單一邊界節點進行 HMAC 驗證的 UDP 中繼。</p>
-          <div class="code-block">
-            <div class="code-header"><span>啟用共用 Coturn 並指定邊界 IP</span><button class="copy-btn">複製</button></div>
-            <pre><code>helm upgrade --install robotics-infra ./charts/robotics-infra \
+
+      <div class="tab-panel" data-panel="qs-helm">
+        <div class="code-block">
+          <div class="code-header"><span>Helm Start — 部署基礎設施層（含認證版 Zenoh Hub）與使用者</span><button class="copy-btn">複製</button></div>
+          <pre><code># 1. 部署基礎設施 Chart（預設關閉 NetworkPolicy；啟用具 Basic Auth 認證的共用 Zenoh Hub）
+helm upgrade --install robotics-infra ./charts/robotics-infra \
   -n robotics --create-namespace \
-  --set coturn.enabled=true \
-  --set coturn.externalIp=192.168.10.50 \
-  --set coturn.existingSecretName=coturn-turn-secret</code></pre>
-          </div>
-        </div>
-      </div>
-      <div class="tab-panel" data-panel="t-ws">
-        <div class="card">
-          <h4>純 WebSockets 模式（零 UDP 防火牆規則，100% 單一 Ingress TCP 443）</h4>
-          <p style="margin-bottom:10px">於使用者 <code>kustomization.yaml</code> 加入 <code>../../components/transport-websockets</code>，自動移除 UDP <code>hostPort</code> 並切換 <code>SELKIES_MODE=websockets</code>。</p>
-          <div class="code-block">
-            <div class="code-header"><span>k8s/users/&lt;user&gt;/kustomization.yaml</span><button class="copy-btn">複製</button></div>
-            <pre><code>components:
-  - ../../components/seccomp-podman-localhost
-  - ../../components/transport-websockets</code></pre>
-          </div>
-        </div>
-      </div>
-    </section>
+  --set rosZenohHub.enabled=true
 
-    <!-- 4. Directory Tree -->
-    <section id="sec-files" class="searchable">
-      <h2><span class="sec-num">4</span>專案目錄結構與檔案分工</h2>
-      <div class="tree"><span class="dir">robot-infra/</span>
-├── <span class="star">Dockerfile</span>                                 <span class="cmt"># 主映像定義（已含全量安全升級與 CVE 修補）</span>
-├── .dockerignore                              <span class="cmt"># 排除壓縮檔與暫存檔</span>
-├── <span class="star">README.md</span>                                  <span class="cmt"># Markdown 完整參數與部署文件</span>
-├── <span class="star">project-overview.html</span>                      <span class="cmt"># 本單檔純 HTML 互動式技術手冊（零外部依賴）</span>
-├── <span class="dir">config/</span>                                    <span class="cmt"># containers.conf / storage.conf / registries.conf</span>
-├── <span class="dir">scripts/</span>                                   <span class="cmt"># init-perms.sh / start-selkies.sh / start-sshd.sh / mig-podman / launch-isaac-sim</span>
-├── <span class="dir">supervisor/</span>                                <span class="cmt"># init-perms(1) / selkies(40) / sshd(50) / ssh-ws(55) / zenohd(60)</span>
-├── <span class="dir">charts/</span>
-│   ├── <span class="star">robotics-infra/</span>                        <span class="cmt"># ★ 基礎設施 Helm Chart（RTC / NetworkPolicy / LimitRange / Seccomp / 選配 Coturn）</span>
-│   ├── selkies-user/                          <span class="cmt"># （選配）全 Helm 版單使用者 Chart</span>
-│   └── coturn-infra/                          <span class="cmt"># （選配）獨立 Coturn Helm Chart</span>
-├── <span class="dir">k8s/</span>                                       <span class="cmt"># ★ 使用者層純 kubectl apply -k（免 Helm）</span>
-│   ├── base/                                  <span class="cmt">#   pvc / deployment（PRO 6000 三重鎖定）/ service / ingress</span>
-│   ├── components/                            <span class="cmt">#   7 個積木（含 monitoring / cross-pod-ros / smarter-device-tun / seccomp 等）</span>
-│   └── users/                                 <span class="cmt">#   dio/、alice/ 與批次 kustomization.yaml</span>
-├── <span class="dir">monitoring/</span>                                <span class="cmt"># ★ Prometheus + Grafana（本機一鍵 Compose + :9108 Sidecar + 22 面板離線 Dashboard）</span>
-├── <span class="dir">coturn/</span>                                    <span class="cmt"># 內網自建 Coturn Dockerfile</span>
-└── <span class="dir">deploy/</span>
-    ├── gpu-operator/custom-mig-parted-config.yaml <span class="cmt"># RTX PRO 6000 Blackwell +gfx MIG 切分</span>
-    └── deploy.sh / shared-defaults.yaml / users/  <span class="cmt"># Helm 版單人／批次部署輔助</span></div>
-    </section>
+# （選配）若為多租戶 Calico/Cilium 生產叢集，可加上 NetworkPolicy：
+#   --set networkPolicy.enabled=true
 
-    <!-- 5. COMPLETE INTERACTIVE PARAMETER DICTIONARY -->
-    <section id="sec-params" class="searchable">
-      <h2><span class="sec-num">5</span>全平台可控參數與啟動參數字典（支援即時篩選）</h2>
-      <div class="param-toolbar">
-        <input id="paramFilter" class="param-filter" type="search" placeholder="篩選參數名稱、預設值或說明（例如：SELKIES_、coturn、MIG_、seccomp、ISAAC_）..." />
-        <span id="paramCount" class="param-count"></span>
-      </div>
+# 2A. 方式一（推薦）：使用 Kustomize 部署 GPU 使用者 (dio) 與純 CPU 使用者 (alice)
+kubectl apply -k k8s/users/dio
+kubectl apply -k k8s/users/alice
 
-      <div class="tabs" id="paramTabs">
-        <button class="tab-btn active" data-tab="p-container">1. 容器啟動 &amp; Build 參數</button>
-        <button class="tab-btn" data-tab="p-infra">2. Helm Infra 參數</button>
-        <button class="tab-btn" data-tab="p-k8s">3. Kustomize &amp; Components</button>
-        <button class="tab-btn" data-tab="p-helmuser">4. Helm selkies-user &amp; MIG</button>
-        <button class="tab-btn" data-tab="p-podman">5. Podman config/ 參數</button>
-      </div>
-
-      <!-- Tab 1: Container Runtime & Build Args -->
-      <div class="tab-panel active" data-panel="p-container">
-        <h3>Dockerfile 建置參數（<code>--build-arg</code>）</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>參數名稱</th><th>預設值</th><th>說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>ROS_DISTRO</code></td><td><code>jazzy</code></td><td>安裝的 ROS 2 發行版（Ubuntu 24.04 對應 Jazzy）</td></tr>
-              <tr><td><code>SELKIES_VERSION</code></td><td><code>2.2.1</code></td><td>從官方 GitHub Releases 下載並校驗 SHA256 之 Selkies `.deb` 版本</td></tr>
-              <tr><td><code>WEBSOCAT_VERSION</code></td><td><code>v1.14.1</code></td><td>Ingress `/ssh` WebSocket 隧道橋接工具版本</td></tr>
-              <tr><td><code>YQ_VERSION</code></td><td><code>v4.54.3</code></td><td>升級 <code>/usr/bin/yq</code> 版本（消除基底舊版 Go stdlib CVE）</td></tr>
-              <tr><td><code>ZENOH_BRIDGE_VERSION</code></td><td><code>1.10.2</code></td><td>官方 <code>zenoh-bridge-ros2dds</code> 獨立二進位版本（供 <code>ros-bridge</code> 跨 Pod CycloneDDS 橋接）</td></tr>
-              <tr><td><code>DEBIAN_FRONTEND</code></td><td><code>noninteractive</code></td><td>停用 apt 安裝互動介面</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <h3>Selkies v2.2.1 串流、認證與網路環境變數（<code>docker run -e</code> / K8s <code>env</code>）</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>環境變數</th><th>預設值</th><th>可選值 / 說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>SELKIES_PORT</code></td><td><code>8080</code></td><td>Selkies HTTP/WebSocket 服務監聽埠</td></tr>
-              <tr><td><code>SELKIES_ADDR</code></td><td>（未設）</td><td>留空時以 <code>--public</code> 監聽 <code>0.0.0.0</code>；填值則綁定指定介面</td></tr>
-              <tr><td><code>SELKIES_MODE</code></td><td><code>webrtc</code></td><td><code>webrtc</code> 或 <code>websockets</code>（純 TCP 測試建議 <code>websockets</code>）</td></tr>
-              <tr><td><code>SELKIES_ENABLE_DUAL_MODE</code></td><td><code>true</code></td><td>允許網頁側邊欄自由切換 WebRTC / WebSockets</td></tr>
-              <tr><td><code>SELKIES_ENABLE_HTTPS</code></td><td><code>false</code></td><td>K8s 由 Ingress 終止 TLS，容器內保持 <code>false</code></td></tr>
-              <tr><td><code>SELKIES_ENABLE_BASIC_AUTH</code></td><td><code>true</code></td><td>開啟 HTTP Basic Auth 登入驗證</td></tr>
-              <tr><td><code>SELKIES_BASIC_AUTH_USER</code></td><td><code>ubuntu</code></td><td>網頁登入帳號（各使用者 YAML 改為個人帳號如 <code>dio</code>）</td></tr>
-              <tr><td><code>SELKIES_BASIC_AUTH_PASSWORD</code></td><td>（Secret）</td><td>網頁登入密碼；未設時回退讀取 <code>PASSWD</code></td></tr>
-              <tr><td><code>PASSWD</code></td><td>（Secret）</td><td>由 <code>init-perms.sh</code> 同步為 Linux <code>ubuntu</code> 的 SSH 與 <code>sudo</code> 密碼</td></tr>
-              <tr><td><code>SELKIES_ENCODER</code></td><td><code>h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg</code></td><td><strong>首項為預設編碼器</strong>（<code>h264enc</code> 自動 NVENC/x264）；列出多項才不會鎖死網頁 UI 選單</td></tr>
-              <tr><td><code>SELKIES_FRAMERATE</code></td><td><code>60</code></td><td>目標畫面更新率（FPS）</td></tr>
-              <tr><td><code>SELKIES_VIDEO_BITRATE</code></td><td><code>12000</code></td><td>預設視訊位元率（Kbps）</td></tr>
-              <tr><td><code>SELKIES_AUDIO_BITRATE</code></td><td>（留空）</td><td>留空採 128000 且不鎖定網頁音訊位元率下拉選單</td></tr>
-              <tr><td><code>SELKIES_ENABLE_RESIZE</code></td><td><code>true</code></td><td>隨瀏覽器視窗自動調整遠端桌面解析度</td></tr>
-              <tr><td><code>SELKIES_WEBRTC_PACER</code></td><td><code>true</code></td><td>啟用封包平滑發送降低高幀率掉幀</td></tr>
-              <tr><td><code>SELKIES_WEBRTC_ICE_LITE</code></td><td><code>false</code>（UDP Mux 設 <code>true</code>）</td><td><code>webrtc-udp-mux</code> 必設 <code>true</code>；走 Coturn 或 STUN 須設 <code>false</code></td></tr>
-              <tr><td><code>SELKIES_WEBRTC_UDP_MUX_PORT</code></td><td>（未設）</td><td>單埠 UDP Mux 埠號（如 <code>50001</code>），須與 K8s <code>hostPort</code> 一致且每人唯一</td></tr>
-              <tr><td><code>SELKIES_WEBRTC_TCP_MUX_PORT</code></td><td>（未設）</td><td>選配 ICE-TCP 被動候選埠號（<code>0</code> 為關閉）</td></tr>
-              <tr><td><code>SELKIES_WEBRTC_PUBLIC_IP</code></td><td>（Downward API）</td><td>K8s 自動綁定 <code>status.hostIP</code>，告知瀏覽器直連 GPU 節點 IP</td></tr>
-              <tr><td><code>SELKIES_RTC_CONFIG_JSON</code></td><td><code>/etc/selkies/rtc-config.json</code></td><td>掛載 <code>{"iceServers": []}</code>，徹底阻止接觸 <code>stun.l.google.com</code></td></tr>
-              <tr><td><code>SELKIES_TURN_HOST / PORT / PROTOCOL / TLS / SHARED_SECRET</code></td><td>（未設）</td><td>僅 <code>webrtc-coturn</code> 模式使用之內部 Coturn 連線與 HMAC 憑證參數</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <h3>系統、GPU、ROS 2 Jazzy 與 Podman 環境變數</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>環境變數</th><th>預設值</th><th>說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>TZ</code></td><td><code>Asia/Taipei</code></td><td>容器時區</td></tr>
-              <tr><td><code>DISPLAY</code></td><td>自動偵測 <code>:20</code></td><td>由 <code>/etc/profile.d/99-robotics-env.sh</code> 自動偵測 <code>/tmp/.X11-unix/X*</code></td></tr>
-              <tr><td><code>XDG_RUNTIME_DIR</code></td><td><code>/tmp/runtime-ubuntu</code></td><td>PipeWire / PulseAudio runtime 目錄</td></tr>
-              <tr><td><code>NVIDIA_DRIVER_CAPABILITIES</code></td><td><code>all</code></td><td>啟用完整圖形、Vulkan/EGL、NVENC 與 CUDA 能力</td></tr>
-              <tr><td><code>ROS_DOMAIN_ID</code></td><td><code>11</code></td><td>ROS 2 隔離網域 ID（建議每位開發者獨立編號；透過 <code>ros-bridge</code> 亦可跨不同 Domain 互通）</td></tr>
-              <tr><td><code>RMW_IMPLEMENTATION</code></td><td><code>rmw_cyclonedds_cpp</code></td><td>v4 預設 CycloneDDS（綁定 <code>lo</code> 直接與內層 <code>mig-podman</code>/Docker 互通；亦保留 <code>rmw_zenoh_cpp</code> 可隨時切換）</td></tr>
-              <tr><td><code>CYCLONEDDS_URI</code></td><td><code>file:///etc/ros/cyclonedds.xml</code></td><td>鎖定 <code>lo</code> + <code>Peer 127.0.0.1</code>，零 multicast 外洩至宿主機或 K8s CNI，並由 <code>mig-podman</code> 自動唯讀掛載</td></tr>
-              <tr><td><code>ZENOH_WS_AUTH_ENABLED</code></td><td><code>auto</code>（隨 Basic Auth 開啟）</td><td>v4 新增：在 <code>:7448</code>（Ingress <code>/zenoh</code>）強制驗證個人 Basic Auth，未帶帳密直接回 <code>401</code></td></tr>
-              <tr><td><code>CMAKE_BUILD_PARALLEL_LEVEL</code> / <code>MAKEFLAGS</code></td><td><code>4</code> / <code>-j4</code></td><td>v4 新增：限制預設平行編譯執行緒數，防止單人 <code>colcon build</code> 搶滿全機核心導致同卡使用者桌面掉幀</td></tr>
-              <tr><td><code>SSH_AUTHORIZED_KEYS</code> / <code>SSH_DISABLE_PASSWORD_AUTH</code></td><td>（未設定）/ <code>false</code></td><td>v4 新增：支援預先自動注入公鑰至 <code>~/.ssh/authorized_keys</code> 並可選配停用 SSH 密碼登入</td></tr>
-              <tr><td><code>ROS_BRIDGE_HUB_ENDPOINT / WSS_URL / AUTH</code></td><td>（由 <code>cross-pod-ros</code> 注入）</td><td>供 <code>ros-bridge hub / connect</code> 自動連線叢集共用 Hub 或帶 Basic Auth 之 Ingress <code>/zenoh</code>（免查 K8s svc）</td></tr>
-              <tr><td><code>ZENOH_ROUTER_CHECK_ATTEMPTS</code></td><td><code>5</code></td><td>切換回純 <code>rmw_zenoh_cpp</code> 時探測本機 <code>zenohd</code>（<code>127.0.0.1:7447</code>）的重試次數</td></tr>
-              <tr><td><code>ZENOH_CONFIG_OVERRIDE</code></td><td>SHM 256MB</td><td>開啟 <code>transport/shared_memory/enabled=true</code> 與 256MB 共享記憶體池</td></tr>
-              <tr><td><code>BUILDAH_ISOLATION</code></td><td><code>chroot</code></td><td>無特權容器內使用 <code>podman build</code> 必備隔離模式</td></tr>
-            </tbody>
-          </table>
+# 2B. 方式二：使用全 Helm Chart (charts/selkies-user) 部署單一使用者
+helm upgrade --install selkies-dio ./charts/selkies-user \
+  -n robotics -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml</code></pre>
         </div>
       </div>
 
-      <!-- Tab 2: Helm Infra -->
-      <div class="tab-panel" data-panel="p-infra">
-        <h3><code>charts/robotics-infra/values.yaml</code> 完整可控參數</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>參數路徑</th><th>預設值</th><th>說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>airGapRtcConfig.enabled</code> / <code>name</code></td><td><code>true</code> / <code>selkies-airgap-rtc-config</code></td><td>產生空 <code>iceServers: []</code> 的共用 ConfigMap，防止外網 STUN 請求</td></tr>
-              <tr><td><code>networkPolicy.enabled</code></td><td><code>true</code></td><td>啟用多租戶隔離 NetworkPolicy（需 Calico / Cilium）</td></tr>
-              <tr><td><code>networkPolicy.ingressNamespaceSelector</code></td><td><code>kubernetes.io/metadata.name: ingress-nginx</code></td><td>允許 Ingress-NGINX 存取 Pod <code>8080</code> 與 <code>2223</code></td></tr>
-              <tr><td><code>networkPolicy.allowWebrtcUdpMux</code></td><td><code>true</code></td><td>放行辦公網段直連節點 UDP Mux 埠段</td></tr>
-              <tr><td><code>networkPolicy.webrtcUdpPortStart / End</code></td><td><code>50000</code> / <code>51000</code></td><td>允許的 WebRTC UDP 埠號範圍</td></tr>
-              <tr><td><code>networkPolicy.clientCidrs</code></td><td>RFC1918 三大私網</td><td>允許直連 WebRTC UDP 的客戶端來源 CIDR</td></tr>
-              <tr><td><code>networkPolicy.podCidr</code></td><td><code>10.244.0.0/16</code></td><td>於 Egress 排除（<code>except</code>）以阻斷跨使用者 Pod 橫向互連</td></tr>
-              <tr><td><code>networkPolicy.allowEgressToIngress</code></td><td><code>true</code></td><td>放行連向 <code>ingress-nginx</code> TCP <code>443/8443/80</code>（解決 Calico/Cilium DNAT 後 <code>ros-bridge connect wss://...</code> 遭擋）</td></tr>
-              <tr><td><code>networkPolicy.allowedEgressCidrs</code></td><td>RFC1918 三大私網</td><td>允許存取之內網服務網段（Harbor、Git、PyPI 等）</td></tr>
-              <tr><td><code>networkPolicy.blockedEgressCidrs</code></td><td><code>169.254.169.254/32</code></td><td>強制封鎖 Metadata IP</td></tr>
-              <tr><td><code>limitRange.enabled</code></td><td><code>true</code></td><td>啟用單容器資源防呆上下限</td></tr>
-              <tr><td><code>limitRange.maxCpu / maxMemory</code></td><td><code>32</code> / <code>128Gi</code></td><td>單容器上限，防止單人 YAML 吃滿整台節點</td></tr>
-              <tr><td><code>limitRange.defaultRequest* / defaultLimit*</code></td><td><code>2C/8Gi</code> / <code>8C/32Gi</code></td><td>未填資源限制時的預設請求與上限</td></tr>
-              <tr><td><code>resourceQuota.enabled / hard.*</code></td><td><code>false</code>（<code>64C / 256Gi / 30 PVCs</code>）</td><td>v4 新增：選配 Namespace 總配額上限，防止誤建過多開發者卡住整台 PRO 6000 排程</td></tr>
-              <tr><td><code>coturn.enabled</code></td><td><code>false</code></td><td>隔離私網需中繼時改 <code>true</code> 部署共用 Coturn</td></tr>
-              <tr><td><code>coturn.image.repository / tag</code></td><td><code>registry.local/robotics/coturn:4.6.2-alpine-patched</code></td><td>內網私有 Coturn 映像檔（可用 <code>coturn/Dockerfile</code> 自建）</td></tr>
-              <tr><td><code>coturn.nodeSelector</code></td><td><code>robot-infra/gpu-pool: rtx-pro-6000</code></td><td>無純 CPU 節點時預設集中於 PRO 6000 節點（<code>NVIDIA_VISIBLE_DEVICES=void</code> 佔 0 GPU，排除 H200/H100/A100/B300）</td></tr>
-              <tr><td><code>coturn.externalIp</code> / <code>realm</code></td><td><code>192.168.10.50</code> / <code>selkies.local</code></td><td>Coturn 對外宣告之內網 IP 與認證 Realm</td></tr>
-              <tr><td><code>coturn.listeningPort / minPort / maxPort</code></td><td><code>3478</code> / <code>50000</code> / <code>51000</code></td><td>TURN 監聽埠與媒體中繼 UDP 埠段</td></tr>
-              <tr><td><code>coturn.podCidr</code> / <code>noTcpRelay</code></td><td><code>10.244.0.0-10.244.255.255</code> / <code>false</code></td><td>限制中繼目標僅限叢集 Pod 網段，避免成為開放跳板</td></tr>
-              <tr><td><code>coturn.existingSecretName / sharedSecret</code></td><td><code>""</code></td><td>TURN HMAC 密鑰（生產環境務必使用 <code>existingSecretName</code>）</td></tr>
-              <tr><td><code>rosZenohHub.enabled</code> / <code>placement</code></td><td><code>false</code> / <code>"pro6000"</code></td><td>啟用跨 Pod 星狀共用 Hub；<code>pro6000</code> 集中於 PRO 6000 節點（佔 0 GPU，同節點流量 &lt;0.2ms），有 CPU 節點時可切 <code>cpu-only</code></td></tr>
-              <tr><td><code>rosZenohHub.ingress.*</code></td><td><code>enabled: false</code> / <code>authSecretName</code> / <code>whitelistSourceRange</code></td><td>預設純叢集內部 ClusterIP；對外開啟 <code>wss://zenoh.selkies.local/zenoh</code> 時支援 Basic Auth 與來源網段白名單</td></tr>
-              <tr><td><code>networkPolicy.allowMonitoringScrape</code></td><td><code>true</code>（TCP <code>9108</code>）</td><td>放行生產既有 <code>monitoring</code> Namespace 抓取 Sidecar <code>:9108/metrics</code>（絕不經 Ingress 對外暴露）</td></tr>
-              <tr><td><code>monitoring.exporterConfigMap.enabled</code></td><td><code>true</code>（<code>selkies-metrics-exporter</code>）</td><td>建立共用 Python 零依賴 Sidecar 腳本 ConfigMap（免重建映像、本機 Basic Auth 橋接並清洗高基數 <code>webrtc_statistics_info</code>）</td></tr>
-              <tr><td><code>monitoring.serviceMonitor / prometheusRule / grafanaDashboard</code></td><td><code>enabled: false</code></td><td>生產叢集已有 <code>kube-prometheus-stack</code> 時設為 <code>true</code>，自動建立 <code>ServiceMonitor</code>、12 條告警與離線 22 面板 Grafana Dashboard ConfigMap</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Tab 3: Kustomize & Components -->
-      <div class="tab-panel" data-panel="p-k8s">
-        <h3><code>k8s/users/&lt;user&gt;/</code> 個別使用者可控欄位</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>檔案</th><th>參數 / Patch 路徑</th><th>說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>auth.env</code></td><td><code>WEB_PASSWORD</code> / <code>LINUX_PASSWORD</code></td><td>自動產生 <code>&lt;user&gt;-selkies-auth</code> Secret（分別注入 Basic Auth 與 <code>PASSWD</code>）</td></tr>
-              <tr><td><code>kustomization.yaml</code></td><td><code>namePrefix</code> / <code>labels.pairs.app.kubernetes.io/user</code></td><td>隔離每位使用者的 Deployment、Service、Ingress、Secret 與 PVC 名稱</td></tr>
-              <tr><td><code>kustomization.yaml</code></td><td><code>/spec/template/spec/containers/0/ports/3/{containerPort,hostPort}</code></td><td>非 <code>50001</code> 使用者必設（參考 <code>alice/kustomization.yaml</code> 改為 <code>50002</code>）</td></tr>
-              <tr><td><code>kustomization.yaml</code></td><td><code>/spec/tls/0/hosts/0</code> 與 <code>/spec/rules/0/host</code></td><td>個人專屬域名（例：<code>bob.selkies.local</code>），全部指向同一 Ingress IP</td></tr>
-              <tr><td><code>patch.yaml</code></td><td><code>SELKIES_BASIC_AUTH_USER</code> / <code>SELKIES_WEBRTC_UDP_MUX_PORT</code> / <code>ROS_DOMAIN_ID</code></td><td>覆寫登入帳號、唯一 UDP 埠與 ROS 2 隔離 Domain ID</td></tr>
-              <tr><td><code>patch.yaml</code></td><td><code>resources.{requests,limits}</code>（含 <code>nvidia.com/mig-*</code>）</td><td>調整 CPU/RAM 與 MIG 切分規格（升級至 <code>2g.48gb.gfx</code> 時須將基底 <code>1g.24gb.gfx</code> 設為 <code>null</code>）</td></tr>
-              <tr><td><code>patch.yaml</code></td><td><code>selkies-pvc</code> / <code>selkies-podman-pvc</code> 儲存容量</td><td>依開發需求擴充個人目錄（預設 100Gi）與 Podman 空間（預設 80Gi）</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <h3>七個可插拔 Kustomize Components（<code>k8s/components/</code>）</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>Component 路徑</th><th>修改的 Kubernetes 欄位</th><th>使用時機</th></tr></thead>
-            <tbody>
-              <tr><td><code>../../components/seccomp-podman-localhost</code></td><td><code>seccompProfile: {type: Localhost, localhostProfile: profiles/podman-rootless.json}</code></td><td><strong>Linux 生產必開</strong>：取代 <code>Unconfined</code>，封鎖 45 項高危 syscall</td></tr>
-              <tr><td><code>../../components/smarter-device-tun</code></td><td>移除 <code>hostPath: /dev/net/tun</code>，改申請 <code>smarter-devices/net_tun: 1</code></td><td><strong>OPA Gatekeeper 禁止 <code>hostPath</code> 必開</strong>（<code>smarter-device-manager</code> 僅鎖 PRO 6000 節點）</td></tr>
-              <tr><td><code>../../components/cross-pod-ros</code></td><td>注入 <code>ROS_BRIDGE_HUB_ENDPOINT</code> 與 <code>ROS_BRIDGE_HUB_WSS_URL</code></td><td>搭配 <code>rosZenohHub.enabled=true</code>，執行 <code>ros-bridge hub</code> 免查 K8s Service</td></tr>
-              <tr><td><code>../../components/monitoring</code></td><td>開啟 <code>SELKIES_ENABLE_METRICS_HTTP=true</code> 並掛載 <code>:9108</code> Read-Only Sidecar（複用同映像、0 GPU）</td><td>對接生產 <code>kube-prometheus-stack</code>，監控 FPS、RTT、掉幀、記憶體、<code>/dev/shm</code>、PVC 與服務健康</td></tr>
-              <tr><td><code>../../components/shared-isaac-sim</code></td><td>唯讀掛載 <code>isaac-sim-6-2-shared-ro-pvc</code>（<code>/opt/isaac-sim</code>）與 <code>isaac-sim-6-2-assets-ro-pvc</code>（<code>/opt/isaac-sim-assets</code>）</td><td>需要執行 Isaac Sim 6.2 模擬的使用者</td></tr>
-              <tr><td><code>../../components/transport-websockets</code></td><td>移除 <code>ports[3]</code>（UDP hostPort），改 <code>SELKIES_MODE=websockets</code>、<code>ENABLE_DUAL_MODE=false</code>、<code>ICE_LITE=false</code></td><td>防火牆完全封鎖 UDP，改走純 TCP 443</td></tr>
-              <tr><td><code>../../components/apparmor-unconfined</code></td><td><code>appArmorProfile: {type: Unconfined}</code>（K8s 1.30+ GA）</td><td>Ubuntu 24.04 Linux 節點開啟 unprivileged userns AppArmor 限制時必開</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Tab 4: Helm selkies-user & MIG -->
-      <div class="tab-panel" data-panel="p-helmuser">
-        <h3>（選配）<code>charts/selkies-user/values.yaml</code> 與 <code>deploy/deploy.sh</code> 參數</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>參數群組</th><th>關鍵欄位與預設值</th><th>說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>user.*</code></td><td><code>name</code>, <code>enabled</code>, <code>timezone</code>, <code>rosDomainId</code>, <code>auth.existingSecretName</code></td><td>個人身分、時區、ROS Domain 與既有 Secret 參考</td></tr>
-              <tr><td><code>transport.*</code></td><td><code>mode</code> (<code>webrtc-udp-mux</code>|<code>webrtc-coturn</code>|<code>websockets</code>), <code>udpMuxPort</code>, <code>tcpMuxPort</code>, <code>publicIpOverride</code></td><td>一鍵切換三種傳輸架構與覆寫對外 NAT IP</td></tr>
-              <tr><td><code>ingress.*</code></td><td><code>routingMode</code> (<code>subdomain</code> | <code>subfolder</code>), <code>baseDomain</code>, <code>host</code>, <code>tls.secretName</code></td><td><strong><code>subfolder</code> 模式免 Wildcard DNS</strong>（單一域名 <code>/user/</code> 與 <code>/user/ssh</code> 分流）</td></tr>
-              <tr><td><code>ssh.*</code></td><td><code>enabled</code>, <code>mode</code> (<code>ingress-ws</code>|<code>tcp-ingress</code>), <code>sshdPort: 2222</code>, <code>wsBridgePort: 2223</code>, <code>ingressPath: "/ssh"</code></td><td>控制 SSH 隧道方式與路徑</td></tr>
-              <tr><td><code>storage.*</code> &amp; <code>podman.*</code></td><td><code>personalPvc.*</code>, <code>sharedIsaacPvc.*</code>, <code>sharedIsaacAssetsPvc.*</code>, <code>podman.{enabled, mountTun, storage.*}</code></td><td>階段式開啟個人 PVC、唯讀 Isaac Sim PVC 與 Rootless Podman PVC</td></tr>
-              <tr><td><code>deploy/manage-user.sh</code></td><td><code>preflight | create | apply | hibernate | wake | status</code></td><td>★ v4 生產維運首選：一鍵 6 點環境預檢、強密碼建立用戶、單人無縫更新（零波及他人）、閒置縮容釋放 MIG 切片</td></tr>
-              <tr><td><code>deploy/deploy.sh</code></td><td><code>./deploy/deploy.sh &lt;user|--all&gt; [extra helm flags]</code>（支援 <code>NAMESPACE=</code>）</td><td>自動合併 <code>deploy/shared-defaults.yaml</code> 與 <code>deploy/users/&lt;user&gt;.yaml</code></td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <h3>NVIDIA GPU Operator <code>custom-mig-parted-config.yaml</code> 切分 Profile</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>MIG Profile 名稱</th><th>單卡 96GB 配置</th><th>適用場景</th></tr></thead>
-            <tbody>
-              <tr><td><code>all-disabled</code></td><td>不啟用 MIG</td><td>保留給非 MIG 節點防呆</td></tr>
-              <tr><td><code>all-1g.24gb.gfx</code></td><td><code>4 × 1g.24gb+gfx</code></td><td>4 人高密度共享單卡（ROS 2 / MoveIt 2 / 一般 3D 視覺化）</td></tr>
-              <tr><td><code>all-2g.48gb.gfx</code></td><td><code>2 × 2g.48gb+gfx</code></td><td>2 人重度模擬（Isaac Sim 6.2 / 大場景 RTX 光追）</td></tr>
-              <tr><td><code>rtx6000-mixed-1x2g-2x1g-gfx</code></td><td><code>1 × 2g.48gb+gfx</code> + <code>2 × 1g.24gb+gfx</code></td><td>★ 主力混切：兼顧 1 位重度模擬與 2 位常規開發</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Tab 5: Podman config/ -->
-      <div class="tab-panel" data-panel="p-podman">
-        <h3>容器內 Rootless Podman 設定檔（<code>config/</code>）</h3>
-        <div class="table-wrap">
-          <table class="param-table">
-            <thead><tr><th>檔案</th><th>參數</th><th>作用與必要性</th></tr></thead>
-            <tbody>
-              <tr><td><code>config/containers.conf</code></td><td><code>default_sysctls = []</code></td><td>避免非特權容器 <code>/proc/sys</code> 唯讀導致 <code>ping_group_range: Read-only file system</code></td></tr>
-              <tr><td><code>config/containers.conf</code></td><td><code>cgroups = "disabled"</code> / <code>cgroup_manager = "cgroupfs"</code></td><td>無 systemd 監督環境下避免 cgroup v2 委派錯誤</td></tr>
-              <tr><td><code>config/containers.conf</code></td><td><code>keyring = false</code></td><td>停用內層容器建立 kernel session keyring，使生產 Seccomp 可持續封鎖 <code>keyctl</code>/<code>add_key</code></td></tr>
-              <tr><td><code>config/containers.conf</code></td><td><code>default_rootless_network_cmd = "pasta"</code></td><td>使用高效能 <code>pasta</code> 使用者空間網路（免特權網路命名空間）</td></tr>
-              <tr><td><code>config/storage.conf</code></td><td><code>driver = "overlay"</code> / <code>ignore_chown_errors = "true"</code></td><td>配合空白 <code>/etc/subuid</code>、<code>/etc/subgid</code>（Single-UID）與獨立 PVC，免 FUSE 與 <code>newuidmap</code></td></tr>
-              <tr><td><code>config/registries.conf</code></td><td><code>unqualified-search-registries = ["docker.io"]</code> / <code>short-name-mode = "permissive"</code></td><td>自動解析短名稱映像檔；純內網可將 <code>registry.local</code> 置於陣列最前並啟用 <code>[[registry]]</code></td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- 6. CLI Tools & Supervisord -->
-    <section id="sec-cli" class="searchable">
-      <h2><span class="sec-num">6</span>內建 CLI 工具啟動參數與 <code>supervisord</code> 服務清單</h2>
-
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="cli-mig">mig-podman 參數</button>
-        <button class="tab-btn" data-tab="cli-bridge">ros-bridge 跨 Pod 參數</button>
-        <button class="tab-btn" data-tab="cli-isaac">launch-isaac-sim 參數</button>
-        <button class="tab-btn" data-tab="cli-sup">supervisord 服務與埠位</button>
-      </div>
-
-      <div class="tab-panel active" data-panel="cli-mig">
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>控制開關 / 語法</th><th>預設值</th><th>說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>mig-podman run|create ...</code></td><td>自動注入</td><td>自動直通 MIG <code>/dev/nvidia*</code>、<code>/dev/nvidia-caps/*</code>、<code>/dev/dri/*</code>、NVIDIA <code>.so</code>、EGL/Vulkan ICD、X11 <code>DISPLAY</code>、ROS2/Zenoh；其他子指令（<code>pull</code>/<code>ps</code>/<code>build</code>）直接透傳</td></tr>
-              <tr><td><code>MIG_PODMAN_NO_GPU=1</code></td><td><code>0</code></td><td>關閉 MIG GPU 裝置與驅動函式庫掛載</td></tr>
-              <tr><td><code>MIG_PODMAN_NO_X11=1</code></td><td><code>0</code></td><td>關閉 X11 Socket 與 <code>DISPLAY</code> 直通（適合純無頭訓練）</td></tr>
-              <tr><td><code>MIG_PODMAN_ZENOH</code></td><td><code>auto</code></td><td><code>auto</code>（有設定就透傳並唯讀掛載 <code>*_CONFIG_URI</code>）｜<code>1</code>（強制 <code>rmw_zenoh_cpp</code>）｜<code>0</code>（關閉）</td></tr>
-              <tr><td><code>MIG_PODMAN_DRY_RUN=1</code></td><td><code>0</code></td><td>僅印出最終完整 <code>podman</code> 指令列，不實際執行</td></tr>
-              <tr><td><code>--network</code> / <code>--ipc</code> / <code>--cgroups</code></td><td><code>host</code> / <code>host</code> / <code>disabled</code></td><td>若使用者手動指定，<code>mig-podman</code> 會尊重使用者值而不覆寫</td></tr>
-            </tbody>
-          </table>
-        </div>
+      <div class="tab-panel" data-panel="qs-docker">
         <div class="code-block">
-          <div class="code-header"><span>mig-podman 實用指令範例</span><button class="copy-btn">複製</button></div>
-          <pre><code>mig-podman run --rm -it ros:jazzy-ros-base nvidia-smi
-MIG_PODMAN_NO_X11=1 mig-podman run --rm --network=pasta ubuntu:24.04 uname -a
-MIG_PODMAN_DRY_RUN=1 mig-podman run --rm ubuntu:24.04 true</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="cli-bridge">
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>指令 / 參數</th><th>預設值</th><th>說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>ros-bridge serve [--allow REGEX] [-n NS] [-d ID]</code></td><td><code>127.0.0.1:7447</code></td><td>啟動 <code>zenoh-bridge-ros2dds</code> Router，自動經 <code>zenoh-ws :7448</code> 與個人 Ingress <code>wss://&lt;user&gt;.selkies.local/zenoh</code> 對外開放（未執行時預設完全關閉隔離）</td></tr>
-              <tr><td><code>ros-bridge connect &lt;wss://...|tcp/...&gt; [-u user:pass] [-k]</code></td><td>客戶端模式</td><td>將本 Pod（含內層 <code>mig-podman</code>）的 CycloneDDS 橋接至另一 Pod 或實體機器人；支援跨不同 <code>ROS_DOMAIN_ID</code>、Ingress Basic Auth (<code>-u</code>) 與內網自簽 TLS (<code>-k</code>)</td></tr>
-              <tr><td><code>ros-bridge hub [--allow REGEX] [-n NS] [-k]</code></td><td>自動讀取注入環境變數</td><td>優先連線 <code>ROS_BRIDGE_HUB_ENDPOINT</code>（內網高速 ClusterIP），次選 <code>ROS_BRIDGE_HUB_WSS_URL</code>；<strong>使用者完全免查 K8s Service</strong></td></tr>
-              <tr><td><code>ros-bridge status / logs / stop</code></td><td>—</td><td>檢視橋接行程、監聽埠（7447/7448/7449）、最近日誌或一鍵停止</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="code-block">
-          <div class="code-header"><span>跨 Pod CycloneDDS 橋接實戰指令</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 點對點跨 Pod（alice 端開放特定 Topic，dio 端經單一 Ingress 443 連入）
-ros-bridge serve --allow "/chatter|/shared/.*"
-ros-bridge connect wss://alice.selkies.local/zenoh -k
-
-# 2. 連接帶 Basic Auth 保護的共用 Zenoh Hub
-ros-bridge connect wss://zenoh.selkies.local/zenoh -u admin:SecretPass -k
-
-# 3. 叢集內部高速星狀模式（啟用 components/cross-pod-ros 後）
-ros-bridge hub</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="cli-isaac">
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>啟動模式 / 環境開關</th><th>預設值</th><th>說明</th></tr></thead>
-            <tbody>
-              <tr><td><code>launch-isaac-sim [kit args]</code></td><td>GUI 模式</td><td>於 Selkies X11 開啟介面，自動注入 <code>--portable-root</code>、<code>multiGpu=false</code>、<code>activeGpu=0</code>、<code>telemetry=false</code></td></tr>
-              <tr><td><code>launch-isaac-sim --headless [args]</code></td><td>無頭模式</td><td>額外附加 <code>--no-window</code>，不要求 <code>DISPLAY</code></td></tr>
-              <tr><td><code>launch-isaac-sim --python &lt;py&gt; [args]</code></td><td>Python 模式</td><td>改用 <code>${ISAAC_SIM_RO_DIR}/python.sh</code> 執行 Standalone 腳本</td></tr>
-              <tr><td><code>ISAAC_SIM_RO_DIR</code> / <code>ISAAC_ASSETS_RO_DIR</code></td><td><code>/opt/isaac-sim</code> / <code>/opt/isaac-sim-assets</code></td><td>共用唯讀本體與離線資產 PVC 路徑（存在資產時自動綁定 <code>ISAACSIM_ASSET_ROOT</code>）</td></tr>
-              <tr><td><code>ISAAC_USER_ROOT</code> / <code>ISAAC_TMP_DIR</code></td><td><code>~/.isaac-sim-6.2</code> / <code>/tmp/isaac-sim-ubuntu</code></td><td>集中重導向 Kit、GL/Vulkan/Mesa Shader、CUDA JIT (4GiB)、Warp、Pycache 與 XDG 目錄</td></tr>
-              <tr><td><code>ISAAC_ENABLE_ROS2_BRIDGE=1</code></td><td><code>0</code></td><td>啟動時自動附加 <code>--enable isaacsim.ros2.bridge</code></td></tr>
-              <tr><td><code>ISAAC_SKIP_PREFLIGHT=1</code> / <code>ISAAC_DRY_RUN=1</code></td><td><code>0</code> / <code>0</code></td><td>跳過 Vulkan/MIG 前置檢查；或僅預覽環境變數與最終啟動指令</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="code-block">
-          <div class="code-header"><span>launch-isaac-sim 實用指令範例</span><button class="copy-btn">複製</button></div>
-          <pre><code>ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
-launch-isaac-sim --headless
-launch-isaac-sim --python ~/ws/sim_eval.py --num_envs 32
-ISAAC_SKIP_PREFLIGHT=1 ISAAC_DRY_RUN=1 launch-isaac-sim --headless</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="cli-sup">
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>supervisord 服務</th><th>優先序</th><th>監聽埠 / 行為</th><th>日誌路徑</th></tr></thead>
-            <tbody>
-              <tr><td><code>init-perms</code></td><td><code>1</code></td><td>oneshot 權限修正 + 同步 <code>PASSWD</code></td><td><code>/tmp/init-perms.log</code></td></tr>
-              <tr><td><code>entrypoint</code> / <code>dbus</code> / <code>kasmvnc</code> / <code>pipewire*</code></td><td>基底預設</td><td>X11 <code>:20</code>、EGL/DRI3、PipeWire-Pulse</td><td><code>/tmp/*.log</code></td></tr>
-              <tr><td><code>selkies</code></td><td><code>40</code></td><td>TCP <code>:8080</code>（+ UDP Mux 埠）</td><td><code>stdout</code> / <code>stderr</code></td></tr>
-              <tr><td><code>sshd</code></td><td><code>50</code></td><td>TCP <code>:2222</code>（HostKey 存個人 PVC）</td><td><code>/tmp/sshd.log</code></td></tr>
-              <tr><td><code>ssh-ws</code></td><td><code>55</code></td><td>TCP <code>:2223</code> → <code>127.0.0.1:2222</code></td><td><code>/tmp/ssh-ws.log</code></td></tr>
-              <tr><td><code>zenohd</code></td><td><code>60</code></td><td>TCP <code>127.0.0.1:7447</code>（ROS 2 路由）</td><td><code>/tmp/zenohd.log</code></td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="code-block">
-          <div class="code-header"><span>容器內檢查與單獨重啟服務</span><button class="copy-btn">複製</button></div>
-          <pre><code>supervisorctl status
-supervisorctl restart selkies
-supervisorctl tail -f sshd stderr</code></pre>
-        </div>
-      </div>
-    </section>
-
-    <!-- 7. Deployment Steps -->
-    <section id="sec-deploy" class="searchable">
-      <h2><span class="sec-num">7</span>完整部署步驟（本機測試・Helm Infra・Kustomize 使用者）</h2>
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="d-preflight">0. 生產上線前 6 大必確認</button>
-        <button class="tab-btn" data-tab="d-local">1. 本機 Docker 測試</button>
-        <button class="tab-btn" data-tab="d-infra">2. K8s Infra（Helm）</button>
-        <button class="tab-btn" data-tab="d-user">3. 使用者管理（manage-user.sh）</button>
-        <button class="tab-btn" data-tab="d-mig">4. MIG、Seccomp 與負荷規劃</button>
-        <button class="tab-btn" data-tab="d-mon">5. Prometheus &amp; Grafana 監控</button>
-      </div>
-
-      <div class="tab-panel active" data-panel="d-preflight">
-        <div class="callout warn" style="margin-bottom:14px">
-          <strong>推上生產前需要跟維運確認的 6 個環境問題（純唯讀檢查，零叢集修改）：</strong><br/>
-          1. <strong>GPU Operator 現況</strong>：現行 <code>ClusterPolicy</code> 的 <code>mig.strategy</code> 是 <code>mixed</code> 還是 <code>single</code>？PRO 6000 節點是否有設 Taint（如 <code>nvidia.com/gpu=present:NoSchedule</code>，有的話需補 <code>tolerations</code>）？驅動是否為 R570+？<br/>
-          2. <strong>StorageClass 種類</strong>：叢集提供哪一個支援硬體 Quota 的區塊型 StorageClass（如 <code>ceph-rbd</code>、<code>longhorn</code>、<code>topolvm</code> 或 <code>local-path</code>）？有無獨立 NFS / CephFS 供唯讀掛載 Isaac Sim 6.2？<br/>
-          3. <strong>共用 Ingress-NGINX 規範</strong>：現有 Ingress Controller 名稱是否為 <code>nginx</code>？是否允許 WebSocket 長連線與 Basic Auth（v4 個人 <code>/zenoh</code> 已於容器內建 Basic Auth 代理，共用 Hub Ingress 才用到 <code>auth-type: basic</code>）？Wildcard DNS 與 TLS 憑證是否已備妥？<br/>
-          4. <strong>叢集資安門檻（PSA / OPA / AppArmor）</strong>：PRO 6000 節點是否為 Ubuntu 24.04（決定是否必開 <code>components/apparmor-unconfined</code>）？OPA / Kyverno 是否允許 <code>robotics</code> 使用 UDP <code>hostPort</code>（<code>50001..50050</code>）與 <code>/dev/net/tun</code> <code>hostPath</code>（禁止則改開 <code>transport-websockets</code> 與 <code>smarter-device-tun</code>）？<br/>
-          5. <strong><code>kube-prometheus-stack</code> 選擇器標籤</strong>：生產 Prometheus 的 <code>serviceMonitorSelector</code> 需要帶什麼特定 Label（常見如 <code>release: kube-prometheus-stack</code>）才能自動收錄我們的 <code>ServiceMonitor</code> 與 <code>PrometheusRule</code>？<br/>
-          6. <strong>單台 PRO 6000 伺服器實體規格</strong>：預計一張 96GB PRO 6000 切給幾位使用者同時在線？節點 CPU 核心數（建議 ≥32C）、實體 RAM（建議 ≥128GiB）與 <code>kubelet</code> 的 <code>podPidsLimit</code>（建議 <code>&gt;= 4096</code>）為何？
-        </div>
-        <div class="code-block">
-          <div class="code-header"><span>一鍵執行生產 Linux K8s 唯讀環境檢核（一次核對上述 6 點）</span><button class="copy-btn">複製</button></div>
-          <pre><code>chmod +x deploy/manage-user.sh
-./deploy/manage-user.sh preflight</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="d-local">
-        <div class="code-block">
-          <div class="code-header"><span>Linux Bash — 含最小 6 項 Capabilities、客製 Seccomp、Podman 與 /zenoh Basic Auth 埠</span><button class="copy-btn">複製</button></div>
-          <pre><code>docker rm -f test-selkies-v4 2>/dev/null || true
-docker run -d --name test-selkies-v4 \
+          <div class="code-header"><span>Docker Start（Linux Bash — 含 GPU、Seccomp、Podman 與 /ssh /zenoh 埠）</span><button class="copy-btn">複製</button></div>
+          <pre><code>docker rm -f test-selkies-v5 2>/dev/null || true
+docker run -d --name test-selkies-v5 \
   --gpus all --shm-size=4g \
   --cap-drop=ALL \
   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
@@ -1097,225 +619,268 @@ docker run -d --name test-selkies-v4 \
   -e SELKIES_BASIC_AUTH_USER="dio" \
   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
   -e SELKIES_MODE="websockets" \
-  -e ROS_DOMAIN_ID="11" \
-  fritingo/robot-infra:v4</code></pre>
-        </div>
-        <div class="callout ok">
-          啟動約 15 秒後開啟 <code>http://localhost:8080</code>（帳號 <code>dio</code> / 密碼 <code>TestPassword123!</code>），或測試跨容器橋接：<code>ros-bridge serve</code> + <code>ros-bridge connect ws://localhost:7448 -u dio:TestPassword123!</code>。
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="d-infra">
-        <div class="code-block">
-          <div class="code-header"><span>維運端一次部署基礎設施層</span><button class="copy-btn">複製</button></div>
-          <pre><code>kubectl create namespace robotics
-kubectl -n robotics create secret tls selkies-wildcard-tls \
-  --cert=wildcard.selkies.local.crt --key=wildcard.selkies.local.key
-
-helm upgrade --install robotics-infra ./charts/robotics-infra \
-  -n robotics --create-namespace
-
-kubectl -n robotics get configmap,networkpolicy,limitrange</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="d-user">
-        <div class="code-block">
-          <div class="code-header"><span>v4 生產零中斷使用者生命週期管理（自動產生強密碼・單人獨立更新・閒置休眠釋放 MIG）</span><button class="copy-btn">複製</button></div>
-          <pre><code>chmod +x deploy/manage-user.sh
-
-# 1. 建立新使用者（自動檢查 UDP 埠衝突、生成 24 字元隨機強密碼、獨立釘選 v4 映像）
-./deploy/manage-user.sh create bob --udp-port 50003 --domain 13 --mig 1g
-
-# 2. 預演並「單獨」部署 bob（攔截範例弱密碼，且 100% 不會重啟任何其他在線開發者！）
-./deploy/manage-user.sh apply bob --dry-run
-./deploy/manage-user.sh apply bob
-
-# 3. 閒置休眠（縮容至 0 立即釋放 PRO 6000 MIG 切片，100% 保留個人與 Podman PVC）與喚醒
-./deploy/manage-user.sh hibernate bob
-./deploy/manage-user.sh wake bob
-./deploy/manage-user.sh status</code></pre>
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="d-mig">
-        <div class="code-block">
-          <div class="code-header"><span>Linux Server K8s — 安全非破壞式 PRO 6000 MIG 合併與 Seccomp 分發（絕不影響 H200/H100/A100/B300）</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 先檢查全叢集 GPU 型號、現行 mig.strategy 與非破壞式預演（偵測到 H200/H100/A100/B300 會直接中止）
-chmod +x deploy/gpu-operator/apply-pro6000-mig-safe.sh
-./deploy/gpu-operator/apply-pro6000-mig-safe.sh --dry-run &lt;pro6000-node-1&gt;
-
-# 2. 確認零影響後正式套用（合併既有 ConfigMap 並僅標記 PRO 6000 節點）
-./deploy/gpu-operator/apply-pro6000-mig-safe.sh --apply &lt;pro6000-node-1&gt;
-
-# 3. 僅於 PRO 6000 節點放置靜態 Seccomp JSON（免重啟 kubelet / containerd）
-sudo mkdir -p /var/lib/kubelet/seccomp/profiles
-sudo cp charts/robotics-infra/files/podman-rootless-seccomp.json \
-  /var/lib/kubelet/seccomp/profiles/podman-rootless.json
-
-# 4. 僅於 PRO 6000 節點放行內網 UDP Mux 埠段（Ubuntu ufw 範例）
-sudo ufw allow proto udp from 10.0.0.0/8 to any port 50000:51000</code></pre>
-        </div>
-        <div class="callout warn">
-          <strong>Linux Server K8s 關鍵盲區檢查與單節點負荷（已預設無 CPU Node 集中於 PRO 6000）：</strong><br/>
-          • <strong>無 CPU 節點集中部署</strong>：<code>rosZenohHub.placement: "pro6000"</code> 與 <code>coturn</code> 均預設集中至 PRO 6000 節點並設 <code>NVIDIA_VISIBLE_DEVICES=void</code>（0 GPU 佔用，跨 Pod <code>ros-bridge hub</code> 流量 100% 走單節點內虛擬網橋 &lt;0.2ms）。<br/>
-          • <strong>網路開銷評估</strong>：CycloneDDS 鎖 <code>lo</code>（0 pps CNI 廣播）；<code>webrtc-udp-mux</code> 直出約 <code>12 Mbps</code>/人（單卡 3～4 人總計 <code>36–60 Mbps</code>，佔 10GbE &lt;0.6%，不衝擊 Ingress-NGINX 與訓練卡網段）。<br/>
-          • <strong>單張 PRO 6000 節點建議規格（3～4 人 + Hub）</strong>：<strong>CPU ≥ 32 vCPU</strong>（重度模擬建議 48–64 vCPU）、<strong>RAM ≥ 128 GiB</strong>（多 Isaac Sim 建議 192–256 GiB，含 <code>/dev/shm</code>）、<strong>NVMe SSD ≥ 1–1.5 TB</strong>、<code>podPidsLimit ≥ 4096</code>。<br/>
-          • <strong><code>mig.strategy: single</code> vs <code>mixed</code></strong>：若既有 H200/H100/A100/B300 已在 <code>single</code> 策略啟用 MIG，切勿改全叢集 <code>mig.strategy</code>；PRO 6000 改套 <code>all-2g.48gb.gfx</code> 並申請 <code>nvidia.com/gpu: 1</code>。<br/>
-          • <strong>Ubuntu 24.04 AppArmor / OPA</strong>：視需求啟用 <code>components/apparmor-unconfined</code> 與 <code>components/smarter-device-tun</code>。
-        </div>
-      </div>
-
-      <div class="tab-panel" data-panel="d-mon">
-        <div class="code-block">
-          <div class="code-header"><span>生產 Linux K8s — 對接既有 kube-prometheus-stack（零額外 Server、嚴格隔離 PRO 6000）</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 啟用 ServiceMonitor、12 條告警 PrometheusRule 與離線 22 面板 Grafana Dashboard ConfigMap
-helm upgrade --install robotics-infra ./charts/robotics-infra -n robotics \
-  --set monitoring.serviceMonitor.enabled=true \
-  --set monitoring.prometheusRule.enabled=true \
-  --set monitoring.grafanaDashboard.enabled=true
-
-# 2. 於使用者 k8s/users/&lt;user&gt;/kustomization.yaml 啟用 ../../components/monitoring 後套用
-kubectl apply -k k8s/users/dio</code></pre>
+  -e ROS_DOMAIN_ID="0" \
+  fritingo/robot-infra:v5</code></pre>
         </div>
         <div class="code-block">
-          <div class="code-header"><span>本機測試機（無 K8s）— 一鍵啟動 Selkies v3 + Exporter + Prometheus + Grafana</span><button class="copy-btn">複製</button></div>
+          <div class="code-header"><span>Docker Compose Start（一鍵啟動 Selkies v5 + Exporter + Prometheus + Grafana）</span><button class="copy-btn">複製</button></div>
           <pre><code>docker compose -f monitoring/docker-compose.yml up -d
-# Grafana 儀表板：http://localhost:3000  (admin / robot-infra-admin，自動預載 22 面板 Dashboard)
-# Prometheus UI ：http://localhost:9090  |  Exporter 原始指標：http://localhost:9108/metrics
-# Selkies 桌面  ：http://localhost:8080  (dio / TestPassword123!)
-
-docker compose -f monitoring/docker-compose.yml down -v   # 測試完畢一鍵清除</code></pre>
-        </div>
-        <div class="callout ok">
-          <strong>監控亮點與防呆：</strong>Sidecar (<code>:9108/metrics</code>) 複用同映像且佔 <strong>0 GPU</strong>，在 Pod 本機完成 Selkies Basic Auth（Prometheus 免讀使用者密碼），並即時清洗高基數 <code>webrtc_statistics_info</code> 防止 TSDB 爆量；同時涵蓋 <strong>FPS、RTT 延遲、掉幀、MIG VRAM/NVENC、Memory、/dev/shm、CPU Throttling、PVC、Podman 與 ros-bridge</strong>。
+# Selkies 桌面：http://localhost:8080  (dio / TestPassword123!)
+# Grafana 儀表：http://localhost:3000  (admin / robot-infra-admin)
+# Prometheus：  http://localhost:9090</code></pre>
         </div>
       </div>
     </section>
 
-    <!-- 8. Dev & Air-gap Sync -->
-    <section id="sec-dev" class="searchable">
-      <h2><span class="sec-num">8</span>容器內開發與離線內網同步</h2>
-      <div class="grid-2">
-        <div class="card">
-          <h4>SSH over Ingress WebSocket（支援 VS Code Remote-SSH）</h4>
-          <div class="code-block">
-            <div class="code-header"><span>~/.ssh/config</span><button class="copy-btn">複製</button></div>
-            <pre><code>Host dio-robot
+    <!-- 3. All Commands -->
+    <section id="sec-commands" class="searchable">
+      <h2><span class="sec-num">3</span>各環境操作與測試指令大全</h2>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="cmd-kubectl">kubectl 管理與除錯</button>
+        <button class="tab-btn" data-tab="cmd-ros2">ros2 隔離與跨 Pod</button>
+        <button class="tab-btn" data-tab="cmd-selkies">Selkies &amp; WebSocket SSH</button>
+        <button class="tab-btn" data-tab="cmd-podman">Podman 容器運行</button>
+      </div>
+
+      <div class="tab-panel active" data-panel="cmd-kubectl">
+        <div class="code-block">
+          <div class="code-header"><span>kubectl 常用管理、進入容器與單人生命週期操作</span><button class="copy-btn">複製</button></div>
+          <pre><code># 1. 查看 robotics 命名空間所有 Pod / PVC / Service / Ingress
+kubectl get pods,pvc,svc,ingress -n robotics -o wide
+
+# 2. 取得 dio / alice Pod 名稱並進入互動式終端機
+DIO_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=dio -o jsonpath='{.items[0].metadata.name}')
+ALICE_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=alice -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -it -n robotics "$DIO_POD" -- bash
+
+# 3. 查看容器啟動日誌與環境變數
+kubectl logs -n robotics "$DIO_POD" --tail=50
+kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_" | sort
+
+# 4. 單人零中斷生命週期管理（新增 / 套用 / 休眠釋放 GPU / 喚醒）
+./deploy/manage-user.sh preflight
+./deploy/manage-user.sh create bob --udp-port 50003
+./deploy/manage-user.sh apply bob
+./deploy/manage-user.sh hibernate bob
+./deploy/manage-user.sh wake bob</code></pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="cmd-ros2">
+        <div class="code-block">
+          <div class="code-header"><span>ROS 2 Jazzy — 同 Domain ID=0 預設隔離與跨 Pod Zenoh 受控互通</span><button class="copy-btn">複製</button></div>
+          <pre><code># 1. 確認容器內 ROS 2 預設環境（全體統一 ROS_DOMAIN_ID=0 + Fast DDS 鎖 127.0.0.1）
+echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE PROFILE=$FASTDDS_DEFAULT_PROFILES_FILE"
+ros2 topic list
+
+# 2. 【隔離測試】未啟動 ros-bridge 時，即使 dio 與 alice 同為 ROS_DOMAIN_ID=0（或任意 Domain），跨 Pod 絕對看不到彼此 Topic
+#    (在 dio 執行 pub，在 alice 執行 ros2 topic list 應看不到 /isolated_test)
+ros2 topic pub -r 2 /isolated_test std_msgs/msg/String "{data: 'pod-local-only'}"
+
+# 3. 【跨 Pod 授權互通】在 dio 與 alice 同時啟動具 Basic Auth 與白名單卡控的 Zenoh Hub 橋接
+ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
+ros-bridge status
+
+# 4. 雙向測試：dio 發布 /shared/chatter -> alice 接收
+#    (dio)  ros2 topic pub -r 2 /shared/chatter std_msgs/msg/String "{data: 'hello from dio'}"
+#    (alice) ros2 topic echo /shared/chatter --once
+
+# 5. 【白名單攔截測試】dio 發布 /private/secret（不在 /shared/.* 白名單）
+#    -> dio 本身與自身 mig-podman 可收到，alice 完全看不到！
+ros2 topic pub -r 2 /private/secret std_msgs/msg/String "{data: 'secret'}"</code></pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="cmd-selkies">
+        <div class="callout warn">
+          <strong>WebSocket SSH 常見誤區：</strong>
+          (1) 容器內 Linux SSH 帳號固定為 <code>ubuntu</code>（密碼為 <code>auth.env</code> 中的 <code>LINUX_PASSWORD</code>），不可填 <code>dio@</code>；
+          (2) <code>ssh</code> 主機欄位不可帶 <code>https://</code> 或 <code>/ssh</code>；
+          (3) <code>websocat</code> 必須使用 <code>--binary --exit-on-eof -k</code>，<strong>絕對不可加 <code>-t</code></strong>（文字模式會破壞 SSH 二進位協定）。
+        </div>
+        <div class="code-block">
+          <div class="code-header"><span>Step A：從 dio 容器複製 websocat 至宿主機（一次性）</span><button class="copy-btn">複製</button></div>
+          <pre><code>DIO_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=dio -o jsonpath='{.items[0].metadata.name}')
+kubectl cp -n robotics "${DIO_POD}:/usr/local/bin/websocat" /tmp/websocat
+sudo install -m 0755 /tmp/websocat /usr/local/bin/websocat
+rm -f /tmp/websocat
+websocat --version</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-header"><span>Step B：透過 WebSocket 隧道 SSH 連線（單行指令與 ~/.ssh/config）</span><button class="copy-btn">複製</button></div>
+          <pre><code># 單行測試連線（帳號 ubuntu，密碼為 k8s/users/dio/auth.env 的 LINUX_PASSWORD）
+ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local
+
+# 或寫入 ~/.ssh/config（支援 VS Code Remote-SSH）
+cat &lt;&lt;'EOF' &gt;&gt; ~/.ssh/config
+Host dio-robot
   HostName dio.selkies.local
   User ubuntu
-  ProxyCommand websocat --binary wss://%h/ssh
-  ServerAliveInterval 30</code></pre>
-          </div>
+  ProxyCommand websocat --binary --exit-on-eof -k wss://%h/ssh
+  ServerAliveInterval 30
+EOF
+ssh dio-robot</code></pre>
         </div>
-
-        <div class="card">
-          <h4>ROS 2 Jazzy + Python venv / pip</h4>
-          <div class="code-block">
-            <div class="code-header"><span>容器內終端機</span><button class="copy-btn">複製</button></div>
-            <pre><code>ros2 topic list
-python3 -m venv ~/venvs/sim &amp;&amp; source ~/venvs/sim/bin/activate
-pip install trimesh</code></pre>
-          </div>
+        <div class="code-block">
+          <div class="code-header"><span>Selkies 容器內部服務與健康檢查指令</span><button class="copy-btn">複製</button></div>
+          <pre><code>supervisorctl status
+curl -fsS http://127.0.0.1:8080/api/health && echo ""
+DISPLAY=:20 xdpyinfo | head -n 10</code></pre>
         </div>
+      </div>
 
-        <div class="card">
-          <h4>方式 A：中繼機鏡像至內網私有 Registry</h4>
-          <div class="code-block">
-            <div class="code-header"><span>Harbor 推送</span><button class="copy-btn">複製</button></div>
-            <pre><code>docker pull fritingo/robot-infra:v4
-docker tag fritingo/robot-infra:v4 \
-  harbor.company.com/robotics/robot-infra:v4
-docker push harbor.company.com/robotics/robot-infra:v4</code></pre>
-          </div>
+      <div class="tab-panel" data-panel="cmd-podman">
+        <div class="callout">
+          <strong>Podman 無特權 K8s 參數說明：</strong>
+          <code>mig-podman</code> 會自動注入 <code>--network=host</code>（共享 Pod 網路，與外層 Fast DDS <code>127.0.0.1</code> 直通）、<code>--ipc=host</code>（共享 8GiB <code>/dev/shm</code>）、<code>--pid=host --cgroups=no-conmon</code>（繞過 K8s 非特權 <code>/proc</code> 遮罩限制，僅共享當前 Pod PID namespace），以及 GPU 裝置與驅動函式庫。
         </div>
+        <div class="code-block">
+          <div class="code-header"><span>mig-podman GPU 與 ROS 2 同 Domain ID=0 互通測試指令</span><button class="copy-btn">複製</button></div>
+          <pre><code># 1. 拉取標準官方 ROS 2 映像檔（原生僅含 Fast DDS，零設定直通）
+mig-podman pull docker.io/library/ros:jazzy-ros-base
 
-        <div class="card">
-          <h4>方式 B：實體離線打包匯入（Docker / Podman / ctr）</h4>
-          <div class="code-block">
-            <div class="code-header"><span>Tar 校驗匯入</span><button class="copy-btn">複製</button></div>
-            <pre><code>docker save fritingo/robot-infra:v4 -o robot-infra-v4.tar
-sha256sum robot-infra-v4.tar &gt; robot-infra-v4.tar.sha256
-# 內網校驗後三擇一匯入：
-docker load -i robot-infra-v4.tar
-podman load -i robot-infra-v4.tar
-sudo ctr -n k8s.io images import robot-infra-v4.tar</code></pre>
-          </div>
+# 2. 驗證 GPU 直通與繼承 ROS_DOMAIN_ID=0 / rmw_fastrtps_cpp
+mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
+  bash -c 'echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION"; nvidia-smi --query-gpu=name --format=csv,noheader'
+
+# 3. 從內層 Podman 發布白名單 Topic，外層 Pod 與跨 Pod (alice) 皆可收到
+mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
+  bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic pub -r 2 --times 12 /shared/from_podman std_msgs/msg/String "{data: \"hello from podman\"}"'
+
+# （註）不可使用錯誤語法 --device ://nvidia.com；請直接使用 mig-podman 即可自動掛載 GPU。</code></pre>
         </div>
       </div>
     </section>
 
-    <!-- 9. Security Baseline -->
+    <!-- 4. Verification Guide -->
+    <section id="sec-verify" class="searchable">
+      <h2><span class="sec-num">4</span>功能驗證（Verification）指南</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>驗證項目</th><th>執行指令摘要</th><th>預期結果</th></tr></thead>
+          <tbody>
+            <tr><td><strong>1. Ingress HTTPS</strong></td><td><code>curl -kfsS https://dio.selkies.local/api/health</code></td><td>回傳 <code>OK</code>；瀏覽器開啟出現 Selkies 桌面，無 <code>.local</code> 權限警告。</td></tr>
+            <tr><td><strong>2. GPU vs CPU 隔離</strong></td><td><code>dio</code> 跑 <code>nvidia-smi</code>；<code>alice</code> 跑 <code>xdpyinfo</code></td><td><code>dio</code> 顯示 RTX GPU；<code>alice</code> 無 GPU 配額但桌面與服務皆 <code>RUNNING</code>。</td></tr>
+            <tr><td><strong>3. WebSocket SSH</strong></td><td><code>ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local</code></td><td>成功登入 <code>ubuntu@dio-selkies-...</code>，且 <code>echo $ROS_DOMAIN_ID</code> 為 <code>0</code>。</td></tr>
+            <tr><td><strong>4. ROS 2 預設隔離</strong></td><td>未開 <code>ros-bridge</code> 時於 <code>dio</code> 發布 <code>/test</code></td><td><code>alice</code> 執行 <code>ros2 topic list</code> 看不到 <code>/test</code>（任何 Domain 皆隔離）。</td></tr>
+            <tr><td><strong>5. Zenoh 401 卡控</strong></td><td><code>curl -sSI http://robotics-infra-zenoh-hub.robotics.svc.cluster.local:7448/</code></td><td>回傳 <code>HTTP/1.1 401 Unauthorized</code>，且 <code>7447/TCP</code> 連線被拒。</td></tr>
+            <tr><td><strong>6. Podman ↔ 跨 Pod</strong></td><td>內層 <code>mig-podman</code> 發布 <code>/shared/from_podman</code> 與 <code>/private/secret</code></td><td><code>alice</code> 收到 <code>/shared/from_podman</code>，但完全看不到 <code>/private/secret</code>。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. Parameter Explorer -->
+    <section id="sec-params" class="searchable">
+      <h2><span class="sec-num">5</span>全平台可控參數字典（支援即時篩選）</h2>
+      <div class="filter-bar">
+        <input id="paramFilter" class="param-filter" type="search" placeholder="篩選參數名稱、預設值或說明（例如：FASTDDS、ROS_、SELKIES_、rosZenohHub）..." />
+        <span id="paramCount" class="param-count"></span>
+      </div>
+
+      <div class="tabs" id="paramTabs">
+        <button class="tab-btn active" data-tab="p-ros">ROS 2 / Fast DDS / Zenoh</button>
+        <button class="tab-btn" data-tab="p-selkies">Selkies 串流與認證</button>
+        <button class="tab-btn" data-tab="p-infra">Helm 基礎設施</button>
+      </div>
+
+      <div class="tab-panel active" data-panel="p-ros">
+        <h3>ROS 2 / Fast DDS / Zenoh 關鍵參數</h3>
+        <div class="table-wrap">
+          <table class="param-table">
+            <thead><tr><th>參數名稱</th><th>預設值</th><th>作用與說明</th></tr></thead>
+            <tbody>
+              <tr><td><code>ROS_DOMAIN_ID</code></td><td><code>0</code></td><td>全體統一為 <code>0</code>，Pod 間靠 Fast DDS <code>127.0.0.1</code> 隔離，內層 <code>mig-podman</code> 直接共用。</td></tr>
+              <tr><td><code>RMW_IMPLEMENTATION</code></td><td><code>rmw_fastrtps_cpp</code></td><td>預設 Fast DDS，與官方 <code>ros:jazzy-ros-base</code> 原生互通。</td></tr>
+              <tr><td><code>ROS_AUTOMATIC_DISCOVERY_RANGE</code></td><td><code>LOCALHOST</code></td><td>限制 ROS 2 自動探索僅限本機 <code>lo</code>。</td></tr>
+              <tr><td><code>FASTDDS_DEFAULT_PROFILES_FILE</code></td><td><code>/etc/ros/fastdds.xml</code></td><td>硬鎖 UDPv4 僅限 <code>127.0.0.1</code> + SHM，物理封鎖 <code>eth0</code> 多播。</td></tr>
+              <tr><td><code>ROS_BRIDGE_HUB_ENDPOINT</code></td><td><code>ws://robotics-infra-zenoh-hub.robotics.svc.cluster.local:7448</code></td><td>由 <code>components/cross-pod-ros</code> 注入，指向認證 Zenoh Hub 代理。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="p-selkies">
+        <h3>Selkies 桌面與 SSH 參數</h3>
+        <div class="table-wrap">
+          <table class="param-table">
+            <thead><tr><th>參數名稱</th><th>預設值</th><th>作用與說明</th></tr></thead>
+            <tbody>
+              <tr><td><code>SELKIES_MODE</code></td><td><code>webrtc</code></td><td>可選 <code>webrtc</code> 或 <code>websockets</code>；<code>SELKIES_ENABLE_DUAL_MODE=true</code> 支援網頁切換。</td></tr>
+              <tr><td><code>SELKIES_BASIC_AUTH_USER</code></td><td><code>ubuntu</code>（使用者覆寫）</td><td>網頁與 <code>/zenoh</code> Basic Auth 登入帳號。</td></tr>
+              <tr><td><code>PASSWD</code></td><td>Secret <code>LINUX_PASSWORD</code></td><td><code>init-perms.sh</code> 同步為 <code>ubuntu</code> 的 SSH / <code>sudo</code> 密碼。</td></tr>
+              <tr><td><code>SSH_AUTHORIZED_KEYS</code></td><td>（選填）</td><td>預先注入 SSH 公鑰至 <code>/home/ubuntu/.ssh/authorized_keys</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="p-infra">
+        <h3>charts/robotics-infra 與 charts/selkies-user 參數</h3>
+        <div class="table-wrap">
+          <table class="param-table">
+            <thead><tr><th>參數路徑</th><th>預設值</th><th>作用與說明</th></tr></thead>
+            <tbody>
+              <tr><td><code>networkPolicy.enabled</code></td><td><code>false</code></td><td>選配租戶隔離 NetworkPolicy（Calico/Cilium 環境可設 <code>true</code>）。</td></tr>
+              <tr><td><code>rosZenohHub.enabled</code></td><td><code>false</code></td><td>啟用叢集共用跨 Pod Zenoh Hub（佔 0 GPU）。</td></tr>
+              <tr><td><code>rosZenohHub.auth.enabled</code></td><td><code>true</code></td><td>關閉裸 <code>7447</code>，強制 <code>:7448</code> Basic Auth 驗證。</td></tr>
+              <tr><td><code>gpu.resourceName</code></td><td><code>nvidia.com/gpu</code></td><td>通用整卡；RTX PRO 6000 MIG 可改為 <code>nvidia.com/mig-1g.24gb.gfx</code>。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Kustomize Components -->
+    <section id="sec-components" class="searchable">
+      <h2><span class="sec-num">6</span>可插拔 Kustomize 積木總覽（<code>k8s/components/</code>）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>積木路徑</th><th>功能說明</th></tr></thead>
+          <tbody>
+            <tr><td><code>../../components/apparmor-unconfined</code></td><td>Ubuntu 24.04 宿主機開啟 <code>apparmor_restrict_unprivileged_userns=1</code> 時必開。</td></tr>
+            <tr><td><code>../../components/cross-pod-ros</code></td><td>注入 <code>ROS_BRIDGE_HUB_ENDPOINT</code>（認證端點 <code>:7448</code>）供 <code>ros-bridge hub</code> 使用。</td></tr>
+            <tr><td><code>../../components/gpu-none</code></td><td>純 CPU 模式：移除 GPU 申請與 <code>gpu.capability/rtx-gfx</code> 標籤並啟用軟體渲染。</td></tr>
+            <tr><td><code>../../components/gpu-mig-1g-24gb-gfx</code> / <code>2g-48gb-gfx</code></td><td>RTX PRO 6000 MIG 切片模式（取代預設整卡 <code>nvidia.com/gpu: 1</code>）。</td></tr>
+            <tr><td><code>../../components/node-pin-pro6000</code></td><td>多卡混部生產叢集專用：鎖定 RTX PRO 6000 節點，排除 A100/H100/H200/B300。</td></tr>
+            <tr><td><code>../../components/service-nodeport</code></td><td>無 Ingress Controller 的單機快速測試用，將 Service 轉為動態 NodePort。</td></tr>
+            <tr><td><code>../../components/seccomp-podman-localhost</code></td><td>套用 <code>podman-rootless.json</code>（封鎖 45 高危 syscall）。</td></tr>
+            <tr><td><code>../../components/monitoring</code></td><td>掛載 <code>:9108</code> Prometheus Metrics Sidecar（0 GPU）。</td></tr>
+            <tr><td><code>../../components/transport-websockets</code></td><td>移除 UDP <code>hostPort</code>，100% 走單一 Ingress TCP 443。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. Security & CVE -->
     <section id="sec-security" class="searchable">
-      <h2><span class="sec-num">9</span>生產安全基線與客製 Seccomp</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>安全控制面向</th><th>配置細節</th><th>防禦效果</th></tr></thead>
-          <tbody>
-            <tr><td><strong>非 Root 執行</strong></td><td><code>USER ubuntu</code>、<code>runAsUser/runAsGroup/fsGroup: 1000</code></td><td>與 X11 <code>MIT-SHM</code>、PipeWire-Pulse 及個人 PVC 權限完全對齊</td></tr>
-            <tr><td><strong>零特權與命名空間隔離</strong></td><td><code>privileged: false</code>、<code>hostNetwork/PID/IPC: false</code></td><td>阻斷直接操作宿主裝置與行程</td></tr>
-            <tr><td><strong>6 項最小 Capabilities</strong></td><td><code>drop: ["ALL"]</code> + <code>SETUID</code>, <code>SETGID</code>, <code>CHOWN</code>, <code>FOWNER</code>, <code>DAC_OVERRIDE</code>, <code>AUDIT_WRITE</code></td><td>移除 <code>SYS_ADMIN</code> / <code>NET_RAW</code> / <code>SYS_PTRACE</code>，僅留 <code>sudo</code> 與 <code>sshd</code> 必需權限</td></tr>
-            <tr><td><strong>客製 Localhost Seccomp</strong></td><td><code>podman-rootless-seccomp.json</code>（封鎖 45 高危 syscall）</td><td>封鎖 <code>bpf</code>、<code>io_uring_*</code>、<code>ptrace</code>、<code>kexec_load</code>、<code>keyctl</code>、<code>init_module</code> 等核心攻擊面</td></tr>
-            <tr><td><strong>NetworkPolicy &amp; LimitRange</strong></td><td>由 <code>charts/robotics-infra</code> 統一管控</td><td>禁止跨使用者 Pod 橫向互連、封鎖 <code>169.254.169.254/32</code>、限制單容器上限 32C/128Gi</td></tr>
-          </tbody>
-        </table>
+      <h2><span class="sec-num">7</span>安全基線與 Trivy CVE 修補報告</h2>
+      <div class="grid-4" style="margin-bottom:14px">
+        <div class="card"><h4>非 Root 執行</h4><div class="metric">UID 1000</div><p><code>USER ubuntu</code> + <code>fsGroup: 1000</code></p></div>
+        <div class="card"><h4>最小權限</h4><div class="metric">drop ALL</div><p>僅保留 6 項 <code>sudo/sshd</code> 必需能力</p></div>
+        <div class="card"><h4>可修補 CRITICAL</h4><div class="metric green">0</div><p>Trivy 掃描可修補 CRITICAL 清零</p></div>
+        <div class="card"><h4>跨 Pod 防護</h4><div class="metric green">雙層卡控</div><p>Basic Auth 401 + <code>--allow</code> 白名單</p></div>
       </div>
     </section>
 
-    <!-- 10. CVE Report -->
-    <section id="sec-cve" class="searchable">
-      <h2><span class="sec-num">10</span>Trivy CVE 漏洞掃描與修補報告</h2>
-      <p>
-        <code>fritingo/robot-infra:v4</code>（已推送 <code>sha256:34bb889bbe09e67b39d28fff8b3cac67b4d59bd107d4ff4659ca5dd200776958</code>）經
-        <code>aquasec/trivy</code> 掃描並完成修補：全面升級 Ubuntu 24.04 與 ROS 2 Jazzy 安全更新、移除未使用之 <code>ipp-usb</code>（77 Go CVEs）與 <code>nginx</code>/<code>apache2-utils</code>（9 HIGH CVEs）、升級 <code>pillow 13.0.0</code> / <code>msgpack 1.2.4</code> 及 <code>yq v4.54.3</code>，新增之 CycloneDDS、<code>zenoh-bridge-ros2dds v1.10.2</code>、<code>zenoh-ws-auth-proxy.py</code> 與 <code>robot-metrics-exporter</code>（純 Python 3.12 標準庫）亦確認零可修補 CRITICAL / HIGH。
-      </p>
-
-      <div class="grid-4" style="margin-bottom:16px">
-        <div class="card"><h4>可修補 CRITICAL</h4><div class="metric green">71 → 0</div><p>100% 清零（總計 83 → 12）</p></div>
-        <div class="card"><h4>實質可修補 HIGH</h4><div class="metric green">1,104 → 0*</div><p>99.82% 降幅（*2 項 Firefox 誤報）</p></div>
-        <div class="card"><h4>Python 套件 CVE</h4><div class="metric green">44 → 0</div><p><code>pillow 13.0.0</code> + <code>msgpack 1.2.4</code></p></div>
-        <div class="card"><h4>Go 二進位 CVE</h4><div class="metric green">113 → 1</div><p>移除 <code>ipp-usb</code>、升級 <code>yq v4.54.3</code></p></div>
-      </div>
-
-      <div class="card" style="margin-bottom:16px">
-        <h4>修補前後可修補（Fixable）漏洞降幅</h4>
-        <div class="bar-row"><div class="bar-label"><span>CRITICAL 可修補（71 → 0）</span><span style="color:var(--green)">-100%</span></div><div class="bar-track"><div class="bar-fill" style="width:1%;background:var(--green)"></div></div></div>
-        <div class="bar-row"><div class="bar-label"><span>HIGH 可修補（1,104 → 2* Firefox 誤報）</span><span style="color:var(--green)">-99.82%</span></div><div class="bar-track"><div class="bar-fill" style="width:0.5%;background:var(--green)"></div></div></div>
-        <div class="bar-row"><div class="bar-label"><span>MEDIUM 可修補（2,537 → 23：1 項 yq + 22 項 Firefox 誤報）</span><span style="color:var(--green)">-99.09%</span></div><div class="bar-track"><div class="bar-fill" style="width:1%;background:var(--accent)"></div></div></div>
-        <div class="bar-row"><div class="bar-label"><span>LOW 可修補（1,875 → 1* Firefox 誤報）</span><span style="color:var(--green)">-99.95%</span></div><div class="bar-track"><div class="bar-fill" style="width:0.3%;background:var(--accent)"></div></div></div>
-      </div>
-
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>剩餘套件 / 目標</th><th>安裝版本</th><th>等級與數量</th><th>合規審查與 VEX 說明</th></tr></thead>
-          <tbody>
-            <tr><td><code>firefox</code></td><td><code>161.0+build1~mt1</code></td><td><span class="pill high">HIGH ×2</span> <span class="pill med">MED ×22</span> <span class="pill low">LOW ×1</span></td><td><span class="pill ok">Epoch 誤報</span> Mozilla PPA 無 epoch 與 Ubuntu Snap stub (<code>1:1snap1</code>) 比對失真（2021–2022 舊 CVE 如 <code>CVE-2022-25235/25236</code>），實際為最新 Firefox 161。</td></tr>
-            <tr><td><code>/usr/bin/yq</code></td><td><code>v4.54.3</code></td><td><span class="pill med">MED ×1</span></td><td><code>CVE-2026-97054</code>（Go <code>1.27.3→1.27.4</code>），已是最新官方釋出，待上游發布新版即可透過 <code>ARG YQ_VERSION</code> 升級。</td></tr>
-            <tr><td><code>linux-libc-dev</code></td><td><code>6.8.0-151.151</code></td><td><span class="pill crit">CRIT ×12</span> <span class="pill high">HIGH ×152</span></td><td>上游 Ubuntu 24.04 尚未提供修補；本套件僅為 <code>colcon build</code> 用 C 標頭檔（非執行中核心）。</td></tr>
-            <tr><td><code>qt5webengine</code> / <code>webkit2gtk</code> / <code>gstreamer-bad</code></td><td>Ubuntu 24.04 最新版</td><td><span class="pill high">HIGH ×14</span></td><td>對應 <code>CVE-2025-9900</code>、<code>CVE-2026-3909</code>、<code>CVE-2025-3887</code>，尚無上游修補，建議納入正式 VEX 例外紀錄。</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 11. FAQ -->
+    <!-- 8. FAQ -->
     <section id="sec-faq" class="searchable">
-      <h2><span class="sec-num">11</span>常見問題排解（Troubleshooting）</h2>
+      <h2><span class="sec-num">8</span>離線同步與常見問題排解（Troubleshooting）</h2>
       <details open>
-        <summary>Web 桌面連線黑畫面或 WebRTC 持續轉圈？</summary>
-        <div class="details-body">1. 確認防火牆放行辦公電腦至 GPU Worker Node 的 UDP 埠段（<code>50000-51000</code>）。<br/>2. 可先於 Selkies 網頁側邊欄切至 <strong>WebSockets</strong> 模式立即驗證。<br/>3. 確認 <code>robotics</code> Namespace 存在 <code>selkies-airgap-rtc-config</code> ConfigMap。</div>
+        <summary>主機重開機後 <code>kubectl</code> 出現 <code>connection to 192.168.1.108:6443 was refused</code>？</summary>
+        <div class="details-body">Ubuntu 重開機後若 <code>/etc/fstab</code> 仍掛載 <code>/swap.img</code>，<code>kubelet</code> 會啟動失敗。執行 <code>sudo swapoff -a &amp;&amp; sudo sed -i '/swap/s/^/#/' /etc/fstab &amp;&amp; sudo systemctl restart kubelet</code> 即可永久修復。</div>
       </details>
       <details>
-        <summary>Podman 報 <code>cannot clone</code> 或 <code>create keyring: Operation not permitted</code>？</summary>
-        <div class="details-body">確認節點 <code>/var/lib/kubelet/seccomp/profiles/podman-rootless.json</code> 已分發並啟用 <code>components/seccomp-podman-localhost</code>（Ubuntu 24.04 AppArmor 限制請一併啟用 <code>components/apparmor-unconfined</code>），且 <code>config/containers.conf</code> 維持 <code>keyring = false</code> 與 <code>default_sysctls = []</code>。</div>
+        <summary>SSH 連 <code>wss://dio.selkies.local/ssh</code> 失敗或斷線？</summary>
+        <div class="details-body">1. 確認帳號為 <code>ubuntu</code>（非 <code>dio</code>）。<br/>2. <code>websocat</code> 必須帶 <code>--binary --exit-on-eof -k</code>（不可用 <code>-t</code>）。<br/>3. 確認 <code>dio-selkies-ingress</code> 已被 <code>ingress-nginx</code> 接管。</div>
       </details>
       <details>
-        <summary>Podman 報 <code>fuse: device not found</code>？</summary>
-        <div class="details-body">確認 <code>/home/ubuntu/.local/share/containers</code> 已獨立掛載實體 ext4/xfs PVC（<code>selkies-podman-pvc</code>）或本機 Docker Volume，避免 overlay-on-overlay。</div>
+        <summary>桌面跳出 <code>/home/ubuntu/.local/share/user-places.xbel: Permission denied</code>？</summary>
+        <div class="details-body">v5 <code>init-perms.sh</code> 已自動遞迴修正 <code>.local</code> 與 <code>.local/share</code> 權限。若使用舊版 PVC，可執行 <code>kubectl exec -n robotics &lt;pod&gt; -- sudo chown -R 1000:1000 /home/ubuntu/.local</code> 立即修復。</div>
       </details>
       <details>
-        <summary><code>launch-isaac-sim</code> 報找不到 NVIDIA Vulkan 裝置？</summary>
-        <div class="details-body">請確認 Pod 申請的是 RTX PRO 6000 <strong><code>+gfx</code> MIG Profile</strong>（含 RT Cores 與渲染引擎）且環境變數已注入 <code>NVIDIA_DRIVER_CAPABILITIES=all</code>。</div>
+        <summary><code>podman run</code> 出現 <code>mount proc: Operation not permitted</code> 或 <code>--device ://nvidia.com</code> 錯誤？</summary>
+        <div class="details-body">請直接使用專案內建 <code>mig-podman run ...</code>（v5 已自動注入 <code>--pid=host --cgroups=no-conmon</code> 與 GPU 裝置）；若使用舊版 v4 映像請手動加上 <code>--pid=host --cgroups=no-conmon</code>。</div>
       </details>
     </section>
   </main>
@@ -1327,7 +892,6 @@ sudo ctr -n k8s.io images import robot-infra-v4.tar</code></pre>
         root.setAttribute("data-theme", root.getAttribute("data-theme") === "light" ? "dark" : "light");
       });
 
-      // Tabs (scoped to parent section)
       document.querySelectorAll(".tabs").forEach((group) => {
         const btns = group.querySelectorAll(".tab-btn");
         const parent = group.parentElement;
@@ -1342,7 +906,6 @@ sudo ctr -n k8s.io images import robot-infra-v4.tar</code></pre>
         });
       });
 
-      // Live filter inside Section 5 Parameter Explorer (searches across all 5 tabs!)
       const paramFilter = document.getElementById("paramFilter");
       const paramCount = document.getElementById("paramCount");
       const paramSection = document.getElementById("sec-params");
@@ -1351,8 +914,7 @@ sudo ctr -n k8s.io images import robot-infra-v4.tar</code></pre>
 
       function applyParamFilter() {
         const q = paramFilter.value.trim().toLowerCase();
-        let matched = 0;
-        let total = 0;
+        let matched = 0, total = 0;
         paramPanels.forEach((panel, idx) => {
           let panelHits = 0;
           panel.querySelectorAll(".table-wrap").forEach((wrap) => {
@@ -1365,9 +927,7 @@ sudo ctr -n k8s.io images import robot-infra-v4.tar</code></pre>
             });
             wrap.classList.toggle("hidden-row", !!q && wrapHits === 0);
             const prev = wrap.previousElementSibling;
-            if (prev && prev.tagName === "H3") {
-              prev.classList.toggle("hidden-row", !!q && wrapHits === 0);
-            }
+            if (prev && prev.tagName === "H3") prev.classList.toggle("hidden-row", !!q && wrapHits === 0);
           });
           if (q) {
             panel.classList.toggle("active", panelHits > 0);
@@ -1382,13 +942,12 @@ sudo ctr -n k8s.io images import robot-infra-v4.tar</code></pre>
           paramPanels.forEach((p) => p.classList.toggle("active", p.getAttribute("data-panel") === target));
           paramCount.textContent = `共 ${total} 項可控參數`;
         } else {
-          paramCount.textContent = `符合 ${matched} / ${total} 項參數（已自動展開命中分頁）`;
+          paramCount.textContent = `符合 ${matched} / ${total} 項參數`;
         }
       }
       paramFilter.addEventListener("input", applyParamFilter);
       applyParamFilter();
 
-      // Copy code buttons
       document.querySelectorAll(".copy-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           const code = btn.closest(".code-block").querySelector("pre").innerText;
@@ -1411,7 +970,6 @@ sudo ctr -n k8s.io images import robot-infra-v4.tar</code></pre>
         });
       });
 
-      // Global section search
       const searchInput = document.getElementById("searchInput");
       const sections = Array.from(document.querySelectorAll("section.searchable"));
       searchInput.addEventListener("input", () => {
@@ -1421,7 +979,6 @@ sudo ctr -n k8s.io images import robot-infra-v4.tar</code></pre>
         });
       });
 
-      // Scroll-spy
       const navLinks = Array.from(document.querySelectorAll(".nav-list a"));
       const onScroll = () => {
         let currentId = sections[0]?.id || "";

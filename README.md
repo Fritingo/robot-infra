@@ -1,6 +1,6 @@
-# Robot-Infra v4 — 純內網多使用者 GPU 機器人開發與模擬平台（生產強化版）
+# Robot-Infra v5 — 純內網多使用者 GPU/CPU 機器人開發與模擬平台（生產強化版）
 
-> **Ubuntu 24.04 + Selkies v2.2.1 EGL Desktop + ROS 2 Jazzy + MoveIt 2 + 預設 CycloneDDS（Podman/Docker 直通）+ 跨 Pod `ros-bridge`（Ingress `/zenoh` Basic Auth WSS）+ Rootless Podman + Rootless SSH over Ingress WebSocket + Prometheus & Grafana 全棧監控 + NVIDIA RTX PRO 6000 Blackwell (`+gfx` MIG 專屬隔離・零中斷維運) + Isaac Sim 6.2**
+> **Ubuntu 24.04 + Selkies v2.2.1 EGL/Software Desktop + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（`127.0.0.1` + SHM，全 Domain 隔離）+ 跨 Pod `ros-bridge`（Zenoh Basic Auth + `--allow` 白名單）+ Rootless Podman + Rootless SSH over Ingress WebSocket + Prometheus & Grafana 全棧監控**
 
 本專案提供一套專為**完全離線純內網（Air-Gapped）**、**單一 Ingress IP 受限環境**與**多型號 GPU 混部叢集（共存 H200 / H100 / A100 / B300，嚴格僅觸及 RTX PRO 6000 且更新絕不中斷既有服務）**設計的生產級 Kubernetes 多使用者機器人開發平台。
 
@@ -49,7 +49,7 @@
 ## 1. 快速取得專案包與映像檔（Docker Hub）
 
 本專案已於 Docker Hub 同步發布：
-- **v4 主執行映像檔（★ 生產環境推薦）**：`docker.io/fritingo/robot-infra:v4`（含 `/zenoh` Basic Auth 防護、內建 `:9108` Prometheus Exporter、平行編譯防搶核、日誌輪替上限、預設 CycloneDDS + `ros-bridge` + CVE 清零）
+- **v5 主執行映像檔（★ 推薦）**：`docker.io/fritingo/robot-infra:v5`（含 `config/fastdds.xml` 全 Domain 跨 Pod 隔離、`init-perms.sh` 自動修正 PVC `.local` 權限與 `/tmp/pod-robotics.env`、WebSocket SSH 保活、`mig-podman` K8s `/proc` 自動適配、`rosZenohHub` 強制 Basic Auth）
 - **v4 完整專案設定與文件壓縮包**：`docker.io/fritingo/robot-infra:v4-bundle`（基於 `busybox:1.38-musl`，內含 `/opt/bundle/robot-infra-v4-bundle.zip` 與 `SHA256SUMS`；亦完整保留既有 `v3`、`v3-bundle`、`v2` 與 `v2-bundle`）
 
 ### 從 Docker Hub 取出專案壓縮包（`v4-bundle`）
@@ -165,7 +165,7 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
   --build-arg SELKIES_VERSION=2.2.1 \
   --build-arg ZENOH_BRIDGE_VERSION=1.10.2 \
   --build-arg YQ_VERSION=v4.54.3 \
-  -t fritingo/robot-infra:v4 --load .
+  -t fritingo/robot-infra:v5 --load .
 ```
 
 ### 3.2 Selkies v2.2.1 串流、認證與網路環境變數（`docker run -e` / K8s `env`）
@@ -203,9 +203,10 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
 | `XDG_RUNTIME_DIR` | `/tmp/runtime-ubuntu` | PipeWire / PulseAudio 與 Wayland/XDG 執行期目錄（由 `init-perms.sh` 確保 UID 1000 權限 `0700`） |
 | `NVIDIA_DRIVER_CAPABILITIES` | `all`（K8s） | 注入完整圖形/渲染/編碼/運算驅動能力（`compute,utility,graphics,video,display`） |
 | `ROS_DISTRO` | `jazzy` | 預設載入 `/opt/ros/jazzy/setup.bash` |
-| `ROS_DOMAIN_ID` | `11`（各使用者獨立） | ROS 2 網域隔離編號（建議每人不重複，如 `dio=11`、`alice=12`） |
-| `RMW_IMPLEMENTATION` | `rmw_cyclonedds_cpp` | **v3 預設** ROS 2 中介軟體（內外層 Podman/Docker 直通；需要時仍可手動改 `rmw_zenoh_cpp` 或 `rmw_fastrtps_cpp`） |
-| `CYCLONEDDS_URI` | `file:///etc/ros/cyclonedds.xml` | 綁定 `lo`（`127.0.0.1`）Unicast Peer，確保 0 pps DDS multicast 外洩至宿主機或 K8s CNI |
+| `ROS_DOMAIN_ID` | `0`（全體統一） | Pod 各自擁有獨立 Network Namespace 並搭配 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` 鎖定本機 `lo`，無須不同 Domain ID；內層 `mig-podman` 亦直接共用 `0` |
+| `RMW_IMPLEMENTATION` | `rmw_fastrtps_cpp` | **預設 Fast DDS**（與標準 `ros:jazzy-ros-base` / `mig-podman` 原生零設定直通）；搭配 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` 零 CNI 廣播外洩 |
+| `ROS_AUTOMATIC_DISCOVERY_RANGE` | `LOCALHOST` | 將 Fast DDS 探索範圍鎖定於本機 `lo`（`127.0.0.1`），跨 Pod 必須經由具 Basic Auth 與 `--allow` 白名單卡控的 `ros-bridge` |
+| `CYCLONEDDS_URI` | `file:///etc/ros/cyclonedds.xml` | 供 `zenoh-bridge-ros2dds` 與選用 CycloneDDS 時鎖定 `lo`（`127.0.0.1`） |
 | `ROS_BRIDGE_HUB_ENDPOINT` / `WSS_URL` | （由 `cross-pod-ros` 注入） | 啟用共用 Hub 時自動填入，使用者執行 `ros-bridge hub` 完全免查 K8s Service |
 | `ROS_BRIDGE_INSECURE_TLS` | `0`（`cross-pod-ros` 設 `1`） | 設 `1` 允許內網自簽 Wildcard TLS 憑證 |
 | `ZENOH_ROUTER_CHECK_ATTEMPTS` | `5` | 選用 `rmw_zenoh_cpp` 時探測本機 `zenohd`（`tcp/127.0.0.1:7447`）的重試次數 |
@@ -357,7 +358,7 @@ docker run -d --name test-selkies-v4 \
   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
   -e SELKIES_MODE="websockets" \
   -e ROS_DOMAIN_ID="11" \
-  fritingo/robot-infra:v4
+  fritingo/robot-infra:v5
 ```
 
 ### Windows（PowerShell）
@@ -380,13 +381,13 @@ docker run -d --name test-selkies-v4 `
   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" `
   -e SELKIES_MODE="websockets" `
   -e ROS_DOMAIN_ID="11" `
-  fritingo/robot-infra:v4
+  fritingo/robot-infra:v5
 ```
 
 啟動約 15 秒後驗證：
 - **瀏覽器桌面**：`http://localhost:8080`（帳號 `dio` / 密碼 `TestPassword123!`）
 - **本機 SSH**：`ssh -p 2222 ubuntu@localhost`
-- **WebSocket SSH**：`ssh -o ProxyCommand="websocat --binary ws://localhost:2223" ubuntu@localhost`
+- **WebSocket SSH**：`ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local`（或本機 `ws://localhost:2223`）
 - **跨容器 ROS 2 橋接（v4 預設啟用 Basic Auth 保護）**：容器內執行 `ros-bridge serve --allow "/chatter"`，另一台主機執行 `ros-bridge connect ws://localhost:7448 -u dio:TestPassword123!`
 
 ---
@@ -401,7 +402,7 @@ docker run -d --name test-selkies-v4 `
 | --- | --- | --- |
 | `airGapRtcConfig.enabled` | `true` | 建立空 `iceServers: []` 的共用 RTC ConfigMap（純內網必開） |
 | `airGapRtcConfig.name` | `"selkies-airgap-rtc-config"` | ConfigMap 名稱（須與 `k8s/base/deployment.yaml` 掛載名一致） |
-| `networkPolicy.enabled` | `true` | 啟用生產租戶隔離 NetworkPolicy（需 Calico / Cilium 等支援 NetworkPolicy 之 CNI） |
+| `networkPolicy.enabled` | `false` | 選配：啟用生產租戶隔離 NetworkPolicy（多租戶 Calico / Cilium 環境可用 `--set networkPolicy.enabled=true` 開啟） |
 | `networkPolicy.ingressNamespaceSelector` | `kubernetes.io/metadata.name: ingress-nginx` | 放行 Ingress-NGINX 存取容器 TCP `8080`、`2223`（`/ssh`）與 `7448`（`/zenoh`） |
 | `networkPolicy.allowEgressToIngress` | `true` | 放行使用者 Pod Egress 連至 Ingress Controller Pod（解決 Calico/Cilium DNAT 後阻斷 `ros-bridge connect wss://...` 之盲區） |
 | `networkPolicy.allowMonitoringScrape` / `monitoringMetricsPort` | `true` / `9108` | 放行生產既有 `monitoring` Namespace 的 Prometheus 抓取內部 Sidecar `:9108/metrics`（絕不經 Ingress 外露） |
@@ -461,10 +462,10 @@ kubectl -n robotics get configmap,networkpolicy,limitrange
 日常新增、調整或刪除開發者完全不需 Helm，直接以 `kubectl apply -k` 操作 `k8s/users/`。
 
 ### 7.1 `k8s/base/` 預設基線參數
-- **Deployment (`k8s/base/deployment.yaml`)**：`strategy.type: Recreate`（避免 RWO PVC / MIG / UDP hostPort 衝突）、`image: registry.local/robotics/robot-infra:v4`、`/api/health` HTTP 探針、`terminationGracePeriodSeconds: 60` + `preStop` 優雅停機、`nodeSelector`（`robot-infra/gpu-pool: rtx-pro-6000` + `gpu.capability/rtx-gfx: "true"`）+ `nodeAffinity`（強制 `NotIn` 排除 A100/H100/H200/B200/B300/GB200/GB300）、預設 MIG `nvidia.com/mig-1g.24gb.gfx: 1`、`requests: 4C/16Gi/2Gi-ephemeral`、`limits: 8C/32Gi/12Gi-ephemeral`、`/dev/shm: 8Gi`。
-- **PVC (`k8s/base/pvc.yaml`)**：`selkies-pvc`（`100Gi`、`local-path` → `/home/ubuntu`）、`selkies-podman-pvc`（`80Gi`、`local-path` → `/home/ubuntu/.local/share/containers`）。
-- **Service (`k8s/base/service.yaml`)**：純 `ClusterIP`（`80→8080`、`2223→2223`、`2222→2222`、`7448→7448`），零 NodePort。
-- **Ingress (`k8s/base/ingress.yaml`)**：`ingressClassName: nginx`、`proxy-body-size: 4g`（防拖慢共用 Ingress）、`proxy-read/send-timeout: 3600`、`proxy-buffering: off`、`/ssh` (Exact → 2223)、`/zenoh` (Exact → 7448，容器內建 Basic Auth 保護) 與 `/` (Prefix → 80)。
+- **Deployment (`k8s/base/deployment.yaml`)**：`strategy.type: Recreate`（避免 RWO PVC / GPU / UDP hostPort 衝突）、`image: docker.io/fritingo/robot-infra:v4`（純內網可用 Kustomize `images:` 覆寫為私有 Registry）、`/api/health` HTTP 探針、`terminationGracePeriodSeconds: 60` + `preStop` 優雅停機、預設通用整卡 `nvidia.com/gpu: 1` 與 `nodeSelector: gpu.capability/rtx-gfx: "true"`（純 CPU 模式 `components/gpu-none` 會自動清除此標籤；多卡混部 RTX PRO 6000 鎖定可再啟用 `components/node-pin-pro6000`）、`requests: 4C/16Gi/2Gi-ephemeral`、`limits: 8C/32Gi/12Gi-ephemeral`、`/dev/shm: 8Gi`。
+- **PVC (`k8s/base/pvc.yaml`)**：`selkies-pvc`（`100Gi` → `/home/ubuntu`）、`selkies-podman-pvc`（`80Gi` → `/home/ubuntu/.local/share/containers`），省略 `storageClassName` 自動沿用叢集預設 StorageClass。
+- **Service (`k8s/base/service.yaml`)**：預設 `ClusterIP`（`80→8080`、`2223→2223`、`2222→2222`、`7448→7448`）；單節點或無 Ingress 環境可啟用 `components/service-nodeport` 轉為動態 NodePort。
+- **Ingress (`k8s/base/ingress.yaml`)**：省略 `ingressClassName` 自動沿用叢集預設 IngressClass、`proxy-body-size: 4g`（防拖慢共用 Ingress）、`proxy-read/send-timeout: 3600`、`proxy-buffering: off`、`/ssh` (Exact → 2223)、`/zenoh` (Exact → 7448，容器內建 Basic Auth 保護) 與 `/` (Prefix → 80)。
 
 ### 7.2 每個使用者目錄可控檔案（`k8s/users/<user>/`）
 
@@ -474,12 +475,17 @@ kubectl -n robotics get configmap,networkpolicy,limitrange
 | `patch.yaml` | `SELKIES_BASIC_AUTH_USER`（登入帳號）、`SELKIES_WEBRTC_UDP_MUX_PORT`（唯一埠號）、`ROS_DOMAIN_ID`（唯一網域）、CPU/RAM 與 MIG 規格（例如覆寫為 `nvidia.com/mig-2g.48gb.gfx: 1` 並將原 `1g` 設 `null`）、個人與 Podman PVC 容量 |
 | `kustomization.yaml` | `namePrefix: <user>-`、`labels.pairs.app.kubernetes.io/user: <user>`、`components` 積木清單、Ingress `tls[0].hosts[0]` 與 `rules[0].host`、以及當 UDP 埠不為 `50001` 時用 JSON Patch 覆寫 `/spec/template/spec/containers/0/ports/3/containerPort` 與 `hostPort`（可參考 [k8s/users/alice/kustomization.yaml](./k8s/users/alice/kustomization.yaml)） |
 
-### 7.3 七個可插拔 Kustomize Components（`k8s/components/`）
+### 7.3 可插拔 Kustomize Components（`k8s/components/`）
 
 於 `k8s/users/<user>/kustomization.yaml` 的 `components:` 取消註解即可啟用：
 
 | Component 路徑 | 實際套用的 Patch 變更 | 適用時機 |
 | --- | --- | --- |
+| `../../components/service-nodeport` | 將 `Service/selkies-svc` 轉為動態 `NodePort`（不寫死埠號） | 單節點或無 Ingress Controller 環境直接以 `http://localhost:<NodePort>` 開啟桌面 |
+| `../../components/gpu-mig-1g-24gb-gfx` | 將 `nvidia.com/gpu: 1` 切換為 `nvidia.com/mig-1g.24gb.gfx: 1` | RTX PRO 6000 MIG 1g.24gb+gfx 切片環境 |
+| `../../components/gpu-mig-2g-48gb-gfx` | 將 `nvidia.com/gpu: 1` 切換為 `nvidia.com/mig-2g.48gb.gfx: 1` | RTX PRO 6000 MIG 2g.48gb+gfx 切片環境 |
+| `../../components/gpu-none` | 移除 `nvidia.com/gpu` 與 `gpu.capability/rtx-gfx` 標籤並設定純 CPU 軟體渲染 | 純 CPU 開發／測試環境 |
+| `../../components/node-pin-pro6000` | 套用 RTX PRO 6000 `nodeSelector` 與排除 A100/H100/H200/B200/B300 的 `nodeAffinity` | 多卡混部生產叢集 |
 | `../../components/seccomp-podman-localhost` | 將 `seccompProfile` 由 `Unconfined` 切換為 `type: Localhost`、`localhostProfile: profiles/podman-rootless.json` | **Linux 生產環境強烈建議必開**（前提：已將 JSON 放到 PRO 6000 節點 `/var/lib/kubelet/seccomp/profiles/`） |
 | `../../components/smarter-device-tun` | 移除 `hostPath: /dev/net/tun` 並改於 `resources` 申請 `smarter-devices/net_tun: 1` | **OPA Gatekeeper 禁止 `hostPath` 的 Linux K8s 叢集必開**（`smarter-device-manager` 僅鎖定 PRO 6000 節點） |
 | `../../components/cross-pod-ros` | 注入 `ROS_BRIDGE_HUB_ENDPOINT`、`ROS_BRIDGE_HUB_WSS_URL`、`ROS_BRIDGE_INSECURE_TLS=1` | 搭配 `robotics-infra` 之 `rosZenohHub.enabled=true`，使用者輸入 `ros-bridge hub` 免查 K8s Service |

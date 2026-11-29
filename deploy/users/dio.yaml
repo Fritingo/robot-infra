@@ -8,7 +8,6 @@
 user:
   name: "dio"
   enabled: true
-  rosDomainId: "11"
   auth:
     # 實務建議透過 --set user.auth.webPassword=... 或預建 existingSecretName 注入
     webUsername: "dio"
@@ -21,8 +20,8 @@ transport:
 
 gpu:
   enabled: true
-  # 請依 kubectl describe node 實際 Allocatable 名稱填寫（新版為 .gfx，舊版可能為 nvidia.com/mig-2g.48gb）
-  resourceName: "nvidia.com/mig-2g.48gb.gfx"
+  # 預設繼承 shared-defaults 的 nvidia.com/gpu；若部署於 RTX PRO 6000 MIG 節點可覆寫為 nvidia.com/mig-2g.48gb.gfx
+  resourceName: "nvidia.com/gpu"
   count: 1
 
 resources:

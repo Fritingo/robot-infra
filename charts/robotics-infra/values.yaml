@@ -10,9 +10,9 @@ airGapRtcConfig:
   enabled: true
   name: "selkies-airgap-rtc-config"
 
-# 2. 生產環境租戶隔離 NetworkPolicy（需 CNI 支援，如 Calico / Cilium）
+# 2. 選配：生產環境租戶隔離 NetworkPolicy（預設關閉；多租戶 Calico / Cilium 環境可設為 true 開啟）
 networkPolicy:
-  enabled: true
+  enabled: false
   # Ingress-NGINX 所在 Namespace 標籤（放行 8080 Web/Signaling 與 2223 SSH-WS）
   ingressNamespaceSelector:
     kubernetes.io/metadata.name: ingress-nginx
@@ -70,9 +70,8 @@ coturn:
     tag: "4.6.2-alpine-patched"
     pullPolicy: IfNotPresent
     pullSecrets: []
-  # 預設集中至 PRO 6000 節點（若有獨立邊界 CPU 節點可覆寫為該節點 hostname）
-  nodeSelector:
-    robot-infra/gpu-pool: "rtx-pro-6000"
+  # 預設不綁定特定節點標籤；生產環境可依需求覆寫（例如 robot-infra/gpu-pool: "rtx-pro-6000"）
+  nodeSelector: {}
   tolerations: []
   externalIp: "192.168.10.50"
   realm: "selkies.local"
@@ -99,20 +98,27 @@ coturn:
 rosZenohHub:
   enabled: false
   image:
-    repository: "registry.local/robotics/robot-infra"
-    tag: "v4"
+    repository: "docker.io/fritingo/robot-infra"
+    tag: "v5"
     pullPolicy: IfNotPresent
     pullSecrets: []
   tcpPort: 7447
   wsPort: 7448
-  # pro6000（預設：無 CPU 節點時集中於 PRO 6000 節點且佔 0 GPU） | cpu-only（排除所有 GPU 節點）
-  placement: "pro6000"
+  # 強制 Basic Auth 權限卡控（關閉未認證 7447 對外暴露，僅經 :7448 認證代理連入）
+  auth:
+    enabled: true
+    # 生產建議預建 Secret（含 ROS_BRIDGE_AUTH_USER / ROS_BRIDGE_AUTH_PASSWORD）並填 existingSecretName
+    existingSecretName: ""
+    username: "ros-hub"
+    password: "ChangeMeZenohHubAuth!2026"
+  # any（預設：不綁定特定節點標籤，仍設 NVIDIA_VISIBLE_DEVICES=void 佔 0 GPU） | pro6000 | cpu-only
+  placement: "any"
   nodeSelector: {}
   tolerations: []
   ingress:
     # 預設關閉對外 Ingress（僅限同叢集內部 ClusterIP 高速存取）；若需外部實體機連入請設 true 並搭配 authSecretName / whitelistSourceRange
     enabled: false
-    className: "nginx"
+    className: ""
     host: "zenoh.selkies.local"
     path: "/zenoh"
     # 選配：Ingress-NGINX htpasswd Basic Auth Secret 名稱（kubectl create secret generic zenoh-hub-auth --from-file=auth）
@@ -148,7 +154,7 @@ monitoring:
     additionalLabels: {}
   grafanaDashboard:
     enabled: false
-    folder: "Robot-Infra v4"
+    folder: "Robot-Infra v5"
     sidecarLabel: "grafana_dashboard"
     sidecarLabelValue: "1"
     additionalLabels: {}

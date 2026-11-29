@@ -174,7 +174,8 @@ if [[ -z "${AMENT_PREFIX_PATH:-}" && -f /opt/ros/jazzy/setup.bash ]]; then
   set -u
 fi
 export ROS_DISTRO="${ROS_DISTRO:-jazzy}"
-export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_cyclonedds_cpp}"
+export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
+export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}"
 export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file:///etc/ros/cyclonedds.xml}"
 
 # ------------------------------------------------------------------------------

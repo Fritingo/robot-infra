@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <!-- 僅允許本機 loopback (127.0.0.1) UDPv4，物理封鎖 eth0 多播與跨 Pod 封包 -->
+    <transport_descriptor>
+      <transport_id>local_udp_v4</transport_id>
+      <type>UDPv4</type>
+      <interfaceWhiteList>
+        <address>127.0.0.1</address>
+      </interfaceWhiteList>
+    </transport_descriptor>
+    <!-- 同 Pod 與 ipc=host 內層 mig-podman 容器間零複製共享記憶體傳輸 -->
+    <transport_descriptor>
+      <transport_id>local_shm</transport_id>
+      <type>SHM</type>
+    </transport_descriptor>
+  </transport_descriptors>
+
+  <participant profile_name="robot_infra_localhost_only" is_default_profile="true">
+    <rtps>
+      <useBuiltinTransports>false</useBuiltinTransports>
+      <userTransports>
+        <transport_id>local_udp_v4</transport_id>
+        <transport_id>local_shm</transport_id>
+      </userTransports>
+    </rtps>
+  </participant>
+</profiles>

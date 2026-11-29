@@ -9,20 +9,35 @@ namePrefix: alice-
 resources:
   - ../../base
 
-# 按需啟用功能積木（生產環境建議開啟 seccomp-podman-localhost）：
-components: []
+# 按需啟用功能積木（全數可插拔，免改 base 與 patch）：
+components:
+  - ../../components/apparmor-unconfined
+  - ../../components/gpu-none
+  - ../../components/cross-pod-ros
+  # - ../../components/service-nodeport
+  # - ../../components/gpu-mig-1g-24gb-gfx
+  # - ../../components/gpu-mig-2g-48gb-gfx
+  # - ../../components/node-pin-pro6000
   # - ../../components/seccomp-podman-localhost
   # - ../../components/smarter-device-tun
-  # - ../../components/cross-pod-ros
   # - ../../components/monitoring
   # - ../../components/shared-isaac-sim
-  # - ../../components/apparmor-unconfined
   # - ../../components/transport-websockets
+
+# 純內網私有 Registry 可在此直接覆寫映像來源：
+# images:
+#   - name: docker.io/fritingo/robot-infra
+#     newName: registry.local/robotics/robot-infra
+#     newTag: v5
 
 labels:
   - includeSelectors: true
     pairs:
       app.kubernetes.io/user: alice
+  - includeSelectors: false
+    includeTemplates: true
+    pairs:
+      app.kubernetes.io/instance: alice
 
 secretGenerator:
   - name: selkies-auth

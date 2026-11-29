@@ -147,7 +147,7 @@ if [[ "$CMD" == "connect" ]]; then
   shift
 fi
 
-DOMAIN="${ROS_DOMAIN_ID:-11}"
+DOMAIN="${ROS_DOMAIN_ID:-0}"
 ALLOW_REGEX=""
 NAMESPACE=""
 LISTEN_PORT="7447"

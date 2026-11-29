@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: selkies
+spec:
+  template:
+    spec:
+      nodeSelector:
+        robot-infra/gpu-pool: "rtx-pro-6000"
+        gpu.capability/rtx-gfx: "true"
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: robot-infra/gpu-pool
+                    operator: In
+                    values:
+                      - rtx-pro-6000
+                  - key: nvidia.com/gpu.product
+                    operator: NotIn
+                    values:
+                      - NVIDIA-A100-SXM4-40GB
+                      - NVIDIA-A100-SXM4-80GB
+                      - NVIDIA-A100-PCIE-40GB
+                      - NVIDIA-A100-80GB-PCIe
+                      - NVIDIA-H100-80GB-HBM3
+                      - NVIDIA-H100-PCIe
+                      - NVIDIA-H100-NVL
+                      - NVIDIA-H200
+                      - NVIDIA-H200-SXM5-141GB
+                      - NVIDIA-H200-NVL
+                      - NVIDIA-B200
+                      - NVIDIA-B300
+                      - NVIDIA-GB200
+                      - NVIDIA-GB300

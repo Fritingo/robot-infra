@@ -109,16 +109,31 @@ spec:
           port: 80
     {{- end }}
     # 3. 允許連線至內網 Registry / Git / 客戶端網段，但明確排除 Pod CIDR（阻斷租戶 Pod 橫向互連）與 Metadata IP
+    {{- $allExceptCandidates := list -}}
+    {{- if .Values.networkPolicy.podCidr -}}
+      {{- $allExceptCandidates = append $allExceptCandidates .Values.networkPolicy.podCidr -}}
+    {{- end -}}
+    {{- range .Values.networkPolicy.blockedEgressCidrs -}}
+      {{- if not (has . $allExceptCandidates) -}}
+        {{- $allExceptCandidates = append $allExceptCandidates . -}}
+      {{- end -}}
+    {{- end }}
     - to:
         {{- range .Values.networkPolicy.allowedEgressCidrs }}
+        {{- $parentCidr := . -}}
+        {{- $matchedExcepts := list -}}
+        {{- range $allExceptCandidates -}}
+          {{- if eq (include "robotics-infra.cidrIsStrictSubset" (dict "parent" $parentCidr "child" .)) "true" -}}
+            {{- $matchedExcepts = append $matchedExcepts . -}}
+          {{- end -}}
+        {{- end }}
         - ipBlock:
-            cidr: {{ . | quote }}
+            cidr: {{ $parentCidr | quote }}
+            {{- if gt (len $matchedExcepts) 0 }}
             except:
-              {{- if $.Values.networkPolicy.podCidr }}
-              - {{ $.Values.networkPolicy.podCidr | quote }}
-              {{- end }}
-              {{- range $.Values.networkPolicy.blockedEgressCidrs }}
+              {{- range $matchedExcepts }}
               - {{ . | quote }}
               {{- end }}
+            {{- end }}
         {{- end }}
 {{- end }}

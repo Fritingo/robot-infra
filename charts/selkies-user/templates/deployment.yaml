@@ -233,6 +233,10 @@ spec:
             - name: RMW_IMPLEMENTATION
               value: {{ .Values.rosBridge.rmwImplementation | quote }}
             {{- end }}
+            {{- if and .Values.rosBridge .Values.rosBridge.discoveryRange }}
+            - name: ROS_AUTOMATIC_DISCOVERY_RANGE
+              value: {{ .Values.rosBridge.discoveryRange | quote }}
+            {{- end }}
             {{- if and .Values.rosBridge .Values.rosBridge.cycloneddsUri }}
             - name: CYCLONEDDS_URI
               value: {{ .Values.rosBridge.cycloneddsUri | quote }}

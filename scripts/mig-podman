@@ -34,17 +34,27 @@ INJECT_ARGS=()
 HAS_NET=0
 HAS_IPC=0
 HAS_CGROUPS=0
+HAS_PID=0
 for arg in "$@"; do
   [[ "$arg" == "--" ]] && break
   case "$arg" in
     --network|--network=*|--net|--net=*) HAS_NET=1 ;;
     --ipc|--ipc=*)                       HAS_IPC=1 ;;
     --cgroups|--cgroups=*)               HAS_CGROUPS=1 ;;
+    --pid|--pid=*)                       HAS_PID=1 ;;
   esac
 done
 
-# 關閉標籤重貼與 cgroup 委派（非 systemd 的無特權 K8s Pod 必備）
+# 關閉標籤重貼與處理 K8s 無特權 /proc 遮罩問題
 INJECT_ARGS+=(--security-opt label=disable)
+if [[ "$HAS_PID" -eq 0 ]] && grep -qE ' /proc/(acpi|kcore|keys|scsi) ' /proc/self/mountinfo 2>/dev/null; then
+  # K8s 非特權 Pod 遮罩了 /proc/*，crun 無法建立巢狀 procfs，改用 --pid=host（僅共享當前 Pod PID namespace）
+  INJECT_ARGS+=(--pid=host)
+  if [[ "$HAS_CGROUPS" -eq 0 ]]; then
+    INJECT_ARGS+=(--cgroups=no-conmon)
+    HAS_CGROUPS=1
+  fi
+fi
 if [[ "$HAS_CGROUPS" -eq 0 ]]; then
   INJECT_ARGS+=(--cgroups=disabled)
 fi
@@ -166,7 +176,7 @@ fi
 # ------------------------------------------------------------------------------
 ZENOH_MODE="${MIG_PODMAN_ZENOH:-auto}"
 if [[ "$ZENOH_MODE" != "0" && "$ZENOH_MODE" != "false" ]]; then
-  for var in ROS_DOMAIN_ID ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE CYCLONEDDS_URI FASTRTPS_DEFAULT_PROFILES_FILE; do
+  for var in ROS_DOMAIN_ID ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE CYCLONEDDS_URI FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE; do
     if [[ -n "${!var:-}" ]]; then
       val="${!var}"
       INJECT_ARGS+=(-e "${var}=${val}")

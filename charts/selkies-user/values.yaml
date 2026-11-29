@@ -7,7 +7,7 @@ user:
   name: "demo"
   enabled: true
   timezone: "Asia/Taipei"
-  rosDomainId: "11"
+  rosDomainId: "0"
   auth:
     # 若已於叢集預建 Secret，可填 existingSecretName（需包含 WEB_PASSWORD 與 LINUX_PASSWORD）
     existingSecretName: ""
@@ -17,9 +17,9 @@ user:
   extraEnv: []
 
 image:
-  # 純內網私有 Registry 路徑（避免連外拉取 ghcr.io / docker.io）
-  repository: "registry.local/robotics/robot-infra"
-  tag: "v4"
+  # 預設使用 Docker Hub 公開映像；純內網私有 Registry 可覆寫為 registry.local/robotics/robot-infra
+  repository: "docker.io/fritingo/robot-infra"
+  tag: "v5"
   pullPolicy: IfNotPresent
   pullSecrets: []
   #  - name: regcred
@@ -83,7 +83,8 @@ ssh:
 # ==============================================================================
 rosBridge:
   enabled: true
-  rmwImplementation: "rmw_cyclonedds_cpp"
+  rmwImplementation: "rmw_fastrtps_cpp"
+  discoveryRange: "LOCALHOST"
   cycloneddsUri: "file:///etc/ros/cyclonedds.xml"
   wsBridgePort: 7448
   ingressPath: "/zenoh"
@@ -104,7 +105,8 @@ monitoring:
 # ==============================================================================
 ingress:
   enabled: true
-  className: "nginx"
+  # 留空時自動沿用叢集預設 IngressClass（多 Ingress 控制器環境再填入如 "nginx"）
+  className: ""
   routingMode: "subdomain"
   # subdomain 模式使用 baseDomain；subfolder 模式使用單一 host（留空則連裸 IP 也能路由）
   baseDomain: "selkies.local"
@@ -121,41 +123,15 @@ ingress:
 # ==============================================================================
 gpu:
   enabled: true
-  # 依 kubectl describe node 實際 Allocatable 填入（例如 nvidia.com/mig-2g.48gb.gfx 或 nvidia.com/mig-1g.24gb.gfx）
-  resourceName: "nvidia.com/mig-2g.48gb.gfx"
+  # 預設使用通用整卡 nvidia.com/gpu；若為 RTX PRO 6000 MIG 環境可改填 nvidia.com/mig-1g.24gb.gfx 或 nvidia.com/mig-2g.48gb.gfx
+  resourceName: "nvidia.com/gpu"
   count: 1
-  # 雙重節點標籤防呆：僅排程至已標記的 RTX PRO 6000 +gfx 節點，絕不碰觸 H200 / H100 / A100 / B300
+  # 預設選取具備 GFX 圖形渲染能力的 GPU 節點；若設 gpu.enabled: false 則自動省略此 nodeSelector
   nodeSelector:
-    robot-infra/gpu-pool: "rtx-pro-6000"
     gpu.capability/rtx-gfx: "true"
 
 tolerations: []
-affinity:
-  nodeAffinity:
-    requiredDuringSchedulingIgnoredDuringExecution:
-      nodeSelectorTerms:
-        - matchExpressions:
-            - key: robot-infra/gpu-pool
-              operator: In
-              values:
-                - rtx-pro-6000
-            - key: nvidia.com/gpu.product
-              operator: NotIn
-              values:
-                - NVIDIA-A100-SXM4-40GB
-                - NVIDIA-A100-SXM4-80GB
-                - NVIDIA-A100-PCIE-40GB
-                - NVIDIA-A100-80GB-PCIe
-                - NVIDIA-H100-80GB-HBM3
-                - NVIDIA-H100-PCIe
-                - NVIDIA-H100-NVL
-                - NVIDIA-H200
-                - NVIDIA-H200-SXM5-141GB
-                - NVIDIA-H200-NVL
-                - NVIDIA-B200
-                - NVIDIA-B300
-                - NVIDIA-GB200
-                - NVIDIA-GB300
+affinity: {}
 
 resources:
   requests:
@@ -175,7 +151,8 @@ shmSizeLimit: "8Gi"
 storage:
   personalPvc:
     enabled: true
-    storageClassName: "local-path"
+    # 留空時自動沿用叢集預設 StorageClass（如需指定請填如 "local-path" / "ceph-rbd"）
+    storageClassName: ""
     size: "100Gi"
     mountPath: "/home/ubuntu"
     keepOnDelete: true
@@ -196,7 +173,8 @@ podman:
   enabled: false
   mountTun: true
   storage:
-    storageClassName: "local-path"
+    # 留空時自動沿用叢集預設 StorageClass
+    storageClassName: ""
     size: "80Gi"
     mountPath: "/home/ubuntu/.local/share/containers"
     keepOnDelete: true

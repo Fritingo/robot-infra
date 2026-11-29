@@ -58,8 +58,8 @@ cmd_preflight() {
   kubectl get crd servicemonitors.monitoring.coreos.com prometheusrules.monitoring.coreos.com 2>/dev/null || echo "  (未偵測到 Prometheus Operator CRD)"
   kubectl get prometheus -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,SM_SELECTOR:.spec.serviceMonitorSelector,RULE_SELECTOR:.spec.ruleSelector' 2>/dev/null || true
 
-  echo -e "\n[6/6] RTX PRO 6000 節點實體規格與可分配資源（CPU / Memory / MIG Allocatable）："
-  kubectl get nodes -l robot-infra/gpu-pool=rtx-pro-6000 -o custom-columns='NODE:.metadata.name,CPU_ALLOC:.status.allocatable.cpu,MEM_ALLOC:.status.allocatable.memory,MIG_1G:.status.allocatable.nvidia\.com/mig-1g\.24gb\.gfx,MIG_2G:.status.allocatable.nvidia\.com/mig-2g\.48gb\.gfx' 2>/dev/null || true
+  echo -e "\n[6/6] GPU 節點實體規格與可分配資源（CPU / Memory / GPU / MIG Allocatable）："
+  kubectl get nodes -l nvidia.com/gpu.present=true -o custom-columns='NODE:.metadata.name,CPU_ALLOC:.status.allocatable.cpu,MEM_ALLOC:.status.allocatable.memory,GPU:.status.allocatable.nvidia\.com/gpu,MIG_1G:.status.allocatable.nvidia\.com/mig-1g\.24gb\.gfx,MIG_2G:.status.allocatable.nvidia\.com/mig-2g\.48gb\.gfx' 2>/dev/null || true
 }
 
 cmd_create() {
@@ -73,7 +73,7 @@ cmd_create() {
     exit 1
   fi
 
-  local udp_port="" domain="" base_domain="selkies.local" mig="1g" img_tag="v4"
+  local udp_port="" domain="" base_domain="selkies.local" mig="none" img_tag="v5" pin_pro6000="0" custom_image=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --udp-port)    udp_port="$2"; shift 2 ;;
@@ -81,12 +81,14 @@ cmd_create() {
       --base-domain) base_domain="$2"; shift 2 ;;
       --mig)         mig="$2"; shift 2 ;;
       --image-tag)   img_tag="$2"; shift 2 ;;
+      --image)       custom_image="$2"; shift 2 ;;
+      --pin-pro6000) pin_pro6000="1"; shift ;;
       *) echo "[ERROR] 未知參數: $1" >&2; exit 1 ;;
     esac
   done
 
-  if [[ -z "$udp_port" || -z "$domain" ]]; then
-    echo "[ERROR] 必須指定唯一的 --udp-port (如 50003) 與 --domain (如 13)" >&2
+  if [[ -z "$udp_port" ]]; then
+    echo "[ERROR] 必須指定唯一的 --udp-port (如 50003)" >&2
     exit 1
   fi
 
@@ -114,19 +116,22 @@ LINUX_PASSWORD=${linux_pw}
 EOF
   chmod 600 "${target_dir}/auth.env"
 
-  local mig_block=""
+  local res_block=""
   if [[ "$mig" == "2g" ]]; then
-    mig_block='          resources:
+    res_block='          resources:
             requests:
               cpu: "4"
               memory: "16Gi"
-              nvidia.com/mig-1g.24gb.gfx: null
-              nvidia.com/mig-2g.48gb.gfx: 1
             limits:
               cpu: "12"
-              memory: "48Gi"
-              nvidia.com/mig-1g.24gb.gfx: null
-              nvidia.com/mig-2g.48gb.gfx: 1'
+              memory: "48Gi"'
+  fi
+
+  local img_line=""
+  if [[ -n "$custom_image" ]]; then
+    img_line="          image: ${custom_image}"
+  elif [[ "$img_tag" != "v4" ]]; then
+    img_line="          image: docker.io/fritingo/robot-infra:${img_tag}"
   fi
 
   cat <<EOF > "${target_dir}/patch.yaml"
@@ -139,16 +144,26 @@ spec:
     spec:
       containers:
         - name: selkies-desktop
-          image: registry.local/robotics/robot-infra:${img_tag}
-          env:
+${img_line:+${img_line}
+}          env:
             - name: SELKIES_BASIC_AUTH_USER
               value: "${user}"
             - name: SELKIES_WEBRTC_UDP_MUX_PORT
-              value: "${udp_port}"
+              value: "${udp_port}"${domain:+
             - name: ROS_DOMAIN_ID
-              value: "${domain}"
-${mig_block}
+              value: \"${domain}\"}
+${res_block}
 EOF
+
+  local comp_list=""
+  if [[ "$mig" == "1g" ]]; then
+    comp_list+="  - ../../components/gpu-mig-1g-24gb-gfx"$'\n'
+  elif [[ "$mig" == "2g" ]]; then
+    comp_list+="  - ../../components/gpu-mig-2g-48gb-gfx"$'\n'
+  fi
+  if [[ "$pin_pro6000" == "1" ]]; then
+    comp_list+="  - ../../components/node-pin-pro6000"$'\n'
+  fi
 
   cat <<EOF > "${target_dir}/kustomization.yaml"
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -160,19 +175,29 @@ namePrefix: ${user}-
 resources:
   - ../../base
 
-components: []
+components:
+${comp_list%$'\n'}
+  # - ../../components/apparmor-unconfined
+  # - ../../components/service-nodeport
+  # - ../../components/gpu-mig-1g-24gb-gfx
+  # - ../../components/gpu-mig-2g-48gb-gfx
+  # - ../../components/gpu-none
+  # - ../../components/node-pin-pro6000
   # - ../../components/seccomp-podman-localhost
   # - ../../components/smarter-device-tun
   # - ../../components/cross-pod-ros
   # - ../../components/monitoring
   # - ../../components/shared-isaac-sim
-  # - ../../components/apparmor-unconfined
   # - ../../components/transport-websockets
 
 labels:
   - includeSelectors: true
     pairs:
       app.kubernetes.io/user: ${user}
+  - includeSelectors: false
+    includeTemplates: true
+    pairs:
+      app.kubernetes.io/instance: ${user}
 
 secretGenerator:
   - name: selkies-auth

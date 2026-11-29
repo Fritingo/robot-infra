@@ -3,9 +3,9 @@
 # ==============================================================================
 
 image:
-  # 請替換為你們內網私有 Registry（例如 harbor.internal/robotics/robot-infra）
-  repository: "registry.local/robotics/robot-infra"
-  tag: "v4"
+  # 預設使用 Docker Hub 公開映像；純內網私有 Registry 可替換為 harbor.internal/robotics/robot-infra
+  repository: "docker.io/fritingo/robot-infra"
+  tag: "v5"
   pullPolicy: IfNotPresent
   # 若內網 Registry 需要認證，於 robotics Namespace 建立 docker-registry Secret 後填入：
   pullSecrets: []
@@ -54,7 +54,8 @@ transport:
 # ------------------------------------------------------------------------------
 ingress:
   enabled: true
-  className: "nginx"
+  # 留空時自動沿用叢集預設 IngressClass（多 Ingress 控制器環境再填入如 "nginx"）
+  className: ""
   routingMode: "subdomain"
   baseDomain: "selkies.local"
   host: "selkies.local"
@@ -71,10 +72,11 @@ ssh:
 
 gpu:
   enabled: true
-  resourceName: "nvidia.com/mig-1g.24gb.gfx"
+  # 預設使用通用整卡 nvidia.com/gpu；若為 RTX PRO 6000 MIG 環境可改填 nvidia.com/mig-1g.24gb.gfx
+  resourceName: "nvidia.com/gpu"
   count: 1
+  # 預設選取具備 GFX 圖形渲染能力的 GPU 節點；若設 gpu.enabled: false 則自動省略此 nodeSelector
   nodeSelector:
-    robot-infra/gpu-pool: "rtx-pro-6000"
     gpu.capability/rtx-gfx: "true"
 
 resources:
@@ -91,7 +93,8 @@ shmSizeLimit: "8Gi"
 storage:
   personalPvc:
     enabled: true
-    storageClassName: "local-path"
+    # 留空時自動沿用叢集預設 StorageClass
+    storageClassName: ""
     size: "100Gi"
     mountPath: "/home/ubuntu"
     keepOnDelete: true
@@ -108,7 +111,8 @@ podman:
   enabled: false
   mountTun: true
   storage:
-    storageClassName: "local-path"
+    # 留空時自動沿用叢集預設 StorageClass
+    storageClassName: ""
     size: "80Gi"
     mountPath: "/home/ubuntu/.local/share/containers"
     keepOnDelete: true

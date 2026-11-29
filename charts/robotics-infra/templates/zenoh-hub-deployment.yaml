@@ -1,4 +1,8 @@
 {{- if and .Values.rosZenohHub .Values.rosZenohHub.enabled }}
+{{- $authEnabled := not (eq (dig "auth" "enabled" true .Values.rosZenohHub) false) -}}
+{{- $authSecret := (dig "auth" "existingSecretName" "" .Values.rosZenohHub) | default (printf "%s-zenoh-hub-auth" (include "robotics-infra.fullname" .)) -}}
+{{- $tcpPort := .Values.rosZenohHub.tcpPort | default 7447 -}}
+{{- $wsPort := .Values.rosZenohHub.wsPort | default 7448 -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -31,7 +35,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- $placement := .Values.rosZenohHub.placement | default "pro6000" -}}
+      {{- $placement := .Values.rosZenohHub.placement | default "any" -}}
       {{- if eq $placement "pro6000" }}
       nodeSelector:
         robot-infra/gpu-pool: "rtx-pro-6000"
@@ -57,7 +61,7 @@ spec:
               - matchExpressions:
                   - key: nvidia.com/gpu.present
                     operator: DoesNotExist
-      {{- else }}
+      {{- else if eq $placement "pro6000" }}
       # 無純 CPU 節點模式：集中排程至 RTX PRO 6000 節點（佔用 0 GPU），嚴格排除 H200 / H100 / A100 / B300
       affinity:
         nodeAffinity:
@@ -104,20 +108,42 @@ spec:
             - /usr/local/bin/zenoh-bridge-ros2dds
             - --no-multicast-scouting
             - -l
-            - "tcp/0.0.0.0:{{ .Values.rosZenohHub.tcpPort | default 7447 }}"
+            {{- if $authEnabled }}
+            - "tcp/127.0.0.1:{{ $tcpPort }}"
+            {{- else }}
+            - "tcp/0.0.0.0:{{ $tcpPort }}"
+            {{- end }}
             - router
+          {{- if not $authEnabled }}
           ports:
             - name: zenoh-tcp
-              containerPort: {{ .Values.rosZenohHub.tcpPort | default 7447 }}
+              containerPort: {{ $tcpPort }}
               protocol: TCP
+          {{- end }}
           readinessProbe:
+            {{- if $authEnabled }}
+            exec:
+              command:
+                - /usr/bin/python3
+                - -c
+                - "import socket; s=socket.create_connection(('127.0.0.1', {{ $tcpPort }}), 2); s.close()"
+            {{- else }}
             tcpSocket:
               port: zenoh-tcp
+            {{- end }}
             initialDelaySeconds: 2
             periodSeconds: 10
           livenessProbe:
+            {{- if $authEnabled }}
+            exec:
+              command:
+                - /usr/bin/python3
+                - -c
+                - "import socket; s=socket.create_connection(('127.0.0.1', {{ $tcpPort }}), 2); s.close()"
+            {{- else }}
             tcpSocket:
               port: zenoh-tcp
+            {{- end }}
             initialDelaySeconds: 10
             periodSeconds: 20
           securityContext:
@@ -135,16 +161,55 @@ spec:
           env:
             - name: NVIDIA_VISIBLE_DEVICES
               value: "void"
+            {{- if $authEnabled }}
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: ZENOH_WS_AUTH_ENABLED
+              value: "true"
+            - name: ZENOH_WS_PORT
+              value: {{ $wsPort | quote }}
+            - name: ZENOH_TCP_PORT
+              value: {{ $tcpPort | quote }}
+            - name: ROS_BRIDGE_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret }}
+                  key: ROS_BRIDGE_AUTH_USER
+            - name: ROS_BRIDGE_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret }}
+                  key: ROS_BRIDGE_AUTH_PASSWORD
+            {{- end }}
           command:
+            {{- if $authEnabled }}
+            - /usr/bin/python3
+            - /usr/local/bin/zenoh-ws-auth-proxy.py
+            {{- else }}
             - /usr/local/bin/websocat
             - --binary
             - --exit-on-eof
-            - "ws-l:0.0.0.0:{{ .Values.rosZenohHub.wsPort | default 7448 }}"
-            - "tcp:127.0.0.1:{{ .Values.rosZenohHub.tcpPort | default 7447 }}"
+            - "ws-l:0.0.0.0:{{ $wsPort }}"
+            - "tcp:127.0.0.1:{{ $tcpPort }}"
+            {{- end }}
           ports:
             - name: zenoh-ws
-              containerPort: {{ .Values.rosZenohHub.wsPort | default 7448 }}
+              containerPort: {{ $wsPort }}
               protocol: TCP
+          {{- if $authEnabled }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: zenoh-ws
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: zenoh-ws
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          {{- end }}
           securityContext:
             privileged: false
             allowPrivilegeEscalation: false
@@ -219,12 +284,14 @@ spec:
     app.kubernetes.io/instance: {{ .Release.Name }}
     app.kubernetes.io/component: zenoh-hub
   ports:
+    {{- if not $authEnabled }}
     - name: zenoh-tcp
-      port: {{ .Values.rosZenohHub.tcpPort | default 7447 }}
+      port: {{ $tcpPort }}
       targetPort: zenoh-tcp
       protocol: TCP
+    {{- end }}
     - name: zenoh-ws
-      port: {{ .Values.rosZenohHub.wsPort | default 7448 }}
+      port: {{ $wsPort }}
       targetPort: zenoh-ws
       protocol: TCP
     {{- if and .Values.monitoring .Values.monitoring.exporterConfigMap .Values.monitoring.exporterConfigMap.enabled }}
@@ -257,7 +324,9 @@ metadata:
     nginx.ingress.kubernetes.io/whitelist-source-range: {{ .Values.rosZenohHub.ingress.whitelistSourceRange | quote }}
     {{- end }}
 spec:
+  {{- if .Values.rosZenohHub.ingress.className }}
   ingressClassName: {{ .Values.rosZenohHub.ingress.className | quote }}
+  {{- end }}
   {{- if .Values.rosZenohHub.ingress.tls.enabled }}
   tls:
     - secretName: {{ .Values.rosZenohHub.ingress.tls.secretName | quote }}

@@ -7,7 +7,7 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: "local-path"
+  # 省略 storageClassName，自動沿用叢集既有預設 StorageClass（如需指定請於使用者 patch.yaml 覆寫）
   resources:
     requests:
       storage: 100Gi
@@ -21,7 +21,7 @@ metadata:
 spec:
   accessModes:
     - ReadWriteOnce
-  storageClassName: "local-path"
+  # 省略 storageClassName，自動沿用叢集既有預設 StorageClass
   resources:
     requests:
       storage: 80Gi

@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+# 單節點或無 Ingress Controller 環境：將 Service 轉為動態 NodePort（不寫死埠號，由 K8s 自動配發）
+patches:
+  - path: patch.yaml

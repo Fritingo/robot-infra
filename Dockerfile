@@ -153,18 +153,30 @@ RUN set -eux; \
     rm -rf /tmp/zenoh-bridge
 
 COPY config/cyclonedds.xml /etc/ros/cyclonedds.xml
-RUN chmod 0644 /etc/ros/cyclonedds.xml
+COPY config/fastdds.xml /etc/ros/fastdds.xml
+RUN chmod 0644 /etc/ros/cyclonedds.xml /etc/ros/fastdds.xml
 
 # ==============================================================================
 # 6. 全域 Shell 環境初始化（寫在 /etc，掛載空白個人 PVC 依然自動載入）
-#    - v3 預設改用 CycloneDDS (lo + 127.0.0.1)，直接與內層 Podman/Docker 零設定互通且不洩漏 multicast 至宿主機/CNI
-#    - 跨 Pod / 跨實體機請使用 ros-bridge serve / connect / hub（經由 Ingress /zenoh）
+#    - 預設使用 Fast DDS (127.0.0.1 + SHM)，直接與內層 Podman/Docker 零設定互通且物理封鎖 eth0 多播
+#    - 跨 Pod / 跨實體機請使用 ros-bridge serve / connect / hub（經由 Zenoh Basic Auth + --allow 白名單）
 # ==============================================================================
 RUN cat <<'EOF' > /etc/profile.d/99-robotics-env.sh
+# 優先載入 init-perms / start-sshd 匯出的 Pod 環境變數（確保 SSH / 桌面終端與 Pod 一致）
+if [ -f /tmp/pod-robotics.env ]; then
+  source /tmp/pod-robotics.env
+fi
+
 export PATH="${HOME}/.local/bin:${PATH}"
 export ROS_DISTRO="jazzy"
-export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_cyclonedds_cpp}"
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
+export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
+export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}"
 export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file:///etc/ros/cyclonedds.xml}"
+if [ -f /etc/ros/fastdds.xml ]; then
+  export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
+  export FASTDDS_DEFAULT_PROFILES_FILE="${FASTDDS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
+fi
 export ZENOH_ROUTER_CHECK_ATTEMPTS="${ZENOH_ROUTER_CHECK_ATTEMPTS:-5}"
 export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456}"
 # v4 生產防搶核預設：限制 colcon / CMake / Make 預設平行編譯數為 4（避免單人吃滿整台節點核心導致同卡桌面掉幀；仍可手動覆寫）
@@ -247,6 +259,7 @@ PY
 chmod 0644 /etc/supervisord.conf 2>/dev/null || true
 rm -f /etc/ssh/sshd_config.d/*.conf || true
 sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/sshd
+sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/sshd
 EOF
 
 COPY supervisor/init-perms.conf /etc/supervisor/conf.d/init-perms.conf
@@ -270,7 +283,11 @@ ENV SELKIES_PORT=8080 \
     SELKIES_ENABLE_RESIZE=true \
     SELKIES_WEBRTC_ICE_LITE=false \
     SELKIES_WEBRTC_PACER=true \
-    RMW_IMPLEMENTATION=rmw_cyclonedds_cpp \
+    ROS_DOMAIN_ID=0 \
+    RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+    ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+    FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
+    FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
     CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml
 
 USER ubuntu

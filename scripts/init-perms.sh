@@ -23,17 +23,22 @@ if [[ ! -d /tmp/.X11-unix ]]; then
 fi
 run_root chmod 1777 /tmp/.X11-unix 2>/dev/null || chmod 1777 /tmp/.X11-unix 2>/dev/null || true
 
-if [[ ! -d /home/ubuntu ]]; then
-  run_root mkdir -p /home/ubuntu || true
-fi
-if [[ "$(stat -c '%u' /home/ubuntu 2>/dev/null || echo 0)" != "1000" ]]; then
-  run_root chown ubuntu:ubuntu /home/ubuntu || true
-fi
-
-PODMAN_DIR="/home/ubuntu/.local/share/containers"
-if [[ -d "${PODMAN_DIR}" && "$(stat -c '%u' "${PODMAN_DIR}" 2>/dev/null || echo 0)" != "1000" ]]; then
-  run_root chown ubuntu:ubuntu "${PODMAN_DIR}" || true
-fi
+# 修正 Kubelet 掛載第二 PVC (/home/ubuntu/.local/share/containers) 時以 root 建立的中繼目錄權限
+for d in \
+  /home/ubuntu \
+  /home/ubuntu/.local \
+  /home/ubuntu/.local/share \
+  /home/ubuntu/.local/state \
+  /home/ubuntu/.local/share/containers \
+  /home/ubuntu/.config \
+  /home/ubuntu/.ssh; do
+  if [[ ! -d "$d" ]]; then
+    mkdir -p "$d" 2>/dev/null || run_root mkdir -p "$d" || true
+  fi
+  if [[ "$(stat -c '%u' "$d" 2>/dev/null || echo 0)" != "1000" ]]; then
+    run_root chown ubuntu:ubuntu "$d" || true
+  fi
+done
 
 mkdir -p "${RUNTIME_DIR}" "${RUNTIME_DIR}/pulse" 2>/dev/null \
   || run_root mkdir -p "${RUNTIME_DIR}" "${RUNTIME_DIR}/pulse" || true
@@ -55,3 +60,18 @@ if [[ -n "${EFFECTIVE_PASSWD}" ]]; then
     sleep 0.5
   done
 fi
+
+# 匯出非機密 Pod 環境變數至 /tmp/pod-robotics.env（供 SSH 與桌面終端機 100% 繼承，絕不寫入密碼）
+ENV_FILE="/tmp/pod-robotics.env"
+: > "$ENV_FILE"
+for var in \
+  TZ ROS_DISTRO ROS_DOMAIN_ID RMW_IMPLEMENTATION ROS_AUTOMATIC_DISCOVERY_RANGE \
+  FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE CYCLONEDDS_URI \
+  ROS_BRIDGE_HUB_ENDPOINT ROS_BRIDGE_HUB_WSS_URL ROS_BRIDGE_INSECURE_TLS \
+  SELKIES_BASIC_AUTH_USER NVIDIA_DRIVER_CAPABILITIES LIBGL_ALWAYS_SOFTWARE \
+  VGL_DISPLAY ISAAC_SIM_RO_DIR ISAAC_ASSETS_RO_DIR; do
+  if [[ -n "${!var:-}" ]]; then
+    printf 'export %s=%q\n' "$var" "${!var}" >> "$ENV_FILE"
+  fi
+done
+chmod 0644 "$ENV_FILE" || true

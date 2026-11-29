@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-zenoh-ws-auth-proxy.py — Robot-Infra v4 Authenticated WebSocket Bridge (:7448 -> :7447)
+zenoh-ws-auth-proxy.py — Robot-Infra v5 Authenticated WebSocket Bridge (:7448 -> :7447)
 
 Secures individual user `/zenoh` Ingress endpoints (`wss://<user>.selkies.local/zenoh`)
 with HTTP Basic Auth BEFORE upgrading WebSocket traffic to `websocat` -> `127.0.0.1:7447`,
