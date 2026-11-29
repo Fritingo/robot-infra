@@ -1,154 +1,2896 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Robot-Infra v5 — 系統總架構與元件功能</title>
-  <link rel="stylesheet" href="assets/style.css" />
+  <title>Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台技術手冊</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root[data-theme="dark"] {
+      --bg-page: #0b1120;
+      --bg-sidebar: #0f172a;
+      --bg-card: #111c33;
+      --bg-card-hover: #162340;
+      --bg-subtle: #1e293b;
+      --bg-code: #070d19;
+      --bg-code-header: #0f192d;
+      --border-color: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text-primary: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --emerald: #34d399;
+      --emerald-soft: rgba(52, 211, 153, 0.14);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --rose: #fb7185;
+      --rose-soft: rgba(251, 113, 133, 0.14);
+      --indigo: #818cf8;
+      --indigo-soft: rgba(129, 140, 248, 0.14);
+      --inline-code-bg: rgba(56, 189, 248, 0.12);
+      --inline-code-text: #7dd3fc;
+      --shadow-card: 0 8px 24px -8px rgba(2, 6, 23, 0.55);
+      --svg-bg: #081021;
+      --svg-node: #13203b;
+      --svg-node-active: #172a4f;
+      --svg-grid: rgba(148, 163, 184, 0.08);
+    }
+
+    :root[data-theme="light"] {
+      --bg-page: #f8fafc;
+      --bg-sidebar: #ffffff;
+      --bg-card: #ffffff;
+      --bg-card-hover: #f1f5f9;
+      --bg-subtle: #f1f5f9;
+      --bg-code: #0f172a;
+      --bg-code-header: #1e293b;
+      --border-color: rgba(15, 23, 42, 0.1);
+      --border-strong: rgba(15, 23, 42, 0.2);
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.1);
+      --emerald: #059669;
+      --emerald-soft: rgba(5, 150, 105, 0.1);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --rose: #e11d48;
+      --rose-soft: rgba(225, 29, 72, 0.1);
+      --indigo: #4f46e5;
+      --indigo-soft: rgba(79, 70, 229, 0.1);
+      --inline-code-bg: rgba(2, 132, 199, 0.1);
+      --inline-code-text: #0369a1;
+      --shadow-card: 0 6px 20px -6px rgba(15, 23, 42, 0.08);
+      --svg-bg: #f1f5f9;
+      --svg-node: #ffffff;
+      --svg-node-active: #e0f2fe;
+      --svg-grid: rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      font-family: 'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      transition: background-color 0.2s ease, color 0.2s ease;
+      overflow-x: hidden;
+    }
+
+    code, pre {
+      font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Inline code only — strictly isolated from pre > code */
+    :not(pre) > code {
+      background-color: var(--inline-code-bg);
+      color: var(--inline-code-text);
+      padding: 0.12rem 0.42rem;
+      border-radius: 0.375rem;
+      font-size: 0.85em;
+      font-weight: 500;
+      word-break: break-word;
+    }
+
+    /* Code block reset so line background NEVER bleeds */
+    pre {
+      margin: 0;
+      padding: 1rem 1.25rem;
+      background-color: var(--bg-code);
+      color: #e2e8f0;
+      overflow-x: auto;
+      font-size: 0.84rem;
+      line-height: 1.65;
+      tab-size: 2;
+    }
+
+    pre code {
+      background: transparent !important;
+      color: inherit !important;
+      padding: 0 !important;
+      border-radius: 0 !important;
+      font-size: inherit !important;
+      display: block;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-card);
+      border-radius: 1rem;
+    }
+
+    .surface-subtle {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+    }
+
+    .sidebar {
+      background-color: var(--bg-sidebar);
+      border-right: 1px solid var(--border-color);
+    }
+
+    .nav-item {
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+
+    .nav-item:hover {
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .nav-item.active {
+      background-color: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.28);
+      font-weight: 600;
+    }
+
+    .tab-btn {
+      color: var(--text-muted);
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-subtle);
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .tab-btn.active {
+      background-color: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .chip-btn {
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+      background-color: transparent;
+      transition: all 0.15s ease;
+    }
+
+    .chip-btn:hover {
+      background-color: var(--bg-subtle);
+    }
+
+    .chip-btn.active {
+      background-color: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+
+    .code-wrapper {
+      border: 1px solid var(--border-color);
+      border-radius: 0.85rem;
+      overflow: hidden;
+      background-color: var(--bg-code);
+    }
+
+    .code-header {
+      background-color: var(--bg-code-header);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+    }
+
+    .data-table th {
+      color: var(--text-muted);
+      background-color: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-color);
+      font-weight: 600;
+      font-size: 0.78rem;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .data-table td {
+      border-bottom: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      vertical-align: top;
+    }
+
+    .data-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .data-table tbody tr:hover {
+      background-color: var(--bg-card-hover);
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+
+    /* SVG Interactive Nodes */
+    .topo-node {
+      cursor: pointer;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .topo-node:hover .node-box {
+      filter: brightness(1.12);
+    }
+    .topo-node.selected .node-box {
+      stroke-width: 2.5px;
+    }
+
+    .search-result-item {
+      background-color: transparent;
+      transition: background-color 0.12s ease;
+    }
+    .search-result-item:hover {
+      background-color: var(--bg-subtle);
+    }
+
+    /* Toast */
+    #toast {
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+  </style>
 </head>
-<body>
-  <aside class="sidebar">
-    <a class="brand" href="index.html">
-      <div class="brand-logo">R5</div>
-      <div>
-        <div class="brand-title">Robot-Infra v5</div>
-        <div class="brand-sub">多頁式技術與操作手冊</div>
-      </div>
-    </a>
-    <div class="nav-group-label">文件導覽</div>
-    <ul class="nav-list">
-      <li><a href="index.html">1. 系統總架構與元件功能</a></li>
-      <li><a href="minimal-start.html">2. 最小啟動方案（Minimal Start）</a></li>
-      <li><a href="k8s-architecture.html">3. K8s 功能地圖與 Namespace 隔離</a></li>
-      <li><a href="operations.html">4. 各環境操作與測試指令大全</a></li>
-      <li><a href="verification.html">5. 端對端功能驗證指南</a></li>
-      <li><a href="lessons-and-troubleshooting.html">6. 實戰嘗試紀錄與排解大全</a></li>
-      <li><a href="reference.html">7. 參數字典・安全與 CVE 報告</a></li>
-    </ul>
-    <div class="sidebar-footer">
-      <button id="themeToggle" class="btn" style="flex:1">淺色／深色</button>
-    </div>
-  </aside>
+<body class="min-h-screen antialiased">
 
-  <main class="main">
-    <div class="hero">
-      <h1>Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台</h1>
-      <p>
-        Ubuntu 24.04 + Selkies v2.2.1 EGL/Software 桌面 + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（<code>127.0.0.1</code> + SHM，跨 Pod 全 Domain 隔離）+ 受控 Zenoh 跨 Pod 橋接（Basic Auth + <code>--allow</code> 白名單）+ Rootless Podman + WebSocket SSH + Prometheus &amp; Grafana。
-      </p>
-      <div class="badges">
-        <span class="badge">Docker Hub: fritingo/robot-infra:v5</span>
-        <span class="badge green">Helm 100% 單一 Namespace 隔離</span>
-        <span class="badge purple">GPU GFX + 純 CPU 混部彈性</span>
-        <span class="badge amber">ROS_DOMAIN_ID=0 統一 + 跨 Pod 隔離</span>
+  <!-- Mobile Top Header -->
+  <header class="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 border-b"
+          style="background-color: var(--bg-sidebar); border-color: var(--border-color);">
+    <div class="flex items-center gap-2.5">
+      <button id="mobileMenuBtn" type="button" aria-label="開啟導覽選單"
+              class="p-2 rounded-lg surface-subtle flex items-center justify-center">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg font-bold text-xs text-white"
+              style="background: linear-gradient(135deg, #0284c7, #6366f1);">R5</span>
+        <span class="font-bold text-sm tracking-tight">Robot-Infra v5</span>
       </div>
     </div>
-
-    <section>
-      <h2><span class="sec-num">1</span>系統總架構拓撲</h2>
-      <div class="diagram-box" style="margin-bottom:16px">
-        <svg viewBox="0 0 980 360" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
-            </marker>
-            <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc" />
-            </marker>
-          </defs>
-          <rect x="18" y="80" width="185" height="190" rx="12" fill="rgba(56,189,248,0.10)" stroke="#38bdf8" stroke-width="1.5" />
-          <text x="110" y="108" text-anchor="middle" fill="#38bdf8" font-size="13.5" font-weight="700">開發者筆電 / 瀏覽器</text>
-          <text x="110" y="136" text-anchor="middle" fill="#cbd5e1" font-size="11.5">Web 桌面（HTTPS 443）</text>
-          <text x="110" y="158" text-anchor="middle" fill="#cbd5e1" font-size="11.5">SSH / VS Code Remote</text>
-          <text x="110" y="180" text-anchor="middle" fill="#cbd5e1" font-size="11.5">(websocat --binary -k)</text>
-          <text x="110" y="212" text-anchor="middle" fill="#94a3b8" font-size="11">+ 選配 WebRTC UDP Mux</text>
-
-          <rect x="250" y="95" width="175" height="160" rx="12" fill="rgba(129,140,248,0.12)" stroke="#818cf8" stroke-width="1.5" />
-          <text x="337" y="124" text-anchor="middle" fill="#818cf8" font-size="13.5" font-weight="700">Ingress-NGINX (443)</text>
-          <text x="337" y="152" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/ → Selkies Web (:8080)</text>
-          <text x="337" y="176" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/ssh → ssh-ws (:2223)</text>
-          <text x="337" y="200" text-anchor="middle" fill="#cbd5e1" font-size="11.5">/zenoh → zenoh-ws (:7448)</text>
-
-          <rect x="475" y="18" width="485" height="150" rx="12" fill="rgba(52,211,153,0.08)" stroke="#34d399" stroke-width="1.5" />
-          <text x="717" y="42" text-anchor="middle" fill="#34d399" font-size="13.5" font-weight="700">dio Pod（GFX + GPU・ROS_DOMAIN_ID=0・Fast DDS 鎖 127.0.0.1 + SHM）</text>
-          <text x="717" y="74" text-anchor="middle" fill="#e2e8f0" font-size="12">Selkies NVENC + Rootless sshd (:2222) + mig-podman (--pid=host --cgroups=no-conmon)</text>
-          <text x="717" y="102" text-anchor="middle" fill="#94a3b8" font-size="11.5">標準 ros:jazzy-ros-base 與外層 Pod 零設定互通 · 私有 /private/* 絕不外洩</text>
-          <text x="717" y="132" text-anchor="middle" fill="#c084fc" font-size="11.5">ros-bridge hub -u ros-hub:... --allow '/shared/.*'</text>
-
-          <rect x="475" y="185" width="485" height="58" rx="10" fill="rgba(192,132,252,0.12)" stroke="#c084fc" stroke-width="1.5" />
-          <text x="717" y="210" text-anchor="middle" fill="#c084fc" font-size="13" font-weight="700">robotics-infra-zenoh-hub（0 GPU・127.0.0.1:7447 鎖定・僅開放認證 :7448）</text>
-          <text x="717" y="230" text-anchor="middle" fill="#cbd5e1" font-size="11">未認證 / 錯密碼回 401 Unauthorized · 僅白名單 Topic 可跨 Pod 互通</text>
-
-          <rect x="475" y="260" width="485" height="82" rx="12" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="1.5" />
-          <text x="717" y="284" text-anchor="middle" fill="#38bdf8" font-size="13.5" font-weight="700">alice Pod（純 CPU 模式 gpu-none・ROS_DOMAIN_ID=0・Fast DDS 鎖 127.0.0.1）</text>
-          <text x="717" y="310" text-anchor="middle" fill="#cbd5e1" font-size="11.5">自動清除 gpu.capability/rtx-gfx 標籤 · Mesa llvmpipe 軟體渲染 · 與 dio 雙向互通</text>
-
-          <line x1="203" y1="175" x2="248" y2="175" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
-          <line x1="425" y1="140" x2="473" y2="108" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
-          <line x1="425" y1="210" x2="473" y2="295" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-blue)" />
-          <line x1="717" y1="168" x2="717" y2="183" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)" marker-start="url(#arr-purple)" />
-          <line x1="717" y1="243" x2="717" y2="258" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-purple)" marker-start="url(#arr-purple)" />
-        </svg>
-      </div>
-    </section>
-
-    <section>
-      <h2><span class="sec-num">2</span>核心元件功能定位</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>核心元件</th><th>功能定位</th><th>v5 強化亮點</th></tr></thead>
-          <tbody>
-            <tr><td><strong>Selkies v2.2.1 桌面</strong></td><td>瀏覽器低延遲遠端桌面（WebRTC / WebSockets 雙模）</td><td>支援 GPU NVENC 與純 CPU 軟體渲染；<code>init-perms.sh</code> 自動修正 PVC <code>.local</code> 權限。</td></tr>
-            <tr><td><strong>Rootless OpenSSH + <code>ssh-ws</code></strong></td><td>單一 Ingress 443 <code>/ssh</code> 隧道（SSH / SFTP / VS Code）</td><td><code>--ping-interval 30</code> 保活、<code>/tmp/pod-robotics.env</code> 保留 Pod 環境、移除 <code>pam_limits.so</code> 阻擋。</td></tr>
-            <tr><td><strong>Fast DDS + <code>config/fastdds.xml</code></strong></td><td>Pod 內部與 <code>mig-podman</code> 預設 ROS 2 傳輸</td><td>統一 <code>ROS_DOMAIN_ID=0</code> + <code>127.0.0.1</code> 白名單，物理封鎖 <code>eth0</code> 多播。</td></tr>
-            <tr><td><strong><code>ros-bridge</code> + Zenoh Hub</strong></td><td>跨 Pod / 跨實體機受控 ROS 2 橋接</td><td>強制 Basic Auth（<code>401</code> 攔截、關閉裸 <code>7447</code>）+ <code>--allow</code> Topic 白名單。</td></tr>
-            <tr><td><strong><code>mig-podman</code></strong></td><td>無特權 Pod 內嵌 Rootless Podman</td><td>自動偵測 K8s <code>/proc</code> 遮罩並注入 <code>--pid=host --cgroups=no-conmon</code> 與 GPU 直通。</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section>
-      <h2><span class="sec-num">3</span>分頁導覽</h2>
-      <div class="grid-3">
-        <div class="card">
-          <h4>2. 最小啟動方案</h4>
-          <p>本機 Docker、單節點 K8s、Helm、Kustomize 與純內網離線最小啟動完整指令。</p>
-          <a class="card-link" href="minimal-start.html">前往最小啟動 →</a>
-        </div>
-        <div class="card">
-          <h4>3. K8s 功能與文件地圖</h4>
-          <p>Helm 單一 Namespace 隔離保證、全 12 個 Kustomize 積木與所有檔案對照。</p>
-          <a class="card-link" href="k8s-architecture.html">前往 K8s 地圖 →</a>
-        </div>
-        <div class="card">
-          <h4>4. 操作與測試指令大全</h4>
-          <p><code>kubectl</code>、<code>ros2</code>、<code>Selkies</code>（WebSocket SSH）與 <code>Podman</code> 指令。</p>
-          <a class="card-link" href="operations.html">前往指令大全 →</a>
-        </div>
-        <div class="card">
-          <h4>5. 端對端驗證指南</h4>
-          <p>7 大驗證關卡與預期輸出，含跨 Pod 隔離與 Podman 互通實測。</p>
-          <a class="card-link" href="verification.html">前往驗證指南 →</a>
-        </div>
-        <div class="card">
-          <h4>6. 實戰嘗試與排解大全</h4>
-          <p>完整記錄 4070 Ti SUPER + Ubuntu 24.04 實測踩過的 10 大坑與解法。</p>
-          <a class="card-link" href="lessons-and-troubleshooting.html">前往排解大全 →</a>
-        </div>
-        <div class="card">
-          <h4>7. 參數字典與 CVE 報告</h4>
-          <p>可即時篩選的全參數對照表、安全基線與 Trivy CVE 修補報告。</p>
-          <a class="card-link" href="reference.html">前往參數字典 →</a>
-        </div>
-      </div>
-    </section>
-
-    <div class="pager">
-      <span></span>
-      <a class="btn" href="minimal-start.html">下一頁：2. 最小啟動方案 →</a>
+    <div class="flex items-center gap-2">
+      <button id="mobileSearchBtn" type="button" aria-label="搜尋文件"
+              class="p-2 rounded-lg surface-subtle flex items-center justify-center">
+        <i data-lucide="search" class="w-4 h-4"></i>
+      </button>
+      <button id="mobileThemeBtn" type="button" aria-label="切換深淺色主題"
+              class="p-2 rounded-lg surface-subtle flex items-center justify-center">
+        <i data-lucide="sun-moon" class="w-4 h-4"></i>
+      </button>
     </div>
-  </main>
-  <script src="assets/app.js"></script>
+  </header>
+
+  <!-- Mobile Backdrop -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden lg:hidden"></div>
+
+  <div class="flex min-h-screen">
+    <!-- Left Sidebar -->
+    <aside id="sidebar"
+           class="sidebar fixed lg:sticky top-0 left-0 z-50 h-screen w-72 shrink-0 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <!-- Brand -->
+      <div class="p-5 border-b flex items-center justify-between" style="border-color: var(--border-color);">
+        <button type="button" data-nav="overview" class="flex items-center gap-3 text-left group">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-white text-sm shadow-md"
+               style="background: linear-gradient(135deg, #0ea5e9, #6366f1);">R5</div>
+          <div>
+            <div class="font-bold text-base leading-tight group-hover:opacity-85 transition-opacity">Robot-Infra v5</div>
+            <div class="text-xs mt-0.5" style="color: var(--text-muted);">技術架構與操作手冊</div>
+          </div>
+        </button>
+        <button id="closeSidebarBtn" type="button" aria-label="關閉選單"
+                class="lg:hidden p-1.5 rounded-lg surface-subtle">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Global Search Trigger -->
+      <div class="px-4 pt-4 pb-2">
+        <button id="openSearchBtn" type="button"
+                class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm surface-subtle hover:opacity-90 transition-opacity"
+                style="color: var(--text-muted);">
+          <span class="flex items-center gap-2">
+            <i data-lucide="search" class="w-4 h-4"></i>
+            <span>全站搜尋指令與參數…</span>
+          </span>
+          <kbd class="px-1.5 py-0.5 text-[11px] rounded border font-mono"
+               style="border-color: var(--border-strong); color: var(--text-muted);">⌘K</kbd>
+        </button>
+      </div>
+
+      <!-- Navigation List -->
+      <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-1" aria-label="文件章節導覽">
+        <div class="px-2.5 pt-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">
+          文件導覽（8 章）
+        </div>
+        <div id="sidebarNavList" class="space-y-1"></div>
+      </nav>
+
+      <!-- Sidebar Footer -->
+      <div class="p-4 border-t space-y-2.5" style="border-color: var(--border-color);">
+        <div class="flex items-center gap-2">
+          <button id="themeToggleBtn" type="button"
+                  class="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium surface-subtle hover:opacity-90 transition-opacity">
+            <i data-lucide="sun-moon" class="w-4 h-4"></i>
+            <span id="themeToggleLabel">切換淺色主題</span>
+          </button>
+          <a href="https://github.com/Fritingo/robot-infra" target="_blank" rel="noopener noreferrer"
+             title="前往 GitHub 儲存庫"
+             class="p-2 rounded-xl surface-subtle hover:opacity-90 transition-opacity flex items-center justify-center"
+             style="color: var(--text-primary);">
+            <i data-lucide="github" class="w-4 h-4"></i>
+          </a>
+        </div>
+        <div class="flex items-center justify-between text-[11px] px-1" style="color: var(--text-muted);">
+          <span>fritingo/robot-infra:v5</span>
+          <span class="inline-flex items-center gap-1" style="color: var(--emerald);">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            0 Cluster-Scoped
+          </span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 min-w-0">
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-10">
+        <!-- Dynamic Page Mount -->
+        <div id="pageRoot"></div>
+
+        <!-- Bottom Prev/Next Chapter Pagination -->
+        <div id="chapterPagination" class="mt-10 pt-6 border-t grid grid-cols-1 sm:grid-cols-2 gap-4"
+             style="border-color: var(--border-color);"></div>
+
+        <!-- Footer -->
+        <footer class="mt-10 pt-6 border-t flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
+                style="border-color: var(--border-color); color: var(--text-muted);">
+          <div>
+            Robot-Infra v5 技術與操作手冊 · Ubuntu 24.04 · Selkies v2.2.1 · ROS 2 Jazzy · Fast DDS + Zenoh Hub
+          </div>
+          <div class="flex items-center gap-4">
+            <a href="https://github.com/Fritingo/robot-infra" target="_blank" rel="noopener noreferrer"
+               class="hover:underline" style="color: var(--accent);">GitHub Repository</a>
+            <a href="https://fritingo.github.io/robot-infra/index.html" target="_blank" rel="noopener noreferrer"
+               class="hover:underline" style="color: var(--accent);">GitHub Pages 原址</a>
+          </div>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <!-- Global Search Modal -->
+  <div id="searchModal" class="fixed inset-0 z-50 hidden items-start justify-center pt-16 sm:pt-24 px-4 bg-slate-950/70 backdrop-blur-xs">
+    <div class="w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl border"
+         style="background-color: var(--bg-card); border-color: var(--border-strong);">
+      <div class="flex items-center gap-3 px-4 py-3.5 border-b" style="border-color: var(--border-color);">
+        <i data-lucide="search" class="w-5 h-5 shrink-0" style="color: var(--accent);"></i>
+        <input id="globalSearchInput" type="text" autocomplete="off"
+               placeholder="搜尋章節、K8s 模組、指令、參數名稱、踩坑解法（例如：zenoh、websocat、mig-podman、swap）..."
+               class="w-full bg-transparent outline-none text-sm" style="color: var(--text-primary);" />
+        <button id="closeSearchBtn" type="button" class="px-2 py-1 text-xs rounded-md surface-subtle" style="color: var(--text-muted);">ESC</button>
+      </div>
+      <div id="globalSearchResults" class="max-h-96 overflow-y-auto p-2 space-y-1"></div>
+      <div class="px-4 py-2.5 border-t flex items-center justify-between text-[11px]"
+           style="border-color: var(--border-color); color: var(--text-muted);">
+        <span>支援跨 8 章節、10 個專案資料夾、17 項 K8s 模組、11 項參數與 10 大排解紀錄即時檢索</span>
+        <span>點擊結果直接跳轉</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Copy Toast -->
+  <div id="toast"
+       class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg text-white"
+       style="background-color: #059669;">
+    <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+    <span id="toastText">已複製到剪貼簿</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Grounded Data Store (100% faithful to Fritngo/robot-infra v5 docs)
+    // =========================================================================
+
+    const CHAPTERS = [
+      { id: 'overview', num: '1', short: '系統總架構與元件功能', title: '1. 系統總架構與元件功能', icon: 'cpu', desc: '互動式網路與隔離拓撲圖、5 大核心元件定位與 V5 強化亮點。' },
+      { id: 'minimal-start', num: '2', short: '最小啟動方案 (Minimal Start)', title: '2. 所有最小啟動方案（Minimal Start）', icon: 'rocket', desc: '本機 Docker、單節點 K8s、Helm、Kustomize 與純內網離線最小啟動完整指令。' },
+      { id: 'k8s-architecture', num: '3', short: 'K8s 功能地圖與 Namespace 隔離', title: '3. K8s 功能地圖與 Namespace 隔離', icon: 'layers', desc: 'Helm 0 Cluster-Scoped 單一 Namespace 隔離保證與 17 項專案檔案對照表。' },
+      { id: 'operations', num: '4', short: '各環境操作與測試指令大全', title: '4. 各環境操作與測試指令大全', icon: 'terminal', desc: 'kubectl、ros2 隔離與橋接、Selkies (WebSocket SSH) 與 mig-podman 指令大全。' },
+      { id: 'verification', num: '5', short: '端對端功能驗證指南', title: '5. 端對端功能驗證（Verification）指南', icon: 'shield-check', desc: '互動式 7 大驗證關卡核對清單與一鍵自動化驗證指令。' },
+      { id: 'troubleshooting', num: '6', short: '實戰嘗試紀錄與排解大全', title: '6. 實戰嘗試紀錄與排解大全（10 大踩坑）', icon: 'wrench', desc: 'RTX 4070 Ti SUPER + Ubuntu 24.04 + K8s v1.31 實測 10 大問題與永久解法。' },
+      { id: 'reference', num: '7', short: '參數字典、安全與 CVE 報告', title: '7. 全平台可控參數字典・安全基線與 CVE 報告', icon: 'book-open', desc: '11 項全平台可控參數即時篩選、安全基線控制與 Trivy CVE 清零摘要。' },
+      { id: 'project-structure', num: '8', short: '專案資料夾與開關指南', title: '8. 專案資料夾職責、使用方式與開關指南', icon: 'folder-tree', desc: '逐一解析 10 個資料夾與根目錄檔案之負責內容、操作方式與開啟／關閉開關。' }
+    ];
+
+    const TOPO_NODES = {
+      client: {
+        title: '開發者筆電 / 瀏覽器',
+        badge: 'Client 入口',
+        color: '#38bdf8',
+        summary: '透過單一 HTTPS 443 入口存取遠端桌面與 SSH，並可選配 WebRTC UDP Mux 獲得極低延遲串流。',
+        specs: [
+          'Web 桌面：HTTPS 443（Selkies WebRTC / WebSockets 雙模）',
+          'SSH / VS Code Remote：websocat --binary --exit-on-eof -k wss://<host>/ssh',
+          '選配加速：WebRTC UDP Mux（預設 hostPort 50001）'
+        ]
+      },
+      ingress: {
+        title: 'Ingress-NGINX (443)',
+        badge: 'TLS 終結與路徑分流',
+        color: '#818cf8',
+        summary: '統一承接 *.selkies.local TLS 流量，依路徑精準分流至桌面、WebSocket SSH 與認證 Zenoh 代理。',
+        specs: [
+          '/  →  Selkies Web (:8080)',
+          '/ssh  →  ssh-ws (:2223) → Rootless sshd (:2222)',
+          '/zenoh  →  zenoh-ws (:7448) 強制認證入口'
+        ]
+      },
+      dio: {
+        title: 'dio Pod（GPU GFX 開發環境）',
+        badge: 'GFX + GPU • ROS_DOMAIN_ID=0',
+        color: '#34d399',
+        summary: '具實體 GPU（NVENC 硬體編碼）與無特權 mig-podman 支援，Fast DDS 鎖定 127.0.0.1 + SHM，私有 Topic 絕不外洩。',
+        specs: [
+          'Selkies NVENC + Rootless sshd (:2222) + mig-podman (--pid=host --cgroups=no-conmon)',
+          '標準 ros:jazzy-ros-base 與外層 Pod 零設定互通，/private/* 物理隔離',
+          '跨 Pod 僅透過 ros-bridge hub -u ros-hub:... --allow "/shared/.*" 穿透'
+        ]
+      },
+      zenoh: {
+        title: 'robotics-infra-zenoh-hub',
+        badge: '0 GPU • 雙層安全卡控',
+        color: '#fbbf24',
+        summary: '同 Namespace 共用跨 Pod ROS 2 中繼站，關閉裸 7447 埠，僅開放具 Basic Auth 驗證的 :7448 WebSocket 埠。',
+        specs: [
+          '127.0.0.1:7447 本機鎖定（裸連直接被拒）',
+          '僅開放認證埠 :7448，未認證或錯誤密碼回傳 401 Unauthorized',
+          '搭配 --allow 白名單，嚴格控制跨 Pod 可互通的 Topic 範圍'
+        ]
+      },
+      alice: {
+        title: 'alice Pod（純 CPU 模式 gpu-none）',
+        badge: '純 CPU • ROS_DOMAIN_ID=0',
+        color: '#fb7185',
+        summary: '套用 gpu-none Kustomize 積木，自動清除 GPU 配額與 rtx-gfx 標籤，改採 Mesa llvmpipe 軟體渲染，仍可與 dio 安全互通。',
+        specs: [
+          '自動清除 gpu.capability/rtx-gfx 標籤，0 GPU 配額即可運行 X11 :20 桌面',
+          'Fast DDS 同樣鎖定 127.0.0.1，未開 ros-bridge 時與 dio 完全隔離',
+          '開啟授權 ros-bridge 後，可與 dio（含內層 Podman）雙向收發 /shared/* Topic'
+        ]
+      }
+    };
+
+    const CORE_COMPONENTS = [
+      {
+        id: 'selkies',
+        icon: 'monitor',
+        color: 'var(--accent)',
+        name: 'Selkies v2.2.1 桌面',
+        role: '瀏覽器低延遲遠端桌面（WebRTC / WebSockets 雙模）',
+        v5: '支援 GPU NVENC 與純 CPU 軟體渲染；init-perms.sh 自動修正 PVC .local 權限。',
+        principle: '透過 supervisord（desktop.conf、selkies.conf）啟動 X11 (:20) / XFCE4 桌面與 Selkies 串流服務 (:8080)。具 GPU 時採用 NVENC 硬體編碼與 EGL 渲染；套用純 CPU 模式（gpu-none 或 LIBGL_ALWAYS_SOFTWARE=1）時自動切換為 Mesa llvmpipe 軟體渲染。啟動前由 init-perms.sh 遞迴修正 Kubelet 掛載第二 PVC 導致的 .local / .local/share / .local/state 權限。',
+        howToUse: '瀏覽器開啟 https://<user>.selkies.local（本機 Docker 為 http://localhost:8080），輸入 SELKIES_BASIC_AUTH_USER 與密碼即可操作遠端桌面；可於容器內檢查服務與健康端點。',
+        cmd: `supervisorctl status
+curl -fsS http://127.0.0.1:8080/api/health && echo ""
+cat /proc/net/udp | grep -i C351   # 確認 50001 (0xC351) UDP Mux 埠`,
+        keyConfigs: [
+          { key: 'SELKIES_MODE / SELKIES_ENABLE_DUAL_MODE', note: '可選 webrtc 或 websockets（預設雙模 true，純 TCP 環境可套用 transport-websockets）' },
+          { key: 'SELKIES_WEBRTC_UDP_MUX_PORT=50001', note: '每位使用者須分配唯一 UDP Mux 埠，且須與 Pod hostPort 一致' },
+          { key: 'airGapRtcConfig.enabled=true', note: '預設啟用離線 RTC ConfigMap，禁止連外網 STUN；測試 WebRTC 建議從區網另台主機避免 hairpin' }
+        ]
+      },
+      {
+        id: 'ssh',
+        icon: 'terminal',
+        color: 'var(--indigo)',
+        name: 'Rootless OpenSSH + ssh-ws',
+        role: '單一 Ingress 443 /ssh 隧道（SSH / SFTP / VS Code）',
+        v5: '--ping-interval 30 保活、/tmp/pod-robotics.env 保留 Pod 環境、移除 pam_limits.so 阻擋。',
+        principle: '容器內以非 Root（UID 1000）運行 Rootless sshd (:2222)，並由 ssh-ws (:2223) 將 SSH 二進位協定封裝為 WebSocket，經由 Ingress-NGINX 的 443 /ssh 路徑對外服務。v5 移除 pam_limits.so 限制、加入 --ping-interval 30 保活，並透過 /tmp/pod-robotics.env 讓 SSH 登入後自動保留 Pod 的 ROS 2 與 GPU 環境變數。',
+        howToUse: '先從執行中的 Pod 複製 websocat 至本機，再透過 ProxyCommand 連線或寫入 ~/.ssh/config 供 VS Code Remote-SSH 使用。',
+        cmd: `ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local`,
+        keyConfigs: [
+          { key: 'SSH 帳號固定為 ubuntu', note: '容器內 Linux 使用者為 ubuntu（密碼來自 auth.env 的 LINUX_PASSWORD），不可使用 dio@' },
+          { key: 'websocat --binary --exit-on-eof -k', note: '必須使用 --binary 二進位模式，禁用 -t（文字模式會破壞 SSH 交握）；ssh 指令不可帶 https:// 或 /ssh' },
+          { key: 'ServerAliveInterval 30', note: '於 ~/.ssh/config 搭配 --ping-interval 30 保活，避免長連線閒置斷線' }
+        ]
+      },
+      {
+        id: 'fastdds',
+        icon: 'shield',
+        color: 'var(--emerald)',
+        name: 'Fast DDS + config/fastdds.xml',
+        role: 'Pod 內部與 mig-podman 預設 ROS 2 傳輸',
+        v5: '統一 ROS_DOMAIN_ID=0 + 127.0.0.1 白名單，物理封鎖 eth0 多播。',
+        principle: '單節點 Flannel 上所有 Pod 同處一個 L2 網段，Fast DDS 預設會送 SUBNET 多播導致跨 Pod 互通。v5 將全體統一為 ROS_DOMAIN_ID=0 與 RMW_IMPLEMENTATION=rmw_fastrtps_cpp，並透過 config/fastdds.xml（/etc/ros/fastdds.xml）將 UDPv4 白名單硬鎖於 127.0.0.1 + SHM（共享記憶體），從傳輸層物理封鎖 eth0 多播。',
+        howToUse: '容器與 mig-podman 內層容器預設自動繼承此設定：同一 Pod 內的原生環境與官方 ros:jazzy-ros-base 零設定即可互通，跨 Pod 則預設 100% 完全隔離。',
+        cmd: `echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE PROFILE=$FASTDDS_DEFAULT_PROFILES_FILE"
+ros2 topic list`,
+        keyConfigs: [
+          { key: 'ROS_DOMAIN_ID=0 + LOCALHOST', note: 'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST，免除開發者手動分配 Domain ID' },
+          { key: 'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml', note: '強制只走 lo (127.0.0.1) 與 SHM，未開 ros-bridge 時跨 Pod 絕不互見 Topic' },
+          { key: 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp', note: '與官方 docker.io/library/ros:jazzy-ros-base 原生預設 RMW 一致，內外層零設定互通' }
+        ]
+      },
+      {
+        id: 'zenoh',
+        icon: 'radio',
+        color: 'var(--amber)',
+        name: 'ros-bridge + Zenoh Hub',
+        role: '跨 Pod / 跨實體機受控 ROS 2 橋接',
+        v5: '強制 Basic Auth（401 攔截、關閉裸 7447）+ --allow Topic 白名單。',
+        principle: '在單一 Namespace 內部署共用且佔 0 GPU 的 robotics-infra-zenoh-hub，關閉未認證的裸 7447 埠（鎖定 127.0.0.1:7447），僅開放經 zenoh-ws-auth-proxy.py 保護的 :7448 埠（未認證或錯密碼一律回 401 Unauthorized）。各 Pod 執行 ros-bridge hub 後，僅符合 --allow 正規白名單的本地 Topic 會透過 Zenoh 代理跨 Pod 互通。',
+        howToUse: '於基礎設施開啟 rosZenohHub.enabled=true（Kustomize 使用者需掛載 cross-pod-ros 積木），再於需要互通的 Pod 內執行 ros-bridge hub 指令啟動橋接。',
+        cmd: `ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
+ros-bridge status`,
+        keyConfigs: [
+          { key: 'rosZenohHub.enabled=true / auth.enabled=true', note: '啟用同 Namespace 共用 Zenoh Hub，並強制 :7448 Basic Auth 驗證' },
+          { key: 'ROS_BRIDGE_HUB_ENDPOINT', note: '預設指向 ws://robotics-infra-zenoh-hub:7448（由 Kustomize cross-pod-ros 自動注入）' },
+          { key: "--allow '/shared/.*'", note: '雙層卡控核心：僅白名單 Topic 可穿透至其他 Pod，/private/* 絕對留在本 Pod 內' }
+        ]
+      },
+      {
+        id: 'podman',
+        icon: 'box',
+        color: 'var(--rose)',
+        name: 'mig-podman',
+        role: '無特權 Pod 內嵌 Rootless Podman',
+        v5: '自動偵測 K8s /proc 遮罩並注入 --pid=host --cgroups=no-conmon 與 GPU 直通。',
+        principle: '在無特權（Non-privileged、cap-drop ALL 僅留 6 項必要能力）的 K8s Pod 中運行 Rootless Podman 時，K8s 預設遮罩 /proc/* 會導致報錯 mount proc: Operation not permitted。v5 mig-podman 會自動偵測 K8s /proc 遮罩並注入 --pid=host --cgroups=no-conmon，同時自動掛載 --network=host、--ipc=host 與 GPU 裝置，讓內層容器直接沿用外層網路與 DDS。',
+        howToUse: '在 Pod 內直接以 mig-podman 取代 podman 指令拉取與執行官方 ROS 2 或 GPU 映像檔。',
+        cmd: `mig-podman pull docker.io/library/ros:jazzy-ros-base
+mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
+  bash -c 'echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION"; nvidia-smi --query-gpu=name --format=csv,noheader'`,
+        keyConfigs: [
+          { key: 'apparmor-unconfined + podman-rootless-seccomp.json', note: 'Ubuntu 24.04 必開 AppArmor 放行 UserNS，並搭配專用 seccomp 設定檔' },
+          { key: '自動注入 --pid=host --cgroups=no-conmon', note: 'v5 mig-podman 已內建自動偵測；不可使用非法語法 --device ://nvidia.com' },
+          { key: 'config/storage.conf (ignore_chown_errors)', note: '支援 Rootless overlay 儲存驅動，且第二 PVC 獨立掛載於 ~/.local/share/containers' }
+        ]
+      }
+    ];
+
+    const MINIMAL_PLANS = [
+      { id: 'docker', label: 'A. 本機 Docker', name: 'A. 本機 Docker 最小啟動', prereq: 'Docker + NVIDIA Container Toolkit（CPU 版免）', scene: '單機快速驗證桌面、ROS 2、SSH 與 Podman' },
+      { id: 'k8s-init', label: 'B. 單節點 K8s 初始化', name: 'B. 單節點 K8s 初始化', prereq: 'Ubuntu 24.04 + kubeadm + Helm + GPU Operator', scene: '從零建立單節點 K8s（含 StorageClass 與 Ingress）' },
+      { id: 'helm', label: 'C. Helm Start', name: 'C. Helm 最小啟動', prereq: '已備妥 K8s + Helm', scene: '維運端一鍵部署 robotics-infra + selkies-user' },
+      { id: 'kustomize', label: 'D. Kustomize Start', name: 'D. Kustomize 最小啟動', prereq: '已備妥 robotics-infra + kubectl', scene: '日常單人獨立上線（GPU dio + CPU alice）' },
+      { id: 'airgap', label: 'E. 純內網離線', name: 'E. 純內網離線最小啟動', prereq: '私有 Harbor / Registry 或 docker save/load', scene: '無外網 Air-Gapped 生產環境' }
+    ];
+
+    const MINIMAL_COMMANDS = {
+      docker: [
+        {
+          title: 'GPU 版最小啟動（Linux Bash）',
+          lang: 'bash',
+          code: `docker rm -f selkies-v5 2>/dev/null || true
+docker run -d --name selkies-v5 \\
+  --gpus all --shm-size=4g \\
+  --cap-drop=ALL \\
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \\
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \\
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \\
+  --device /dev/net/tun:/dev/net/tun \\
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \\
+  -e PASSWD="TestPassword123!" \\
+  -e SELKIES_BASIC_AUTH_USER="dio" \\
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \\
+  -e SELKIES_MODE="websockets" \\
+  fritingo/robot-infra:v5`
+        },
+        {
+          title: '純 CPU 版最小啟動（免 GPU）',
+          lang: 'bash',
+          code: `docker run -d --name selkies-cpu-v5 --shm-size=4g \\
+  -p 8080:8080 -p 2223:2223 \\
+  -e PASSWD="TestPassword123!" \\
+  -e SELKIES_BASIC_AUTH_USER="alice" \\
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \\
+  -e SELKIES_MODE="websockets" \\
+  -e NVIDIA_VISIBLE_DEVICES="void" \\
+  -e NVIDIA_DRIVER_VERSION="none" \\
+  -e LIBGL_ALWAYS_SOFTWARE="1" \\
+  fritingo/robot-infra:v5`
+        },
+        {
+          title: 'Docker Compose 含 Prometheus + Grafana 監控',
+          lang: 'bash',
+          code: `docker compose -f monitoring/docker-compose.yml up -d
+# 桌面：http://localhost:8080 | Grafana：http://localhost:3000 | Prometheus：http://localhost:9090`
+        }
+      ],
+      'k8s-init': [
+        {
+          title: 'Ubuntu 單節點 K8s 前置環境（永久關 Swap + StorageClass + Ingress-NGINX + TLS + 標籤）',
+          lang: 'bash',
+          code: `# 1. 永久關閉 Swap (避免主機重開機後 kubelet 啟動失敗)
+sudo swapoff -a && sudo sed -i '/swap/s/^/#/' /etc/fstab && sudo systemctl restart kubelet
+
+# 2. 安裝本機 StorageClass (local-path-provisioner) 並設為預設
+kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.31/deploy/local-path-storage.yaml
+kubectl patch storageclass local-path \\
+  -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
+
+# 3. 安裝 Ingress-NGINX (hostNetwork 監聽 80/443，單節點停用 admission webhook 避免 hairpin 拒絕)
+helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx && helm repo update
+helm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \\
+  -n ingress-nginx --create-namespace \\
+  --set controller.ingressClassResource.default=true \\
+  --set controller.watchIngressWithoutClass=true \\
+  --set controller.kind=DaemonSet \\
+  --set controller.hostNetwork=true \\
+  --set controller.dnsPolicy=ClusterFirstWithHostNet \\
+  --set controller.service.type=ClusterIP \\
+  --set controller.admissionWebhooks.enabled=false
+
+# 4. 建立 robotics Namespace 與自簽 *.selkies.local TLS Secret
+kubectl create namespace robotics --dry-run=client -o yaml | kubectl apply -f -
+openssl req -x509 -nodes -days 365 -newkey rsa:2048 \\
+  -keyout /tmp/selkies.key -out /tmp/selkies.crt \\
+  -subj "/CN=*.selkies.local/O=Robot-Infra" \\
+  -addext "subjectAltName=DNS:*.selkies.local,DNS:selkies.local"
+kubectl -n robotics create secret tls selkies-wildcard-tls \\
+  --cert=/tmp/selkies.crt --key=/tmp/selkies.key --dry-run=client -o yaml | kubectl apply -f -
+rm -f /tmp/selkies.key /tmp/selkies.crt
+
+# 5. 標記 GPU 節點具 GFX 能力，並設定 /etc/hosts
+kubectl label node "$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')" \\
+  gpu.capability/rtx-gfx=true --overwrite
+echo "192.168.1.108 dio.selkies.local alice.selkies.local" | sudo tee -a /etc/hosts`
+        }
+      ],
+      helm: [
+        {
+          title: 'Helm 最小啟動（所有資源嚴格鎖定於 -n robotics）',
+          lang: 'bash',
+          code: `# 1. 部署基礎設施層 (含認證版共用 Zenoh Hub)
+helm upgrade --install robotics-infra ./charts/robotics-infra \\
+  -n robotics --create-namespace \\
+  --set rosZenohHub.enabled=true
+
+# 2. 部署單一使用者 (Helm 版)
+helm upgrade --install selkies-dio ./charts/selkies-user \\
+  -n robotics -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml`
+        }
+      ],
+      kustomize: [
+        {
+          title: 'Kustomize 最小啟動（GPU dio + 純 CPU alice 共存）',
+          lang: 'bash',
+          code: `# 1. 先部署基礎設施 (同上)
+helm upgrade --install robotics-infra ./charts/robotics-infra \\
+  -n robotics --create-namespace --set rosZenohHub.enabled=true
+
+# 2. 套用 GPU 使用者 (dio) 與純 CPU 使用者 (alice)
+kubectl apply -k k8s/users/dio
+kubectl apply -k k8s/users/alice
+
+# (備案) 若叢集無 Ingress Controller，可於 kustomization.yaml 啟用 ../../components/service-nodeport`
+        }
+      ],
+      airgap: [
+        {
+          title: '純內網離線（Air-Gapped）映像覆寫與匯入',
+          lang: 'bash',
+          code: `# 方式 1：於 k8s/users/<user>/kustomization.yaml 使用原生 images: 覆寫為私有 Registry
+# images:
+#   - name: docker.io/fritingo/robot-infra
+#     newName: registry.local/robotics/robot-infra
+#     newTag: v5
+
+# 方式 2：無 Registry 時直接打包匯入節點 containerd
+docker save fritingo/robot-infra:v5 -o robot-infra-v5.tar
+sudo ctr -n k8s.io images import robot-infra-v5.tar`
+        }
+      ]
+    };
+
+    const K8S_MAP = [
+      { module: '離線 RTC ConfigMap', files: 'charts/robotics-infra/templates/rtc-configmap.yaml', scope: '指定 Namespace', desc: '預設啟用（禁止連外網 STUN）' },
+      { module: 'Namespace LimitRange / Quota', files: 'charts/robotics-infra/templates/limitrange.yaml, charts/robotics-infra/templates/resourcequota.yaml', scope: '指定 Namespace', desc: 'LimitRange 預設啟用；ResourceQuota 選配' },
+      { module: '租戶 NetworkPolicy', files: 'charts/robotics-infra/templates/networkpolicy.yaml', scope: '指定 Namespace', desc: '預設 false（Calico/Cilium 可開 true）' },
+      { module: '認證版共用 Zenoh Hub', files: 'charts/robotics-infra/templates/zenoh-hub-deployment.yaml, charts/robotics-infra/templates/zenoh-hub-secret.yaml', scope: '指定 Namespace', desc: '選配 rosZenohHub.enabled=true，佔 0 GPU' },
+      { module: 'Prometheus / Grafana 整合', files: 'charts/robotics-infra/templates/monitoring-configmap.yaml, charts/robotics-infra/templates/monitoring-prometheus-operator.yaml', scope: '指定 Namespace', desc: 'Exporter ConfigMap 預設啟用；CR 選配' },
+      { module: '共用 Coturn 中繼', files: 'charts/coturn-infra/templates/*, charts/robotics-infra/templates/coturn-*.yaml', scope: '指定 Namespace', desc: '選配（coturn.enabled=false）' },
+      { module: 'Helm 使用者範本', files: 'charts/selkies-user/templates/*', scope: '指定 Namespace', desc: '含 Deployment / PVC / Service / Ingress / Secret' },
+      { module: 'Kustomize 共用基底', files: 'k8s/base/{deployment,pvc,service,ingress}.yaml', scope: '指定 Namespace', desc: '通用 nvidia.com/gpu: 1 + gpu.capability/rtx-gfx' },
+      { module: 'AppArmor 放行 UserNS', files: 'k8s/components/apparmor-unconfined/', scope: '單一使用者 Pod', desc: 'Ubuntu 24.04 必開（dio、alice 已啟用）' },
+      { module: '跨 Pod ROS 2 Hub 注入', files: 'k8s/components/cross-pod-ros/', scope: '單一使用者 Pod', desc: '注入 ws://robotics-infra-zenoh-hub:7448' },
+      { module: '純 CPU 模式（無 GPU）', files: 'k8s/components/gpu-none/', scope: '單一使用者 Pod', desc: '移除 GPU 與 gfx 標籤，啟用軟體渲染' },
+      { module: 'RTX PRO 6000 MIG 切片', files: 'k8s/components/gpu-mig-1g-24gb-gfx/, k8s/components/gpu-mig-2g-48gb-gfx/', scope: '單一使用者 Pod', desc: '切換為 1g.24gb.gfx 或 2g.48gb.gfx' },
+      { module: 'PRO 6000 節點鎖定', files: 'k8s/components/node-pin-pro6000/', scope: '單一使用者 Pod', desc: '多卡混部排除 H200/H100/A100/B300' },
+      { module: '動態 NodePort 備案', files: 'k8s/components/service-nodeport/', scope: '單一使用者 Svc', desc: '無 Ingress 環境測試用' },
+      { module: '客製 Seccomp / TUN / 監控', files: 'k8s/components/seccomp-podman-localhost/, k8s/components/smarter-device-tun/, k8s/components/monitoring/', scope: '單一使用者 Pod', desc: '依生產資安與監控需求按需啟用' },
+      { module: '純 TCP WebSockets / Isaac', files: 'k8s/components/transport-websockets/, k8s/components/shared-isaac-sim/', scope: '單一使用者 Pod', desc: '封鎖 UDP 或掛載唯讀 Isaac Sim 6.2' },
+      { module: '使用者生命週期 CLI', files: 'deploy/manage-user.sh, deploy/verify-helm-namespace-scope.sh', scope: '本機維運腳本', desc: 'preflight / create / apply / hibernate / wake' }
+    ];
+
+    const OPS_TABS = [
+      { id: 'kubectl', label: 'kubectl 管理', icon: 'server' },
+      { id: 'ros2', label: 'ros2 隔離與橋接', icon: 'radio' },
+      { id: 'selkies', label: 'Selkies & WebSocket SSH', icon: 'monitor' },
+      { id: 'podman', label: 'Podman 容器運行', icon: 'box' }
+    ];
+
+    const OPS_CONTENT = {
+      kubectl: {
+        callout: null,
+        blocks: [
+          {
+            title: 'kubectl 常用管理、進入容器與單人生命週期',
+            lang: 'bash',
+            code: `# 1. 查看 robotics 命名空間資源
+kubectl get pods,pvc,svc,ingress -n robotics -o wide
+
+# 2. 取得 Running 中的 dio / alice Pod 並進入終端機
+DIO_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=dio \\
+  --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+ALICE_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=alice \\
+  --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+kubectl exec -it -n robotics "$DIO_POD" -- bash
+
+# 3. 檢查日誌與環境變數
+kubectl logs -n robotics "$DIO_POD" --tail=50
+kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_" | sort
+
+# 4. 單人零中斷生命週期管理
+./deploy/manage-user.sh preflight
+./deploy/manage-user.sh create bob --udp-port 50003
+./deploy/manage-user.sh apply bob
+./deploy/manage-user.sh hibernate bob
+./deploy/manage-user.sh wake bob`
+          }
+        ]
+      },
+      ros2: {
+        callout: null,
+        blocks: [
+          {
+            title: 'ROS 2 Jazzy — 統一 Domain ID=0、預設跨 Pod 隔離與 Zenoh 白名單互通',
+            lang: 'bash',
+            code: `# 1. 確認容器內預設環境 (全體統一 ROS_DOMAIN_ID=0 + Fast DDS 鎖 127.0.0.1)
+echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE PROFILE=$FASTDDS_DEFAULT_PROFILES_FILE"
+ros2 topic list
+
+# 2. 【預設隔離驗證】未開 ros-bridge 時，dio 與 alice 即使同為 DOMAIN 0 也完全隔離
+#    (dio)   ros2 topic pub -r 2 /isolated_test std_msgs/msg/String "{data: 'local-only'}"
+#    (alice) ros2 topic list  # 看不到 /isolated_test
+
+# 3. 【授權跨 Pod 互通】在 dio 與 alice 啟動具 Basic Auth + 白名單卡控的 Zenoh Hub 橋接
+ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
+ros-bridge status
+
+# 4. 雙向收發 (僅 /shared/.* 可穿透，/private/* 絕對留在本 Pod)
+#    (dio)   ros2 topic pub -r 2 /shared/chatter std_msgs/msg/String "{data: 'hello from dio'}"
+#    (alice) ros2 topic echo /shared/chatter --once`
+          }
+        ]
+      },
+      selkies: {
+        callout: {
+          tone: 'amber',
+          title: 'WebSocket SSH 正確連線規則',
+          body: '(1) 容器內 Linux SSH 帳號固定為 <code>ubuntu</code>（密碼為 <code>auth.env</code> 的 <code>LINUX_PASSWORD</code>），不是 <code>dio</code>；(2) <code>ssh</code> 不可帶 <code>https://</code> 或 <code>/ssh</code>；(3) <code>websocat</code> 必須使用 <code>--binary --exit-on-eof -k</code>，不可用 <code>-t</code>（文字模式會破壞 SSH 二進位協定）。'
+        },
+        blocks: [
+          {
+            title: 'Step A：從 dio 容器複製 websocat 至宿主機（一次性）',
+            lang: 'bash',
+            code: `DIO_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=dio \\
+  --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+kubectl cp -n robotics "\${DIO_POD}:/usr/local/bin/websocat" /tmp/websocat
+sudo install -m 0755 /tmp/websocat /usr/local/bin/websocat
+rm -f /tmp/websocat
+websocat --version`
+          },
+          {
+            title: 'Step B：WebSocket SSH 連線（單行指令與 ~/.ssh/config）',
+            lang: 'bash',
+            code: `ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local
+
+# 或寫入 ~/.ssh/config (支援 VS Code Remote-SSH)
+cat <<'EOF' >> ~/.ssh/config
+Host dio-robot
+  HostName dio.selkies.local
+  User ubuntu
+  ProxyCommand websocat --binary --exit-on-eof -k wss://%h/ssh
+  ServerAliveInterval 30
+EOF
+ssh dio-robot`
+          },
+          {
+            title: 'WebRTC UDP Mux (50001) 與 Selkies 狀態檢查',
+            lang: 'bash',
+            code: `supervisorctl status
+curl -fsS http://127.0.0.1:8080/api/health && echo ""
+cat /proc/net/udp | grep -i C351   # 50001 的十六進位為 C351
+# 瀏覽器開 chrome://webrtc-internals 確認 candidate-pair 為 udp (區網另一台電腦測試避免本機 hairpin)`
+          }
+        ]
+      },
+      podman: {
+        callout: {
+          tone: 'blue',
+          title: '無特權 Podman 參數說明',
+          body: '<code>mig-podman</code> 自動注入 <code>--network=host</code>、<code>--ipc=host</code>、<code>--pid=host --cgroups=no-conmon</code>（解決 K8s 非特權 <code>/proc</code> 遮罩報 <code>mount proc: Operation not permitted</code>）與 GPU 裝置/驅動掛載。'
+        },
+        blocks: [
+          {
+            title: 'mig-podman GPU 與 ROS 2 同 Domain ID=0 運行指令',
+            lang: 'bash',
+            code: `# 1. 拉取標準官方 ROS 2 映像檔 (原生僅含 Fast DDS，零設定直通)
+mig-podman pull docker.io/library/ros:jazzy-ros-base
+
+# 2. 驗證 GPU 直通與繼承 ROS_DOMAIN_ID=0 / rmw_fastrtps_cpp
+mig-podman run --rm docker.io/library/ros:jazzy-ros-base \\
+  bash -c 'echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION"; nvidia-smi --query-gpu=name --format=csv,noheader'
+
+# 3. 內層 Podman 發布白名單 Topic -> 外層 Pod 與跨 Pod (alice) 雙雙收到
+mig-podman run --rm docker.io/library/ros:jazzy-ros-base \\
+  bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic pub -r 2 --times 12 /shared/from_podman std_msgs/msg/String "{data: \\"hello from podman\\"}"'
+
+# (註) v4 舊映像請手動加 --pid=host --cgroups=no-conmon；v5 映像已內建自動偵測。
+# (註) 不可使用 --device ://nvidia.com (非法語法)，請一律使用 mig-podman。`
+          }
+        ]
+      }
+    };
+
+    const VERIFICATION_GATES = [
+      { id: 1, gate: 'Gate 1', target: 'Helm 單一 Namespace 隔離', expected: './deploy/verify-helm-namespace-scope.sh 輸出 0 個 Cluster-Scoped 且 [PASS]' },
+      { id: 2, gate: 'Gate 2', target: 'Ingress HTTPS 443 端點', expected: 'https://dio.selkies.local/api/health 與 alice 皆回傳 OK' },
+      { id: 3, gate: 'Gate 3', target: 'GPU (dio) vs CPU (alice)', expected: 'dio 顯示 RTX GPU；alice 無 GPU 配額但 X11 :20 與桌面皆 RUNNING' },
+      { id: 4, gate: 'Gate 4', target: 'WebSocket SSH 登入', expected: 'ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local 登入成功' },
+      { id: 5, gate: 'Gate 5', target: 'ROS 2 預設跨 Pod 全隔離', expected: '未開 ros-bridge 時，dio 與 alice 同為 DOMAIN=0 仍完全看不到對方 Topic' },
+      { id: 6, gate: 'Gate 6', target: 'Zenoh 401 權限卡控', expected: '未認證 / 錯密碼連 :7448 回 401 Unauthorized，裸 :7447 連線被拒' },
+      { id: 7, gate: 'Gate 7', target: 'Podman ↔ Pod ↔ 跨 Pod 白名單', expected: '/shared/from_podman 跨 Pod 收到；/private/secret 僅限 dio 本 Pod，alice 看不到' }
+    ];
+
+    const VERIFICATION_SCRIPT = `DIO_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=dio \\
+  --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+ALICE_POD=$(kubectl get pods -n robotics -l app.kubernetes.io/user=alice \\
+  --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+
+# Gate 2: Ingress HTTPS 443
+curl -kfsS https://dio.selkies.local/api/health && echo " [dio OK]"
+curl -kfsS https://alice.selkies.local/api/health && echo " [alice OK]"
+
+# Gate 3: GPU vs CPU
+kubectl exec -n robotics "$DIO_POD" -- nvidia-smi --query-gpu=name,driver_version --format=csv
+kubectl exec -n robotics "$ALICE_POD" -- bash -c 'DISPLAY=:20 xdpyinfo | head -n 3'
+
+# Gate 6: Zenoh 401 權限卡控
+kubectl exec -n robotics "$ALICE_POD" -- curl -sSI http://robotics-infra-zenoh-hub:7448/ | head -n 1
+kubectl exec -n robotics "$ALICE_POD" -- curl -sSI -u "ros-hub:WrongPass" http://robotics-infra-zenoh-hub:7448/ | head -n 1
+
+# Gate 7: 啟動授權橋接並驗證白名單 Topic 跨 Pod 互通
+kubectl exec -n robotics "$DIO_POD" -- ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
+kubectl exec -n robotics "$ALICE_POD" -- ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
+kubectl exec -n robotics "$DIO_POD" -- mig-podman run --rm docker.io/library/ros:jazzy-ros-base \\
+  bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic pub -r 2 --times 12 /shared/from_podman std_msgs/msg/String "{data: \\"hello from podman\\"}"' &
+kubectl exec -n robotics "$ALICE_POD" -- bash -c 'source /opt/ros/jazzy/setup.bash && timeout 12 ros2 topic echo /shared/from_podman --once'`;
+
+    const TROUBLESHOOTING = [
+      {
+        id: 1,
+        cat: '網路與 Ingress',
+        title: '1. Helm NetworkPolicy 報 ipBlock.except: must be a strict subset of cidr',
+        cause: '將 10.244.0.0/16 與 169.254.169.254/32 無條件塞入所有 allowedEgressCidrs（如 172.16.0.0/12）。',
+        fix: '於 _helpers.tpl 新增 cidrIsStrictSubset 過濾，且 networkPolicy.enabled 預設改為 false。'
+      },
+      {
+        id: 2,
+        cat: 'GPU / Podman / 權限',
+        title: '2. RTX 4070 Ti SUPER 不支援 MIG，且無 StorageClass',
+        cause: '消費級 GPU 不支援 MIG 切片，且單節點初始化時尚未設定預設 StorageClass。',
+        fix: 'k8s/base/deployment.yaml 改為通用 nvidia.com/gpu: 1（MIG 抽成可插拔積木）；pvc.yaml 省略 storageClassName 自動沿用 local-path。'
+      },
+      {
+        id: 3,
+        cat: '網路與 Ingress',
+        title: '3. ingress-nginx 升級 hostNetwork: true 後 Admission Webhook 拒絕連線，且 dio Ingress CLASS 為 <none>',
+        cause: '單節點 hostNetwork 模式下 Admission Webhook 易因 hairpin 失敗，且未指定預設 IngressClass。',
+        fix: '單節點 hostNetwork 安裝時加上 --set controller.admissionWebhooks.enabled=false 與 --set controller.watchIngressWithoutClass=true。'
+      },
+      {
+        id: 4,
+        cat: 'GPU / Podman / 權限',
+        title: '4. 桌面跳出 /home/ubuntu/.local/share/user-places.xbel: Permission denied',
+        cause: 'Kubelet 掛載第二 PVC（/home/ubuntu/.local/share/containers）時以 root:root 建立上層 .local 與 .local/share。',
+        fix: 'v5 init-perms.sh 自動遞迴將 .local、.local/share、.local/state 改回 ubuntu:ubuntu。'
+      },
+      {
+        id: 5,
+        cat: 'GPU / Podman / 權限',
+        title: '5. mig-podman run 報 mount proc: Operation not permitted 或 --device ://nvidia.com 錯誤',
+        cause: 'K8s 非特權 Pod 遮罩了 /proc/*，且 --device ://nvidia.com 為非法裝置語法。',
+        fix: 'v5 mig-podman 自動偵測並注入 --pid=host --cgroups=no-conmon；GPU 掛載請直接用 mig-podman，勿用非法語法 --device ://nvidia.com。'
+      },
+      {
+        id: 6,
+        cat: '網路與 Ingress',
+        title: '6. WebSocket SSH 連線失敗（-t、dio@、https://、pam_limits.so）',
+        cause: '使用錯誤 SSH 帳號、帶入協定前綴、websocat 誤用 -t 文字模式，或受 pam_limits.so 阻擋。',
+        fix: '帳號須為 ubuntu；websocat 須用 --binary --exit-on-eof -k（不可用 -t）；v5 已註解 pam_limits.so 並加上 --ping-interval 30 與 /tmp/pod-robotics.env。'
+      },
+      {
+        id: 7,
+        cat: 'ROS 2 與隔離',
+        title: '7. ROS 2 所有 Domain 被打通，跨 Pod 未開 Zenoh 卻互相看到 Topic',
+        cause: '單節點 Flannel 上所有 Pod 同處一個 L2 網段，Fast DDS 預設會送 SUBNET 多播。',
+        fix: 'v5 新增 config/fastdds.xml 硬鎖 127.0.0.1 + SHM，物理封鎖 eth0，跨 Pod 強制只走經 Basic Auth + --allow 卡控的 Zenoh。'
+      },
+      {
+        id: 8,
+        cat: '網路與 Ingress',
+        title: '8. WebRTC UDP Mux (50001) 從本機瀏覽器連不通或重建撞埠',
+        cause: '同台主機連自己 hostPort 易受 iptables hairpin 影響，或重開機殘留舊 Pod 佔用 hostPort。',
+        fix: '請改用區網另一台電腦測試並開 chrome://webrtc-internals；重開機殘留的 UnexpectedAdmissionError Pod 須刪除釋放 hostPort。'
+      },
+      {
+        id: 9,
+        cat: '系統維運',
+        title: '9. 主機重開機後 kubectl 連線 6443 被拒',
+        cause: '/etc/fstab 重啟後重新掛載 /swap.img 導致 kubelet 啟動失敗。',
+        fix: '執行 sudo swapoff -a && sudo sed -i \'/swap/s/^/#/\' /etc/fstab && sudo systemctl restart kubelet。'
+      },
+      {
+        id: 10,
+        cat: '系統維運',
+        title: '10. 本機 docker push 出現 permission denied 連 /var/run/docker.sock',
+        cause: '目前使用者尚未加入 docker 群組，或使用 sudo 時未沿用已登入的 DockerHub 憑證路徑。',
+        fix: '將 dio 加入 docker 群組（sudo usermod -aG docker dio）或使用 sudo DOCKER_CONFIG=/home/dio/.docker docker buildx build ... --push 沿用已登入的 DockerHub 憑證。'
+      }
+    ];
+
+    const PARAMETERS = [
+      { name: 'ROS_DOMAIN_ID', def: '0', cat: 'ROS 2 & DDS', desc: '全體統一為 0，Pod 間靠 Fast DDS 127.0.0.1 隔離。' },
+      { name: 'RMW_IMPLEMENTATION', def: 'rmw_fastrtps_cpp', cat: 'ROS 2 & DDS', desc: '預設 Fast DDS，與官方 ros:jazzy-ros-base 原生互通。' },
+      { name: 'ROS_AUTOMATIC_DISCOVERY_RANGE', def: 'LOCALHOST', cat: 'ROS 2 & DDS', desc: '限制 ROS 2 探索僅限本機 lo。' },
+      { name: 'FASTDDS_DEFAULT_PROFILES_FILE', def: '/etc/ros/fastdds.xml', cat: 'ROS 2 & DDS', desc: '硬鎖 UDPv4 僅限 127.0.0.1 + SHM，物理封鎖 eth0 多播。' },
+      { name: 'ROS_BRIDGE_HUB_ENDPOINT', def: 'ws://robotics-infra-zenoh-hub:7448', cat: 'Zenoh Hub', desc: '指向同 Namespace 認證 Zenoh Hub 代理。' },
+      { name: 'SELKIES_MODE', def: 'webrtc', cat: 'Selkies', desc: '可選 webrtc 或 websockets（SELKIES_ENABLE_DUAL_MODE=true）。' },
+      { name: 'SELKIES_WEBRTC_UDP_MUX_PORT', def: '50001', cat: 'Selkies', desc: '每位使用者唯一 UDP Mux 埠（須與 hostPort 一致）。' },
+      { name: 'networkPolicy.enabled', def: 'false', cat: 'K8s & GPU', desc: '選配租戶隔離 NetworkPolicy（Calico/Cilium 可開 true）。' },
+      { name: 'rosZenohHub.enabled', def: 'false', cat: 'Zenoh Hub', desc: '啟用叢集共用跨 Pod Zenoh Hub（佔 0 GPU）。' },
+      { name: 'rosZenohHub.auth.enabled', def: 'true', cat: 'Zenoh Hub', desc: '關閉裸 7447，強制 :7448 Basic Auth 驗證。' },
+      { name: 'gpu.resourceName', def: 'nvidia.com/gpu', cat: 'K8s & GPU', desc: '通用整卡；RTX PRO 6000 MIG 可改為 nvidia.com/mig-1g.24gb.gfx。' }
+    ];
+
+    const SECURITY_METRICS = [
+      { label: '非 Root 執行', value: 'UID 1000', detail: 'USER ubuntu + fsGroup: 1000', icon: 'user-check', color: 'var(--accent)', bg: 'var(--accent-soft)' },
+      { label: '最小權限', value: 'drop ALL', detail: '僅保留 6 項 sudo/sshd 必需能力', icon: 'lock', color: 'var(--indigo)', bg: 'var(--indigo-soft)' },
+      { label: '可修補 CRITICAL', value: '0', detail: 'Trivy 掃描可修補 CRITICAL 清零', icon: 'shield-check', color: 'var(--emerald)', bg: 'var(--emerald-soft)' },
+      { label: '跨 Pod 防護', value: '雙層卡控', detail: 'Basic Auth 401 + --allow 白名單', icon: 'key-round', color: 'var(--amber)', bg: 'var(--amber-soft)' }
+    ];
+
+    const PROJECT_FOLDERS = [
+      {
+        id: 'charts',
+        name: 'charts/',
+        layer: 'K8s 部署與維運',
+        icon: 'package',
+        color: 'var(--accent)',
+        badge: '3 個 Helm Charts · 0 Cluster-Scoped',
+        summary: 'Kubernetes 基礎設施層與全 Helm 版工作區部署模板，所有資源嚴格鎖定於單一指定 Namespace。',
+        files: [
+          'robotics-infra/：Chart.yaml、values.yaml、files/（grafana-dashboard-robot-infra-v3.json、podman-rootless-seccomp.json、robot_metrics_exporter.py）、templates/（rtc-configmap、limitrange、resourcequota、networkpolicy、zenoh-hub-*、monitoring-*、coturn-*）',
+          'selkies-user/：Chart.yaml、values.yaml、templates/（deployment、ingress、pvc、rtc-configmap、service、user-secret）',
+          'coturn-infra/：Chart.yaml、values.yaml、templates/（coturn-configmap、coturn-deployment、turn-secret）'
+        ],
+        howToUse: '透過 helm upgrade --install 搭配對應 values.yaml 或 --set 參數部署至指定 Namespace（例如 -n robotics）；部署前可用 deploy/verify-helm-namespace-scope.sh 稽核隔離範圍。',
+        exampleCmd: `# 部署基礎設施層並開啟認證 Zenoh Hub
+helm upgrade --install robotics-infra ./charts/robotics-infra \
+  -n robotics --create-namespace --set rosZenohHub.enabled=true
+
+# 部署單一使用者工作區（全 Helm 版）
+helm upgrade --install selkies-dio ./charts/selkies-user \
+  -n robotics -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml`,
+        toggles: [
+          { key: 'robotics-infra: airGapRtcConfig.enabled', def: 'true', how: '開啟／關閉離線 RTC ConfigMap（禁止連外網 STUN）' },
+          { key: 'robotics-infra: networkPolicy.enabled', def: 'false', how: 'Calico/Cilium 環境改為 true 啟用租戶 NetworkPolicy' },
+          { key: 'robotics-infra: limitRange.enabled / resourceQuota.enabled', def: 'true / false', how: '控制 Namespace 預設資源上下限與總配額' },
+          { key: 'robotics-infra: rosZenohHub.enabled / auth.enabled', def: 'false / true', how: '啟用 0 GPU 共用 Zenoh Hub，並強制 :7448 Basic Auth' },
+          { key: 'robotics-infra: coturn.enabled / monitoring.serviceMonitor.enabled', def: 'false / false', how: '按需開啟內建 Coturn 中繼或 Prometheus Operator CR' },
+          { key: 'selkies-user: user.enabled', def: 'true', how: '設為 false 可停用／休眠該使用者 Pod（保留 PVC）' },
+          { key: 'selkies-user: transport.mode', def: 'webrtc-udp-mux', how: '可切換 webrtc-udp-mux / webrtc-coturn / websockets' },
+          { key: 'selkies-user: ssh.enabled / rosBridge.enabled / gpu.enabled / podman.enabled / monitoring.enabled', def: 'true / true / true / false / false', how: '個別開關單一使用者的 SSH、ROS 橋接、GPU、Podman 與監控' },
+          { key: 'selkies-user: storage.personalPvc / sharedIsaacPvc / sharedIsaacAssetsPvc', def: 'true / false / false', how: '控制個人工作區 PVC 與唯讀共用 Isaac Sim PVC 掛載' }
+        ]
+      },
+      {
+        id: 'k8s',
+        name: 'k8s/',
+        layer: 'K8s 部署與維運',
+        icon: 'layers',
+        color: 'var(--indigo)',
+        badge: '免 Helm · 12 個可插拔 Kustomize 積木',
+        summary: '純 kubectl apply -k 的使用者層與共用地基部署定義，透過 base/ 搭配 12 個 components/ 積木自由拼裝功能。',
+        files: [
+          'base/：共用核心 Deployment、PVC、Service、Ingress 基底（預設 nvidia.com/gpu: 1 + gpu.capability/rtx-gfx）',
+          'components/（12 個可插拔積木）：apparmor-unconfined、cross-pod-ros、gpu-mig-1g-24gb-gfx、gpu-mig-2g-48gb-gfx、gpu-none、monitoring、node-pin-pro6000、seccomp-podman-localhost、service-nodeport、shared-isaac-sim、smarter-device-tun、transport-websockets',
+          'users/（各使用者專屬 overlay，如 dio、alice）、shared/、coturn/'
+        ],
+        howToUse: '編輯 k8s/users/<user>/kustomization.yaml 組合所需 components，先用 kubectl kustomize 預覽輸出，再執行 kubectl apply -k 套用。',
+        exampleCmd: `# 預覽並套用 GPU 使用者 (dio) 與純 CPU 使用者 (alice)
+kubectl kustomize k8s/users/dio | head -n 40
+kubectl apply -k k8s/users/dio
+kubectl apply -k k8s/users/alice`,
+        toggles: [
+          { key: 'components: 加入／移除 ../../components/<積木名>', def: '依使用者配置', how: '在 k8s/users/<user>/kustomization.yaml 增刪積木即可即時開啟或關閉對應功能' },
+          { key: 'gpu-none vs gpu-mig-1g-24gb-gfx / 2g-48gb-gfx', def: '整卡 GPU', how: '切換純 CPU 軟體渲染或 RTX PRO 6000 MIG 切片' },
+          { key: 'cross-pod-ros / apparmor-unconfined / transport-websockets', def: '按需啟用', how: '分別控制 Zenoh 跨 Pod 注入、Ubuntu 24.04 UserNS 放行與純 TCP WebSockets 模式' },
+          { key: 'service-nodeport / monitoring / shared-isaac-sim', def: '按需啟用', how: '無 Ingress 備案、開啟 Prometheus 指標或掛載唯讀共用 Isaac Sim PVC' }
+        ]
+      },
+      {
+        id: 'deploy',
+        name: 'deploy/',
+        layer: 'K8s 部署與維運',
+        icon: 'terminal',
+        color: 'var(--emerald)',
+        badge: '使用者生命週期 CLI 與稽核工具',
+        summary: '集中放置維運自動化腳本、Helm 共用預設值、使用者 YAML 與 NVIDIA RTX PRO 6000 MIG 安全切分工具。',
+        files: [
+          'manage-user.sh：單人零中斷生命週期管理 CLI（preflight / create / apply / hibernate / wake / status）',
+          'verify-helm-namespace-scope.sh：一鍵稽核 3 個 Helm Chart 是否為 0 Cluster-Scoped',
+          'deploy.sh、shared-defaults.yaml、users/（alice.yaml、dio.yaml）',
+          'gpu-operator/：apply-pro6000-mig-safe.sh、custom-mig-parted-config.yaml'
+        ],
+        howToUse: '於宿主機或維運端直接執行 manage-user.sh 管理個別開發者工作區，或執行 verify-helm-namespace-scope.sh 驗證 Helm 隔離性。',
+        exampleCmd: `./deploy/manage-user.sh preflight
+./deploy/manage-user.sh create bob --udp-port 50003 --domain 13
+./deploy/manage-user.sh apply bob --dry-run
+./deploy/manage-user.sh hibernate bob   # replicas=0 釋放 GPU 並保留 PVC
+./deploy/manage-user.sh wake bob        # 喚醒工作區`,
+        toggles: [
+          { key: 'manage-user.sh hibernate <user> / wake <user>', def: '運行中', how: '透過 replicas=0 / 1 切換工作區休眠（釋放 GPU/MIG 切片但保留 PVC）與喚醒' },
+          { key: '--dry-run / --allow-demo-password / --mig 1g.24gb', def: 'CLI 旗標', how: '於 create / apply 階段控制預檢試跑、測試密碼放行與 MIG 切片規格' }
+        ]
+      },
+      {
+        id: 'config',
+        name: 'config/',
+        layer: '容器內設定與服務',
+        icon: 'settings',
+        color: 'var(--amber)',
+        badge: '7 個系統與 DDS 設定檔',
+        summary: '存放容器內 ROS 2 DDS 隔離設定、Rootless Podman 引擎設定與 XFCE4 桌面視窗設定。',
+        files: [
+          'fastdds.xml：V5 預設 Fast DDS 設定，硬鎖 UDPv4 127.0.0.1 + SHM，物理封鎖 eth0 多播',
+          'cyclonedds.xml：CycloneDDS 設定檔（保留供相容切換）',
+          'containers.conf、storage.conf、registries.conf：Rootless Podman overlay、ignore_chown_errors 與內網 Registry 設定',
+          'xfwm4.conf、xfwm4.xml：XFCE4 視窗管理員預設組態'
+        ],
+        howToUse: '由 Dockerfile 建置階段複製至映像對應路徑（如 /etc/ros/fastdds.xml）；執行期可透過環境變數或 K8s ConfigMap 掛載覆寫。',
+        exampleCmd: `# 檢查容器內生效的 Fast DDS 隔離設定路徑
+echo "$RMW_IMPLEMENTATION | $FASTDDS_DEFAULT_PROFILES_FILE"
+cat /etc/ros/fastdds.xml`,
+        toggles: [
+          { key: 'FASTDDS_DEFAULT_PROFILES_FILE', def: '/etc/ros/fastdds.xml', how: '指向 fastdds.xml 即啟用本機 127.0.0.1 隔離；可透過掛載自訂 XML 覆寫' },
+          { key: 'RMW_IMPLEMENTATION', def: 'rmw_fastrtps_cpp', how: '預設使用 Fast DDS，若需切換可改為其他 RMW 實作' },
+          { key: 'registries.conf', def: '映像內建', how: '可覆寫短名稱搜尋與私有 Harbor / Registry 鏡像規則' }
+        ]
+      },
+      {
+        id: 'scripts',
+        name: 'scripts/',
+        layer: '容器內設定與服務',
+        icon: 'file-code',
+        color: 'var(--accent)',
+        badge: '8 個啟動與內建工具腳本',
+        summary: '負責容器啟動初始化、權限自動修復、Selkies／SSHD／Zenoh 認證代理啟動，以及容器內開發者可直接呼叫的 CLI 工具。',
+        files: [
+          'entrypoint.sh：建立 /run/sshd、/tmp/.X11-unix、/tmp/runtime-ubuntu，依 PASSWD 設定 ubuntu 密碼並移交 supervisord',
+          'init-perms.sh：自動遞迴修正掛載第二 PVC 導致的 .local / .local/share / .local/state 權限問題',
+          'start-selkies.sh、start-sshd.sh、zenoh-ws-auth-proxy.py：串流桌面、Rootless OpenSSH 與 Zenoh Basic Auth 代理啟動腳本',
+          'mig-podman、ros-bridge、launch-isaac-sim：開發者於容器終端機直接使用的核心工具'
+        ],
+        howToUse: '由 Dockerfile 打包並透過 supervisord 自動執行；開發者可在容器內直接呼叫 mig-podman、ros-bridge 與 launch-isaac-sim。',
+        exampleCmd: `# 容器內啟動跨 Pod 授權橋接與檢視狀態
+ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
+ros-bridge status
+
+# 容器內無特權執行官方 ROS 2 映像並直通 GPU
+mig-podman run --rm docker.io/library/ros:jazzy-ros-base nvidia-smi`,
+        toggles: [
+          { key: 'PASSWD（entrypoint.sh）', def: '由 Secret 注入', how: '有設定時自動更新容器內 ubuntu 帳號密碼' },
+          { key: 'ros-bridge hub / stop', def: '預設未開啟跨 Pod 橋接', how: '手動執行 ros-bridge hub 搭配 --allow 開啟跨 Pod 白名單互通，未開即完全隔離' },
+          { key: 'SELKIES_MODE / SELKIES_ENABLE_DUAL_MODE', def: 'webrtc / true', how: '由 start-selkies.sh 讀取，切換 WebRTC 或純 WebSockets 傳輸模式' }
+        ]
+      },
+      {
+        id: 'supervisor',
+        name: 'supervisor/',
+        layer: '容器內設定與服務',
+        icon: 'activity',
+        color: 'var(--indigo)',
+        badge: '7 項背景服務託管設定',
+        summary: '定義容器內所有常駐背景行程，由 entrypoint.sh 啟動 supervisord 統一監控、重啟與收集日誌。',
+        files: [
+          'init-perms.conf：啟動前先執行 PVC 權限修正',
+          'desktop.conf、selkies.conf：X11 / XFCE4 桌面與 Selkies v2.2.1 串流服務',
+          'sshd.conf、ssh-ws.conf：Rootless OpenSSH (:2222) 與 WebSocket SSH 代理 (:2223)',
+          'zenohd.conf、zenoh-ws.conf：Zenoh Router 與認證版 WebSocket 代理'
+        ],
+        howToUse: '容器啟動時自動透過 exec /usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf 載入；維運時可用 supervisorctl 檢視或單獨重啟任一服務。',
+        exampleCmd: `# 檢視所有託管服務狀態，或手動停用／重啟單一服務
+supervisorctl status
+supervisorctl restart selkies
+supervisorctl stop ssh-ws`,
+        toggles: [
+          { key: '各 *.conf 內的 autostart=true / false', def: '依設定檔定義', how: '修改設定或覆寫 conf 可決定該服務是否隨容器自動啟動' },
+          { key: 'supervisorctl start / stop <service>', def: '運行期即時控制', how: '不重啟整個 Pod 即可動態開啟或關閉單一背景服務（如 selkies、sshd、ssh-ws）' }
+        ]
+      },
+      {
+        id: 'monitoring',
+        name: 'monitoring/',
+        layer: '監控與中繼',
+        icon: 'bar-chart-3',
+        color: 'var(--emerald)',
+        badge: 'Prometheus + Grafana + Exporter',
+        summary: '提供獨立於 K8s 之外（Docker Compose）的完整監控堆疊，收集並視覺化機器人工作區資源與系統效能指標。',
+        files: [
+          'docker-compose.yml：一鍵啟動 Selkies + Prometheus (:9090) + Grafana (:3000)',
+          'exporter/：自訂指標 Exporter 程式碼與設定',
+          'prometheus/：Prometheus 抓取規則與設定',
+          'grafana/：預設儀表板（Dashboard）與資料來源設定'
+        ],
+        howToUse: '本機測試時直接以 docker compose 啟動整套監控；若在 K8s 環境則改用 charts/robotics-infra 與 k8s/components/monitoring。',
+        exampleCmd: `# 啟動獨立監控堆疊（Grafana :3000 / Prometheus :9090）
+docker compose -f monitoring/docker-compose.yml up -d
+
+# 關閉並移除監控容器
+docker compose -f monitoring/docker-compose.yml down`,
+        toggles: [
+          { key: 'docker compose up -d / down', def: '手動啟停', how: '單機環境直接啟停整套 Prometheus + Grafana 監控堆疊' },
+          { key: 'K8s 對應開關：monitoring.enabled / serviceMonitor.enabled', def: 'false', how: 'K8s 環境改由 Helm values 或 k8s/components/monitoring 積木控制' }
+        ]
+      },
+      {
+        id: 'coturn',
+        name: 'coturn/',
+        layer: '監控與中繼',
+        icon: 'radio',
+        color: 'var(--amber)',
+        badge: '氣隙內網選配 TURN/STUN 中繼',
+        summary: '供純內網（Air-Gapped）環境自行建置修補版 Coturn 4.6.2 映像檔（基於最新 alpine:latest 多階段編譯並保留原本 entrypoint）。',
+        files: [
+          'Dockerfile：主建置檔',
+          'Dockerfile.coturn：Coturn 4.6.2-alpine 修補版多階段建置檔'
+        ],
+        howToUse: '僅當網路環境無法直連 WebRTC UDP Mux，需改走 TURN 中繼時，使用 docker build 建置並推送至內網 Registry，供 charts/coturn-infra 使用。',
+        exampleCmd: `# 建置修補版 Coturn 映像並推送至內網私有 Registry
+docker build -f coturn/Dockerfile.coturn -t registry.local/robotics/coturn:4.6.2-alpine-patched ./coturn
+docker push registry.local/robotics/coturn:4.6.2-alpine-patched`,
+        toggles: [
+          { key: 'charts/robotics-infra: coturn.enabled', def: 'false', how: '僅於 transport.mode=webrtc-coturn 時啟用部署，平時預設關閉不佔資源' },
+          { key: 'charts/coturn-infra: noTcpRelay', def: 'false', how: '控制是否停用 TCP 中繼（強制純 UDP）' }
+        ]
+      },
+      {
+        id: 'github-workflows',
+        name: '.github/workflows/',
+        layer: 'CI/CD・文件與根目錄',
+        icon: 'git-branch',
+        color: 'var(--rose)',
+        badge: 'GitHub Actions 自動建置與推送',
+        summary: '自動化 CI/CD 流程，使用 Docker Buildx 在 ubuntu-latest 建置 linux/amd64 映像檔（provenance: false）並推送至 Docker Hub。',
+        files: [
+          'docker-publish.yml：Build & Push Docker Image 工作流程（需設定 DOCKERHUB_USERNAME 與 DOCKERHUB_TOKEN Secrets）'
+        ],
+        howToUse: '推送 v* 格式的 Git Tag 會自動觸發建置，亦可於 GitHub Actions 頁面手動執行 workflow_dispatch（預設 tag 輸入為 "v5"）。',
+        exampleCmd: `# 推送版本標籤以自動觸發 GitHub Actions 建置並推送 Docker Hub
+git tag v5
+git push origin v5`,
+        toggles: [
+          { key: 'GitHub Actions → Disable / Enable workflow', def: '啟用（依事件觸發）', how: '可於 GitHub Repository 的 Actions 頁籤隨時停用或重新啟用自動建置' },
+          { key: 'workflow_dispatch input: tag', def: '"v5"', how: '手動觸發時可指定建置與推送的映像檔標籤版本' }
+        ]
+      },
+      {
+        id: 'docs',
+        name: 'docs/',
+        layer: 'CI/CD・文件與根目錄',
+        icon: 'book-open',
+        color: 'var(--accent)',
+        badge: 'GitHub Pages 靜態文件網站',
+        summary: '承載公開說明網站（fritingo.github.io/robot-infra/）的純靜態 HTML/CSS/JS 檔案，含 .nojekyll 停用 Jekyll 編譯。',
+        files: [
+          '.nojekyll：停用 GitHub Pages 預設 Jekyll 建置',
+          'index.html、minimal-start.html、k8s-architecture.html、operations.html、verification.html、lessons-and-troubleshooting.html、reference.html',
+          'assets/：app.js、style.css'
+        ],
+        howToUse: '更新 docs/ 下的 HTML（或將本整合版單頁 index.html 覆寫至 docs/index.html）並推送至 main 分支，GitHub Pages 即自動發佈。',
+        exampleCmd: `# 本機預覽 docs 靜態網站
+python3 -m http.server 8000 --directory docs`,
+        toggles: [
+          { key: 'GitHub Settings → Pages → Source (/docs)', def: '啟用', how: '於 GitHub 儲存庫設定中切換發佈來源為 main /docs 或關閉 Pages 網站' }
+        ]
+      },
+      {
+        id: 'root-files',
+        name: '根目錄主要檔案',
+        layer: 'CI/CD・文件與根目錄',
+        icon: 'file-text',
+        color: 'var(--text-muted)',
+        badge: '5 個核心專案根檔案',
+        summary: '定義主容器映像建置流程、版本控制排除規則與專案總覽說明。',
+        files: [
+          'Dockerfile：主映像建置檔（整合 Ubuntu 24.04、Selkies v2.2.1、ROS 2 Jazzy、MoveIt 2、Podman、config/、scripts/、supervisor/）',
+          '.dockerignore / .gitignore：排除建置暫存檔、大型壓縮檔與敏感檔案',
+          'README.md：完整 12 章繁體中文操作與參數參考手冊',
+          'project-overview.html：舊版單檔純 HTML 離線互動專案說明頁'
+        ],
+        howToUse: '需要客製化底層套件時修改 Dockerfile 並以 docker buildx build 建置；查閱完整細節可搭配 README.md。',
+        exampleCmd: `# 本機建置客製化映像檔
+docker build -t fritingo/robot-infra:v5 .`,
+        toggles: [
+          { key: 'Dockerfile 建置參數 / 映像基底', def: '標準 v5 映像', how: '僅需客製映像時重新建置；一般部署直接拉取 fritingo/robot-infra:v5 即可' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // App State
+    // =========================================================================
+    const state = {
+      activePage: 'overview',
+      theme: 'dark',
+      selectedNode: 'dio',
+      selectedComp: 'selkies',
+      showAllComps: false,
+      minimalTab: 'docker',
+      opsTab: 'kubectl',
+      k8sSearch: '',
+      k8sScope: '全部',
+      gatesChecked: { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false },
+      troubleSearch: '',
+      troubleCat: '全部',
+      expandedTroubles: new Set([1]),
+      paramSearch: '',
+      paramCat: '全部',
+      folderSearch: '',
+      folderLayer: '全部',
+      expandedFolders: new Set(['charts', 'k8s']),
+      searchOpen: false,
+      globalQuery: ''
+    };
+
+    // Safely load saved preferences
+    try {
+      const savedTheme = localStorage.getItem('robot-infra-v5-theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') state.theme = savedTheme;
+      const savedGates = localStorage.getItem('robot-infra-v5-gates');
+      if (savedGates) {
+        const parsed = JSON.parse(savedGates);
+        if (parsed && typeof parsed === 'object') {
+          Object.keys(state.gatesChecked).forEach(k => {
+            if (typeof parsed[k] === 'boolean') state.gatesChecked[k] = parsed[k];
+          });
+        }
+      }
+    } catch (e) {}
+
+    // =========================================================================
+    // Helpers
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      const txt = document.getElementById('toastText');
+      if (!el || !txt) return;
+      txt.textContent = msg;
+      el.style.opacity = '1';
+      el.style.transform = 'translateY(0)';
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+      }, 2000);
+    }
+
+    function copyText(text, label = '已複製到剪貼簿') {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(label)).catch(() => fallbackCopy(text, label));
+      } else {
+        fallbackCopy(text, label);
+      }
+    }
+
+    function fallbackCopy(text, label) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(label);
+      } catch (e) {
+        showToast('請手動選取複製');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function renderCodeBlock(title, code, lang = 'bash', id = '') {
+      const codeId = id || ('code_' + Math.random().toString(36).slice(2, 9));
+      return `
+        <div class="code-wrapper my-4">
+          <div class="code-header flex items-center justify-between gap-3 px-4 py-2.5 text-xs">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="flex items-center gap-1.5 shrink-0">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-400/80"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80"></span>
+              </span>
+              <span class="font-medium truncate">${escapeHtml(title)}</span>
+              <span class="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider bg-slate-800 text-slate-400 shrink-0">${escapeHtml(lang)}</span>
+            </div>
+            <button type="button" data-copy-target="${codeId}"
+                    class="copy-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors shrink-0">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>複製</span>
+            </button>
+          </div>
+          <pre><code id="${codeId}">${escapeHtml(code)}</code></pre>
+        </div>
+      `;
+    }
+
+    function renderCallout(tone, title, bodyHtml) {
+      const styles = {
+        emerald: { bg: 'var(--emerald-soft)', border: 'var(--emerald)', icon: 'shield-check' },
+        amber: { bg: 'var(--amber-soft)', border: 'var(--amber)', icon: 'alert-triangle' },
+        blue: { bg: 'var(--accent-soft)', border: 'var(--accent)', icon: 'info' }
+      }[tone] || { bg: 'var(--accent-soft)', border: 'var(--accent)', icon: 'info' };
+
+      return `
+        <div class="rounded-xl p-4 my-4 flex items-start gap-3"
+             style="background-color: ${styles.bg}; border-left: 4px solid ${styles.border};">
+          <i data-lucide="${styles.icon}" class="w-5 h-5 shrink-0 mt-0.5" style="color: ${styles.border};"></i>
+          <div class="text-sm leading-relaxed" style="color: var(--text-primary);">
+            <div class="font-semibold mb-1">${escapeHtml(title)}</div>
+            <div style="color: var(--text-secondary);">${bodyHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function applyTheme() {
+      document.documentElement.dataset.theme = state.theme;
+      const lbl = document.getElementById('themeToggleLabel');
+      if (lbl) lbl.textContent = state.theme === 'dark' ? '切換淺色主題' : '切換深色主題';
+      try { localStorage.setItem('robot-infra-v5-theme', state.theme); } catch (e) {}
+    }
+
+    // =========================================================================
+    // Page Renderers
+    // =========================================================================
+
+    function renderTopologySvg() {
+      const sel = state.selectedNode;
+      const isDark = state.theme === 'dark';
+      const txtMain = isDark ? '#f1f5f9' : '#0f172a';
+      const txtSub = isDark ? '#94a3b8' : '#475569';
+      const strokeDefault = isDark ? 'rgba(148,163,184,0.35)' : 'rgba(15,23,42,0.22)';
+
+      return `
+        <div class="rounded-2xl border overflow-hidden" style="background-color: var(--svg-bg); border-color: var(--border-color);">
+          <div class="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs"
+               style="border-color: var(--border-color); color: var(--text-muted);">
+            <span class="font-medium" style="color: var(--text-secondary);">點擊任意架構節點，檢視完整埠號、隔離機制與執行參數</span>
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-sky-400 inline-block"></span>HTTPS 443 分流</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 border-t-2 border-dashed border-emerald-400 inline-block"></span>認證 Zenoh :7448</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-rose-400 inline-block"></span>eth0 多播物理封鎖</span>
+            </div>
+          </div>
+          <div class="p-3 sm:p-4 overflow-x-auto">
+            <svg viewBox="0 0 960 430" class="w-full h-auto min-w-[680px]" role="img" aria-label="Robot-Infra v5 系統總架構拓撲圖">
+              <defs>
+                <pattern id="gridPattern" width="24" height="24" patternUnits="userSpaceOnUse">
+                  <path d="M 24 0 L 0 0 0 24" fill="none" stroke="${isDark ? 'rgba(148,163,184,0.06)' : 'rgba(15,23,42,0.05)'}" stroke-width="1"/>
+                </pattern>
+                <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                </marker>
+                <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+                </marker>
+              </defs>
+
+              <rect x="0" y="0" width="960" height="430" fill="url(#gridPattern)"/>
+
+              <!-- Namespace Frame -->
+              <rect x="330" y="16" width="612" height="398" rx="16" fill="none" stroke="${isDark ? 'rgba(56,189,248,0.28)' : 'rgba(2,132,199,0.3)'}" stroke-width="1.5" stroke-dasharray="6 4"/>
+              <text x="348" y="38" fill="#38bdf8" font-size="12" font-weight="700">Kubernetes 單一 Namespace 隔離邊界（-n robotics · 0 Cluster-Scoped 資源）</text>
+
+              <!-- Connectors -->
+              <!-- Client -> Ingress -->
+              <path d="M 278 118 L 352 118" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrowBlue)"/>
+              <text x="315" y="109" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">TLS 443</text>
+
+              <!-- Ingress -> dio Pod -->
+              <path d="M 480 182 L 480 218 L 468 218 L 468 244" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+              <text x="348" y="214" fill="${txtSub}" font-size="11">/ :8080 · /ssh :2223</text>
+
+              <!-- Ingress -> Zenoh Hub -->
+              <path d="M 616 118 L 656 118" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrowBlue)"/>
+              <text x="636" y="108" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="600">/zenoh</text>
+
+              <!-- dio Pod <-> Zenoh Hub -->
+              <path d="M 608 278 L 656 184" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrowGreen)" marker-start="url(#arrowGreen)"/>
+
+              <!-- alice Pod <-> Zenoh Hub -->
+              <path d="M 790 244 L 790 190" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrowGreen)" marker-start="url(#arrowGreen)"/>
+              <text x="802" y="221" fill="#34d399" font-size="10.5" font-weight="600">Basic Auth :7448</text>
+
+              <!-- Blocked direct eth0 line between dio & alice -->
+              <path d="M 624 345 L 658 345" fill="none" stroke="#fb7185" stroke-width="2" stroke-dasharray="3 3"/>
+              <rect x="615" y="360" width="52" height="20" rx="10" fill="${isDark ? '#4c0519' : '#ffe4e6'}" stroke="#fb7185" stroke-width="1"/>
+              <text x="641" y="374" text-anchor="middle" fill="#fb7185" font-size="10" font-weight="700">隔離</text>
+
+              <!-- Node 1: Client -->
+              <g class="topo-node ${sel === 'client' ? 'selected' : ''}" data-node="client">
+                <rect class="node-box" x="22" y="56" width="256" height="128" rx="14"
+                      fill="${sel === 'client' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
+                      stroke="${sel === 'client' ? '#38bdf8' : strokeDefault}" stroke-width="${sel === 'client' ? '2.5' : '1.4'}"/>
+                <rect x="38" y="70" width="84" height="20" rx="6" fill="rgba(56,189,248,0.18)"/>
+                <text x="80" y="84" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">Client 端</text>
+                <text x="38" y="112" fill="${txtMain}" font-size="14.5" font-weight="700">開發者筆電 / 瀏覽器</text>
+                <text x="38" y="133" fill="${txtSub}" font-size="11.5">• Web 桌面 (HTTPS 443)</text>
+                <text x="38" y="151" fill="${txtSub}" font-size="11.5">• SSH / VS Code (websocat --binary)</text>
+                <text x="38" y="169" fill="${txtSub}" font-size="11.5">• 選配 WebRTC UDP Mux (50001)</text>
+              </g>
+
+              <!-- Node 2: Ingress-NGINX -->
+              <g class="topo-node ${sel === 'ingress' ? 'selected' : ''}" data-node="ingress">
+                <rect class="node-box" x="356" y="56" width="260" height="126" rx="14"
+                      fill="${sel === 'ingress' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
+                      stroke="${sel === 'ingress' ? '#818cf8' : strokeDefault}" stroke-width="${sel === 'ingress' ? '2.5' : '1.4'}"/>
+                <rect x="372" y="70" width="110" height="20" rx="6" fill="rgba(129,140,248,0.18)"/>
+                <text x="427" y="84" text-anchor="middle" fill="#818cf8" font-size="10.5" font-weight="700">Ingress 入口</text>
+                <text x="372" y="112" fill="${txtMain}" font-size="14.5" font-weight="700">Ingress-NGINX (443)</text>
+                <text x="372" y="133" fill="${txtSub}" font-size="11.5">• /  → Selkies Web (:8080)</text>
+                <text x="372" y="151" fill="${txtSub}" font-size="11.5">• /ssh  → ssh-ws (:2223)</text>
+                <text x="372" y="169" fill="${txtSub}" font-size="11.5">• /zenoh  → zenoh-ws (:7448)</text>
+              </g>
+
+              <!-- Node 3: Zenoh Hub -->
+              <g class="topo-node ${sel === 'zenoh' ? 'selected' : ''}" data-node="zenoh">
+                <rect class="node-box" x="660" y="56" width="264" height="130" rx="14"
+                      fill="${sel === 'zenoh' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
+                      stroke="${sel === 'zenoh' ? '#fbbf24' : strokeDefault}" stroke-width="${sel === 'zenoh' ? '2.5' : '1.4'}"/>
+                <rect x="676" y="70" width="128" height="20" rx="6" fill="rgba(251,191,36,0.18)"/>
+                <text x="740" y="84" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">0 GPU • 認證中繼</text>
+                <text x="676" y="112" fill="${txtMain}" font-size="14" font-weight="700">robotics-infra-zenoh-hub</text>
+                <text x="676" y="133" fill="${txtSub}" font-size="11.5">• 127.0.0.1:7447 鎖定（拒絕裸連）</text>
+                <text x="676" y="151" fill="${txtSub}" font-size="11.5">• 未認證 / 錯密碼回 401 Unauthorized</text>
+                <text x="676" y="169" fill="${txtSub}" font-size="11.5">• 僅 --allow 白名單 Topic 跨 Pod 互通</text>
+              </g>
+
+              <!-- Node 4: dio Pod -->
+              <g class="topo-node ${sel === 'dio' ? 'selected' : ''}" data-node="dio">
+                <rect class="node-box" x="356" y="248" width="266" height="148" rx="14"
+                      fill="${sel === 'dio' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
+                      stroke="${sel === 'dio' ? '#34d399' : strokeDefault}" stroke-width="${sel === 'dio' ? '2.5' : '1.4'}"/>
+                <rect x="372" y="262" width="166" height="20" rx="6" fill="rgba(52,211,153,0.18)"/>
+                <text x="455" y="276" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">GFX + GPU • DOMAIN=0</text>
+                <text x="372" y="303" fill="${txtMain}" font-size="14.5" font-weight="700">dio Pod（GPU 開發環境）</text>
+                <text x="372" y="323" fill="${txtSub}" font-size="11">• Fast DDS 鎖 127.0.0.1 + SHM</text>
+                <text x="372" y="341" fill="${txtSub}" font-size="11">• Selkies NVENC + sshd (:2222)</text>
+                <text x="372" y="359" fill="${txtSub}" font-size="11">• mig-podman 內層零設定互通</text>
+                <text x="372" y="377" fill="${txtSub}" font-size="11">• 私有 /private/* 絕不外洩</text>
+              </g>
+
+              <!-- Node 5: alice Pod (Spacious multi-line layout — fixes original border crowding!) -->
+              <g class="topo-node ${sel === 'alice' ? 'selected' : ''}" data-node="alice">
+                <rect class="node-box" x="660" y="248" width="264" height="148" rx="14"
+                      fill="${sel === 'alice' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
+                      stroke="${sel === 'alice' ? '#fb7185' : strokeDefault}" stroke-width="${sel === 'alice' ? '2.5' : '1.4'}"/>
+                <rect x="676" y="262" width="178" height="20" rx="6" fill="rgba(251,113,133,0.18)"/>
+                <text x="765" y="276" text-anchor="middle" fill="#fb7185" font-size="10.5" font-weight="700">純 CPU gpu-none • DOMAIN=0</text>
+                <text x="676" y="303" fill="${txtMain}" font-size="14.5" font-weight="700">alice Pod（純 CPU 環境）</text>
+                <text x="676" y="323" fill="${txtSub}" font-size="11">• Fast DDS 鎖 127.0.0.1（封鎖 eth0）</text>
+                <text x="676" y="341" fill="${txtSub}" font-size="11">• 自動清除 gpu.capability/rtx-gfx</text>
+                <text x="676" y="359" fill="${txtSub}" font-size="11">• Mesa llvmpipe 軟體渲染桌面</text>
+                <text x="676" y="377" fill="${txtSub}" font-size="11">• 經 Zenoh Hub 與 dio 雙向互通</text>
+              </g>
+
+              <!-- Legend Note on left bottom -->
+              <g>
+                <rect x="22" y="248" width="256" height="148" rx="14" fill="${isDark ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.85)'}" stroke="${strokeDefault}" stroke-width="1"/>
+                <text x="38" y="274" fill="${txtMain}" font-size="12.5" font-weight="700">V5 隔離設計原則</text>
+                <text x="38" y="298" fill="${txtSub}" font-size="11">1. 全體統一 ROS_DOMAIN_ID=0，</text>
+                <text x="50" y="314" fill="${txtSub}" font-size="11">免除開發者手動切換 Domain。</text>
+                <text x="38" y="338" fill="${txtSub}" font-size="11">2. fastdds.xml 硬鎖本機介面，</text>
+                <text x="50" y="354" fill="${txtSub}" font-size="11">預設跨 Pod 100% 物理隔離。</text>
+                <text x="38" y="378" fill="${txtSub}" font-size="11">3. 跨 Pod 僅走認證 Zenoh 白名單。</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderNodeInspector() {
+      const n = TOPO_NODES[state.selectedNode] || TOPO_NODES.dio;
+      return `
+        <div class="mt-4 rounded-xl p-4 sm:p-5 surface-subtle">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2.5">
+              <span class="w-3 h-3 rounded-full" style="background-color: ${n.color};"></span>
+              <h3 class="font-bold text-base">${escapeHtml(n.title)}</h3>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold"
+                  style="background-color: var(--bg-card); border: 1px solid var(--border-color); color: ${n.color};">
+              ${escapeHtml(n.badge)}
+            </span>
+          </div>
+          <p class="text-sm mb-3 leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(n.summary)}</p>
+          <ul class="space-y-1.5 text-sm" style="color: var(--text-secondary);">
+            ${n.specs.map(s => `
+              <li class="flex items-start gap-2">
+                <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 mt-0.5" style="color: ${n.color};"></i>
+                <span>${escapeHtml(s)}</span>
+              </li>
+            `).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    function renderOverviewPage() {
+      return `
+        <!-- Hero -->
+        <section class="card p-6 sm:p-8 relative overflow-hidden">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-4"
+               style="background-color: var(--accent-soft); color: var(--accent);">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>Robot-Infra v5 官方技術架構與操作手冊</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+            Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台
+          </h1>
+          <p class="mt-3 text-sm sm:text-base leading-relaxed max-w-3xl" style="color: var(--text-secondary);">
+            Ubuntu 24.04 + Selkies v2.2.1 EGL/Software 桌面 + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（<code>127.0.0.1 + SHM</code>，跨 Pod 全 Domain 隔離）+ 受控 Zenoh 跨 Pod 橋接（Basic Auth + <code>--allow</code> 白名單）+ Rootless Podman + WebSocket SSH + Prometheus &amp; Grafana。
+          </p>
+
+          <!-- Badges -->
+          <div class="mt-5 flex flex-wrap gap-2">
+            <span class="px-3 py-1 rounded-full text-xs font-medium surface-subtle">Docker Hub: <code>fritingo/robot-infra:v5</code></span>
+            <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--emerald-soft); color: var(--emerald);">Helm 100% 單一 Namespace 隔離</span>
+            <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--indigo-soft); color: var(--indigo);">GPU GFX + 純 CPU 混部彈性</span>
+            <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--amber-soft); color: var(--amber);">ROS_DOMAIN_ID=0 統一 + 跨 Pod 隔離</span>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="mt-6 flex flex-wrap gap-3">
+            <button type="button" data-nav="minimal-start"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity"
+                    style="background-color: var(--accent);">
+              <i data-lucide="rocket" class="w-4 h-4"></i>
+              <span>前往最小啟動方案</span>
+            </button>
+            <button type="button" data-nav="project-structure"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity">
+              <i data-lucide="folder-tree" class="w-4 h-4" style="color: var(--indigo);"></i>
+              <span>專案資料夾與開關指南</span>
+            </button>
+            <button type="button" data-nav="verification"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity">
+              <i data-lucide="shield-check" class="w-4 h-4" style="color: var(--emerald);"></i>
+              <span>端對端 7 大驗證關卡</span>
+            </button>
+            <a href="https://github.com/Fritingo/robot-infra" target="_blank" rel="noopener noreferrer"
+               class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity">
+              <i data-lucide="github" class="w-4 h-4"></i>
+              <span>GitHub 原始碼</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- Section 1: Interactive Architecture Topology -->
+        <section class="mt-8 card p-5 sm:p-6">
+          <div class="flex items-center gap-2.5 mb-4">
+            <i data-lucide="network" class="w-5 h-5" style="color: var(--accent);"></i>
+            <h2 class="text-lg sm:text-xl font-bold">1. 系統總架構拓撲（互動檢視）</h2>
+          </div>
+          ${renderTopologySvg()}
+          ${renderNodeInspector()}
+        </section>
+
+        <!-- Section 2: Core Components Table + Principle / Usage / Key Config Inspector -->
+        <section id="coreComponentsSection" class="mt-8 card p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="boxes" class="w-5 h-5" style="color: var(--accent);"></i>
+              <h2 class="text-lg sm:text-xl font-bold">2. 核心元件功能定位、運作原理與配置關鍵</h2>
+            </div>
+            <button id="toggleAllCompsBtn" type="button"
+                    class="px-3 py-1.5 rounded-xl text-xs font-medium surface-subtle hover:opacity-85 transition-opacity">
+              ${state.showAllComps ? '切換為單一元件檢視' : '全部展開比較（5 個元件）'}
+            </button>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border mb-5" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">核心元件</th>
+                  <th class="px-4 py-3">功能定位</th>
+                  <th class="px-4 py-3">V5 強化亮點</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${CORE_COMPONENTS.map(c => {
+                  const active = !state.showAllComps && state.selectedComp === c.id;
+                  return `
+                    <tr data-select-comp="${c.id}" class="cursor-pointer"
+                        style="${active ? 'background-color: var(--accent-soft);' : ''}">
+                      <td class="px-4 py-3.5 font-semibold whitespace-nowrap" style="color: ${active ? 'var(--accent)' : 'var(--text-primary)'};">
+                        <span class="inline-flex items-center gap-2">
+                          <i data-lucide="${c.icon}" class="w-4 h-4" style="color: ${c.color};"></i>
+                          <span>${escapeHtml(c.name)}</span>
+                        </span>
+                      </td>
+                      <td class="px-4 py-3.5">${escapeHtml(c.role)}</td>
+                      <td class="px-4 py-3.5">${escapeHtml(c.v5)}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          ${!state.showAllComps ? `
+            <div class="flex flex-wrap gap-2 mb-4">
+              ${CORE_COMPONENTS.map(c => `
+                <button type="button" data-select-comp="${c.id}"
+                        class="tab-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs ${state.selectedComp === c.id ? 'active' : ''}">
+                  <i data-lucide="${c.icon}" class="w-3.5 h-3.5"></i>
+                  <span>${escapeHtml(c.name)}</span>
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <div class="space-y-4">
+            ${(state.showAllComps ? CORE_COMPONENTS : [CORE_COMPONENTS.find(c => c.id === state.selectedComp) || CORE_COMPONENTS[0]]).map(c => `
+              <div class="rounded-2xl border p-5 space-y-4" style="border-color: var(--border-strong); background-color: var(--bg-subtle);">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-9 h-9 rounded-xl flex items-center justify-center"
+                          style="background-color: var(--bg-card); border: 1px solid var(--border-color); color: ${c.color};">
+                      <i data-lucide="${c.icon}" class="w-4 h-4"></i>
+                    </span>
+                    <div>
+                      <h3 class="font-bold text-base" style="color: var(--text-primary);">${escapeHtml(c.name)}</h3>
+                      <div class="text-xs" style="color: var(--text-muted);">${escapeHtml(c.role)}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div class="rounded-xl p-4" style="background-color: var(--bg-card); border: 1px solid var(--border-color);">
+                    <div class="text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5" style="color: var(--accent);">
+                      <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+                      <span>元件運作原理</span>
+                    </div>
+                    <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(c.principle)}</p>
+                  </div>
+
+                  <div class="rounded-xl p-4" style="background-color: var(--bg-card); border: 1px solid var(--border-color);">
+                    <div class="text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5" style="color: var(--amber);">
+                      <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                      <span>配置關鍵</span>
+                    </div>
+                    <ul class="space-y-2 text-xs sm:text-sm" style="color: var(--text-secondary);">
+                      ${c.keyConfigs.map(cfg => `
+                        <li class="flex items-start gap-2">
+                          <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 mt-0.5" style="color: ${c.color};"></i>
+                          <div>
+                            <code>${escapeHtml(cfg.key)}</code>
+                            <span class="block mt-0.5" style="color: var(--text-muted);">${escapeHtml(cfg.note)}</span>
+                          </div>
+                        </li>
+                      `).join('')}
+                    </ul>
+                  </div>
+                </div>
+
+                <div class="rounded-xl p-4" style="background-color: var(--bg-card); border: 1px solid var(--border-color);">
+                  <div class="text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5" style="color: var(--emerald);">
+                    <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                    <span>如何使用</span>
+                  </div>
+                  <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(c.howToUse)}</p>
+                  ${renderCodeBlock(c.name + ' 使用範例', c.cmd, 'bash', 'comp_cmd_' + c.id)}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <!-- Section 3: Chapter Navigation Grid -->
+        <section class="mt-8">
+          <div class="flex items-center gap-2.5 mb-4">
+            <i data-lucide="compass" class="w-5 h-5" style="color: var(--accent);"></i>
+            <h2 class="text-lg sm:text-xl font-bold">3. 快速章節導覽</h2>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${CHAPTERS.slice(1).map(ch => `
+              <button type="button" data-nav="${ch.id}"
+                      class="card p-5 text-left hover:translate-y-[-2px] transition-all group">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl"
+                        style="background-color: var(--accent-soft); color: var(--accent);">
+                    <i data-lucide="${ch.icon}" class="w-4 h-4"></i>
+                  </span>
+                  <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-full surface-subtle" style="color: var(--text-muted);">Ch ${ch.num}</span>
+                </div>
+                <div class="font-bold text-sm mb-1.5 group-hover:underline" style="color: var(--text-primary);">${escapeHtml(ch.num + '. ' + ch.short)}</div>
+                <p class="text-xs leading-relaxed" style="color: var(--text-muted);">${escapeHtml(ch.desc)}</p>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderMinimalStartPage() {
+      const activeBlocks = MINIMAL_COMMANDS[state.minimalTab] || MINIMAL_COMMANDS.docker;
+      return `
+        <section class="card p-6 sm:p-8">
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 02 · Quickstart</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">2. 所有最小啟動方案（Minimal Start）</h1>
+          <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
+            依你的環境選擇最適合的最小啟動方式：本機 Docker、單節點 kubeadm K8s、Helm Chart、Kustomize 或純內網離線環境。
+          </p>
+        </section>
+
+        <!-- Plan Overview Table -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h2 class="text-lg font-bold flex items-center gap-2">
+              <i data-lucide="list-checks" class="w-5 h-5" style="color: var(--accent);"></i>
+              <span>方案總覽與適用場景</span>
+            </h2>
+            <span class="text-xs" style="color: var(--text-muted);">點擊任一列可直接切換至對應指令</span>
+          </div>
+          <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">啟動方案</th>
+                  <th class="px-4 py-3">前置需求</th>
+                  <th class="px-4 py-3">適用情境</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${MINIMAL_PLANS.map(p => `
+                  <tr data-select-minimal="${p.id}" class="cursor-pointer ${state.minimalTab === p.id ? 'font-medium' : ''}"
+                      style="${state.minimalTab === p.id ? 'background-color: var(--accent-soft);' : ''}">
+                    <td class="px-4 py-3 font-semibold whitespace-nowrap" style="color: ${state.minimalTab === p.id ? 'var(--accent)' : 'var(--text-primary)'};">${escapeHtml(p.name)}</td>
+                    <td class="px-4 py-3">${escapeHtml(p.prereq)}</td>
+                    <td class="px-4 py-3">${escapeHtml(p.scene)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Command Tabs -->
+        <section id="minimalCommandsSection" class="mt-6 card p-5 sm:p-6">
+          <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
+            <i data-lucide="terminal" class="w-5 h-5" style="color: var(--accent);"></i>
+            <span>各方案完整可複製指令</span>
+          </h2>
+          <div class="flex flex-wrap gap-2 mb-5">
+            ${MINIMAL_PLANS.map(p => `
+              <button type="button" data-minimal-tab="${p.id}"
+                      class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm ${state.minimalTab === p.id ? 'active' : ''}">
+                ${escapeHtml(p.label)}
+              </button>
+            `).join('')}
+          </div>
+          <div>
+            ${activeBlocks.map((b, idx) => renderCodeBlock(b.title, b.code, b.lang, `min_${state.minimalTab}_${idx}`)).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderK8sPage() {
+      const scopes = ['全部', '指定 Namespace', '單一使用者 Pod', '單一使用者 Svc', '本機維運腳本'];
+      const q = state.k8sSearch.trim().toLowerCase();
+      const filtered = K8S_MAP.filter(item => {
+        const matchScope = state.k8sScope === '全部' || item.scope === state.k8sScope;
+        const matchQuery = !q || (item.module + ' ' + item.files + ' ' + item.scope + ' ' + item.desc).toLowerCase().includes(q);
+        return matchScope && matchQuery;
+      });
+
+      const auditCode = `./deploy/verify-helm-namespace-scope.sh ns-audit-test
+# 預期輸出：
+# [OK] charts/robotics-infra (全功能開啟): 共 16 個資源，0 個 Cluster-Scoped，100% 鎖定 namespace=ns-audit-test
+# [OK] charts/selkies-user (dio + podman + monitoring): 共 7 個資源，0 個 Cluster-Scoped，100% 鎖定 namespace=ns-audit-test
+# [OK] charts/coturn-infra: 共 3 個資源，0 個 Cluster-Scoped，100% 鎖定 namespace=ns-audit-test
+# [PASS] 全部 Helm Charts 嚴格通過單一 Namespace (ns-audit-test) 隔離稽核！`;
+
+      return `
+        <section class="card p-6 sm:p-8">
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 03 · Kubernetes Architecture</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">3. K8s 各項功能與對應文件地圖 &amp; Helm Namespace 隔離保證</h1>
+          <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
+            明確標示每一項 Kubernetes 功能對應的專案檔案，並驗證 <code>helm install</code> 影響範圍 100% 僅限指定 Namespace。
+          </p>
+        </section>
+
+        <!-- Section 1: Isolation Guarantee -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <h2 class="text-lg font-bold mb-2 flex items-center gap-2">
+            <i data-lucide="shield" class="w-5 h-5" style="color: var(--emerald);"></i>
+            <span>Helm Install 影響範圍保證（0 Cluster-Scoped 資源）</span>
+          </h2>
+          ${renderCallout(
+            'emerald',
+            '嚴格隔離保證',
+            '本專案全部 3 個 Helm Chart（<code>charts/robotics-infra</code>、<code>charts/selkies-user</code>、<code>charts/coturn-infra</code>）的所有模板均已明確寫入 <code>namespace: {{ .Release.Namespace }}</code>，且 <strong>0 個 Cluster-Scoped 資源</strong>（不包含任何 Namespace、ClusterRole、ClusterRoleBinding、StorageClass、IngressClass、CRD 或 Webhook）。'
+          )}
+          ${renderCodeBlock('一鍵稽核全部 Helm Charts 是否 100% 僅影響指定 Namespace', auditCode, 'bash', 'k8s_audit_cmd')}
+          ${renderCallout(
+            'amber',
+            '節點共用資源提醒',
+            '<code>charts/selkies-user</code> 若使用預設 <code>webrtc-udp-mux</code> 會在節點開啟單一 UDP hostPort（預設 <code>50001</code>）；<code>charts/coturn-infra</code> 若啟用會使用 <code>hostNetwork: true</code>。叢集前置元件（<code>gpu-operator</code>、<code>local-path-provisioner</code>、<code>ingress-nginx</code>）皆獨立於本 Chart 之外，絕不會被本 Chart 覆寫。'
+          )}
+        </section>
+
+        <!-- Section 2: 17-item K8s Feature Map -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h2 class="text-lg font-bold flex items-center gap-2">
+              <i data-lucide="map" class="w-5 h-5" style="color: var(--accent);"></i>
+              <span>K8s 全功能 ↔ 對應專案檔案完整地圖</span>
+            </h2>
+            <span class="text-xs font-mono px-2.5 py-1 rounded-full surface-subtle" style="color: var(--text-muted);">
+              顯示 ${filtered.length} / ${K8S_MAP.length} 筆
+            </span>
+          </div>
+
+          <!-- Search + Scope Filter -->
+          <div class="flex flex-col gap-3 mb-4">
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+              <input id="k8sSearchInput" type="text" value="${escapeHtml(state.k8sSearch)}"
+                     placeholder="即時搜尋模組、檔案路徑或關鍵字（例如：zenoh、mig、apparmor、seccomp、monitoring）..."
+                     class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm surface-subtle outline-none focus:ring-2 focus:ring-sky-500/40"
+                     style="color: var(--text-primary);" />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${scopes.map(sc => `
+                <button type="button" data-k8s-scope="${escapeHtml(sc)}"
+                        class="chip-btn px-3 py-1 rounded-full text-xs ${state.k8sScope === sc ? 'active' : ''}">
+                  ${escapeHtml(sc)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">K8s 功能模組</th>
+                  <th class="px-4 py-3">對應專案檔案</th>
+                  <th class="px-4 py-3 whitespace-nowrap">影響範圍</th>
+                  <th class="px-4 py-3">預設狀態 / 說明</th>
+                </tr>
+              </thead>
+              <tbody id="k8sTableBody">
+                ${filtered.length ? filtered.map(item => `
+                  <tr>
+                    <td class="px-4 py-3 font-semibold whitespace-nowrap" style="color: var(--text-primary);">${escapeHtml(item.module)}</td>
+                    <td class="px-4 py-3"><code>${escapeHtml(item.files)}</code></td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                      <span class="px-2 py-0.5 rounded-md text-xs font-medium surface-subtle">${escapeHtml(item.scope)}</span>
+                    </td>
+                    <td class="px-4 py-3">${escapeHtml(item.desc)}</td>
+                  </tr>
+                `).join('') : `
+                  <tr>
+                    <td colspan="4" class="px-4 py-8 text-center" style="color: var(--text-muted);">
+                      找不到符合「${escapeHtml(state.k8sSearch)}」的模組，請嘗試其他關鍵字或重置篩選。
+                    </td>
+                  </tr>
+                `}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderOperationsPage() {
+      const current = OPS_CONTENT[state.opsTab] || OPS_CONTENT.kubectl;
+      return `
+        <section class="card p-6 sm:p-8">
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 04 · Operations</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">4. 各環境操作與測試指令大全</h1>
+          <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
+            涵蓋 <code>kubectl</code>、<code>ros2</code>、<code>Selkies</code>（含 WebSocket SSH 與 WebRTC UDP Mux 檢查）及 <code>Podman</code> 容器運行完整指令。
+          </p>
+        </section>
+
+        <section class="mt-6 card p-5 sm:p-6">
+          <div class="flex flex-wrap gap-2 mb-5">
+            ${OPS_TABS.map(t => `
+              <button type="button" data-ops-tab="${t.id}"
+                      class="tab-btn inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm ${state.opsTab === t.id ? 'active' : ''}">
+                <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+                <span>${escapeHtml(t.label)}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          ${current.callout ? renderCallout(current.callout.tone, current.callout.title, current.callout.body) : ''}
+
+          <div>
+            ${current.blocks.map((b, i) => renderCodeBlock(b.title, b.code, b.lang, `ops_${state.opsTab}_${i}`)).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderVerificationPage() {
+      const doneCount = Object.values(state.gatesChecked).filter(Boolean).length;
+      const pct = Math.round((doneCount / VERIFICATION_GATES.length) * 100);
+
+      return `
+        <section class="card p-6 sm:p-8">
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 05 · End-to-End Verification</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">5. 端對端功能驗證（Verification）指南</h1>
+          <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
+            逐項驗證 Helm Namespace 隔離、Ingress 443、GPU/CPU 混部、WebSocket SSH、ROS 2 隔離與 Podman 跨 Pod 互通。
+          </p>
+        </section>
+
+        <!-- Interactive 7-Gate Checklist -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-lg font-bold flex items-center gap-2">
+                <i data-lucide="clipboard-check" class="w-5 h-5" style="color: var(--emerald);"></i>
+                <span>7 大驗證關卡與預期輸出（可勾選追蹤進度）</span>
+              </h2>
+              <p class="text-xs mt-1" style="color: var(--text-muted);">實際部署測試時，可點擊各關卡勾選完成狀態（自動暫存於瀏覽器）。</p>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-xs font-semibold px-3 py-1 rounded-full"
+                    style="background-color: var(--emerald-soft); color: var(--emerald);">
+                ${doneCount} / ${VERIFICATION_GATES.length} 關卡已驗證 (${pct}%)
+              </span>
+              <button id="resetGatesBtn" type="button" class="text-xs px-2.5 py-1 rounded-lg surface-subtle hover:opacity-85">
+                重設進度
+              </button>
+            </div>
+          </div>
+
+          <!-- Progress bar -->
+          <div class="w-full h-2 rounded-full overflow-hidden mb-5" style="background-color: var(--bg-subtle);">
+            <div class="h-full rounded-full transition-all duration-300" style="width: ${pct}%; background-color: var(--emerald);"></div>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 w-12 text-center">通過</th>
+                  <th class="px-4 py-3 whitespace-nowrap">關卡</th>
+                  <th class="px-4 py-3 whitespace-nowrap">驗證目標</th>
+                  <th class="px-4 py-3">預期結果</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${VERIFICATION_GATES.map(g => {
+                  const checked = !!state.gatesChecked[g.id];
+                  return `
+                    <tr data-toggle-gate="${g.id}" class="cursor-pointer" style="${checked ? 'background-color: var(--emerald-soft);' : ''}">
+                      <td class="px-4 py-3.5 text-center">
+                        <input type="checkbox" data-gate-checkbox="${g.id}" ${checked ? 'checked' : ''}
+                               aria-label="標記 ${g.gate} 已通過"
+                               class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+                      </td>
+                      <td class="px-4 py-3.5 font-bold whitespace-nowrap" style="color: ${checked ? 'var(--emerald)' : 'var(--accent)'};">${escapeHtml(g.gate)}</td>
+                      <td class="px-4 py-3.5 font-semibold whitespace-nowrap" style="color: var(--text-primary);">${escapeHtml(g.target)}</td>
+                      <td class="px-4 py-3.5">${escapeHtml(g.expected)}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Automation Script -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <h2 class="text-lg font-bold mb-2 flex items-center gap-2">
+            <i data-lucide="play-circle" class="w-5 h-5" style="color: var(--accent);"></i>
+            <span>一鍵執行 Gate 2 / 3 / 5 / 6 / 7 自動化驗證指令</span>
+          </h2>
+          ${renderCodeBlock('端對端自動化驗證腳本（Gate 2 / 3 / 5 / 6 / 7）', VERIFICATION_SCRIPT, 'bash', 'verify_all_cmd')}
+        </section>
+      `;
+    }
+
+    function renderTroubleshootingPage() {
+      const cats = ['全部', '網路與 Ingress', 'ROS 2 與隔離', 'GPU / Podman / 權限', '系統維運'];
+      const q = state.troubleSearch.trim().toLowerCase();
+      const filtered = TROUBLESHOOTING.filter(t => {
+        const matchCat = state.troubleCat === '全部' || t.cat === state.troubleCat;
+        const matchQ = !q || (t.title + ' ' + t.cause + ' ' + t.fix + ' ' + t.cat).toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      return `
+        <section class="card p-6 sm:p-8">
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 06 · Lessons &amp; Troubleshooting</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">6. 實戰嘗試紀錄與排解大全（10 大真實踩坑與解法）</h1>
+          <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
+            完整記錄在 RTX 4070 Ti SUPER + Ubuntu 24.04 + kubeadm K8s v1.31 單節點環境實際嘗試與驗證過的問題、根因與永久解法。
+          </p>
+        </section>
+
+        <section class="mt-6 card p-5 sm:p-6">
+          <!-- Controls -->
+          <div class="flex flex-col sm:flex-row gap-3 mb-4">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+              <input id="troubleSearchInput" type="text" value="${escapeHtml(state.troubleSearch)}"
+                     placeholder="搜尋錯誤訊息、元件或關鍵字（例如：swap、401、hairpin、proc、xbel、6443）..."
+                     class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm surface-subtle outline-none focus:ring-2 focus:ring-sky-500/40"
+                     style="color: var(--text-primary);" />
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="expandAllTroubleBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-medium surface-subtle hover:opacity-85">全部展開</button>
+              <button id="collapseAllTroubleBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-medium surface-subtle hover:opacity-85">全部收合</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+            <div class="flex flex-wrap gap-2">
+              ${cats.map(c => `
+                <button type="button" data-trouble-cat="${escapeHtml(c)}"
+                        class="chip-btn px-3 py-1 rounded-full text-xs ${state.troubleCat === c ? 'active' : ''}">
+                  ${escapeHtml(c)}
+                </button>
+              `).join('')}
+            </div>
+            <span class="text-xs font-mono" style="color: var(--text-muted);">共 ${filtered.length} / ${TROUBLESHOOTING.length} 筆</span>
+          </div>
+
+          <div class="space-y-3">
+            ${filtered.length ? filtered.map(item => {
+              const isOpen = state.expandedTroubles.has(item.id);
+              return `
+                <div class="rounded-xl border overflow-hidden transition-colors" style="border-color: ${isOpen ? 'var(--border-strong)' : 'var(--border-color)'}; background-color: var(--bg-subtle);">
+                  <button type="button" data-toggle-trouble="${item.id}"
+                          class="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 hover:opacity-95">
+                    <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+                      <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0"
+                            style="background-color: var(--accent-soft); color: var(--accent);">${escapeHtml(item.cat)}</span>
+                      <span class="font-semibold text-sm sm:text-[15px]" style="color: var(--text-primary);">${escapeHtml(item.title)}</span>
+                    </div>
+                    <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-4 h-4 shrink-0" style="color: var(--text-muted);"></i>
+                  </button>
+                  ${isOpen ? `
+                    <div class="px-4 pb-4 pt-2 border-t space-y-2.5 text-sm leading-relaxed" style="border-color: var(--border-color); background-color: var(--bg-card);">
+                      <div class="flex items-start gap-2">
+                        <span class="px-2 py-0.5 rounded text-xs font-semibold shrink-0 mt-0.5"
+                              style="background-color: var(--rose-soft); color: var(--rose);">根因</span>
+                        <span style="color: var(--text-secondary);">${escapeHtml(item.cause)}</span>
+                      </div>
+                      <div class="flex items-start gap-2">
+                        <span class="px-2 py-0.5 rounded text-xs font-semibold shrink-0 mt-0.5"
+                              style="background-color: var(--emerald-soft); color: var(--emerald);">解法</span>
+                        <span style="color: var(--text-primary);">${escapeHtml(item.fix)}</span>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('') : `
+              <div class="py-10 text-center text-sm" style="color: var(--text-muted);">
+                找不到符合條件的排解紀錄。
+              </div>
+            `}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderReferencePage() {
+      const cats = ['全部', 'ROS 2 & DDS', 'Zenoh Hub', 'Selkies', 'K8s & GPU'];
+      const q = state.paramSearch.trim().toLowerCase();
+      const filtered = PARAMETERS.filter(p => {
+        const matchCat = state.paramCat === '全部' || p.cat === state.paramCat;
+        const matchQ = !q || (p.name + ' ' + p.def + ' ' + p.desc + ' ' + p.cat).toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      return `
+        <section class="card p-6 sm:p-8">
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 07 · Reference &amp; Security</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">7. 全平台可控參數字典・安全基線與 CVE 報告</h1>
+          <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
+            支援即時篩選的核心環境變數與 Helm 參數、安全基線控制及 Trivy CVE 修補摘要。
+          </p>
+        </section>
+
+        <!-- Parameters Dictionary -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h2 class="text-lg font-bold flex items-center gap-2">
+              <i data-lucide="sliders" class="w-5 h-5" style="color: var(--accent);"></i>
+              <span>全平台可控參數（即時篩選）</span>
+            </h2>
+            <span class="text-xs font-mono px-2.5 py-1 rounded-full surface-subtle" style="color: var(--text-muted);">
+              顯示 ${filtered.length} / ${PARAMETERS.length} 筆 · 點擊參數名稱可複製
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-3 mb-4">
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+              <input id="paramSearchInput" type="text" value="${escapeHtml(state.paramSearch)}"
+                     placeholder="篩選參數名稱、預設值或說明（例如：FASTDDS、ROS_、SELKIES_、rosZenohHub）..."
+                     class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm surface-subtle outline-none focus:ring-2 focus:ring-sky-500/40"
+                     style="color: var(--text-primary);" />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              ${cats.map(c => `
+                <button type="button" data-param-cat="${escapeHtml(c)}"
+                        class="chip-btn px-3 py-1 rounded-full text-xs ${state.paramCat === c ? 'active' : ''}">
+                  ${escapeHtml(c)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">參數名稱</th>
+                  <th class="px-4 py-3 whitespace-nowrap">預設值</th>
+                  <th class="px-4 py-3 whitespace-nowrap">分類</th>
+                  <th class="px-4 py-3">說明</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.length ? filtered.map(p => `
+                  <tr>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                      <button type="button" data-copy-literal="${escapeHtml(p.name)}"
+                              title="點擊複製參數名稱"
+                              class="hover:underline text-left">
+                        <code>${escapeHtml(p.name)}</code>
+                      </button>
+                    </td>
+                    <td class="px-4 py-3 whitespace-nowrap"><code>${escapeHtml(p.def)}</code></td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                      <span class="px-2 py-0.5 rounded-md text-xs font-medium surface-subtle">${escapeHtml(p.cat)}</span>
+                    </td>
+                    <td class="px-4 py-3">${escapeHtml(p.desc)}</td>
+                  </tr>
+                `).join('') : `
+                  <tr>
+                    <td colspan="4" class="px-4 py-8 text-center" style="color: var(--text-muted);">
+                      找不到符合條件的參數。
+                    </td>
+                  </tr>
+                `}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Security Baseline & Trivy CVE -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
+            <i data-lucide="shield-alert" class="w-5 h-5" style="color: var(--emerald);"></i>
+            <span>安全基線與 Trivy CVE 修補</span>
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            ${SECURITY_METRICS.map(m => `
+              <div class="rounded-xl p-4 surface-subtle flex flex-col justify-between">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-semibold" style="color: var(--text-muted);">${escapeHtml(m.label)}</span>
+                  <span class="w-8 h-8 rounded-lg flex items-center justify-center" style="background-color: ${m.bg}; color: ${m.color};">
+                    <i data-lucide="${m.icon}" class="w-4 h-4"></i>
+                  </span>
+                </div>
+                <div class="text-2xl font-extrabold tracking-tight" style="color: ${m.color};">${escapeHtml(m.value)}</div>
+                <div class="text-xs mt-1.5 leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(m.detail)}</div>
+              </div>
+            `).join('')}
+          </div>
+
+          ${renderCallout(
+            'blue',
+            'v5 版本演進與儲存庫文件對照提醒',
+            'Robot-Infra v5 預設 RMW 已全面採用 <code>Fast DDS (rmw_fastrtps_cpp)</code> 搭配 <code>/etc/ros/fastdds.xml</code> 本機鎖定，以及 <code>rosZenohHub</code> 認證橋接（取代早期 v3 README 與 GitHub About 欄位中提及的 CycloneDDS 敘述）。建議同步更新儲存庫 About 與舊版 <code>project-overview.html</code> 以保持全站一致。'
+          )}
+        </section>
+      `;
+    }
+
+
+    function renderProjectStructurePage() {
+      const layers = ['全部', 'K8s 部署與維運', '容器內設定與服務', '監控與中繼', 'CI/CD・文件與根目錄'];
+      const q = state.folderSearch.trim().toLowerCase();
+      const filtered = PROJECT_FOLDERS.filter(f => {
+        const matchLayer = state.folderLayer === '全部' || f.layer === state.folderLayer;
+        const toggleText = f.toggles.map(t => t.key + ' ' + t.def + ' ' + t.how).join(' ');
+        const hay = (f.name + ' ' + f.layer + ' ' + f.badge + ' ' + f.summary + ' ' + f.files.join(' ') + ' ' + f.howToUse + ' ' + toggleText).toLowerCase();
+        const matchQ = !q || hay.includes(q);
+        return matchLayer && matchQ;
+      });
+
+      return `
+        <section class="card p-6 sm:p-8">
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 08 · Repository Directory Guide</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">8. 專案資料夾職責、使用方式與開關指南</h1>
+          <p class="mt-2.5 text-sm sm:text-base leading-relaxed" style="color: var(--text-secondary);">
+            完整盤點 <code>Fritingo/robot-infra</code>（<code>main</code> 分支）中全部 10 個資料夾與根目錄主要檔案的負責內容、包含檔案、實際操作方式以及對應的開啟／關閉開關。
+          </p>
+        </section>
+
+        <!-- Quick Summary Table -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 class="text-lg font-bold flex items-center gap-2">
+              <i data-lucide="folder-kanban" class="w-5 h-5" style="color: var(--accent);"></i>
+              <span>全專案目錄分工速查表</span>
+            </h2>
+            <span class="text-xs" style="color: var(--text-muted);">點擊任一資料夾列，立即展開並跳轉至完整開關說明</span>
+          </div>
+          <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">資料夾 / 檔案</th>
+                  <th class="px-4 py-3 whitespace-nowrap">所屬層級</th>
+                  <th class="px-4 py-3">核心職責與功能</th>
+                  <th class="px-4 py-3 whitespace-nowrap">主要開關方式</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${PROJECT_FOLDERS.map(f => `
+                  <tr data-jump-folder="${f.id}" class="cursor-pointer">
+                    <td class="px-4 py-3 font-semibold whitespace-nowrap"><code>${escapeHtml(f.name)}</code></td>
+                    <td class="px-4 py-3 whitespace-nowrap">
+                      <span class="px-2 py-0.5 rounded-md text-xs font-medium surface-subtle">${escapeHtml(f.layer)}</span>
+                    </td>
+                    <td class="px-4 py-3">${escapeHtml(f.summary)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-xs font-medium" style="color: var(--accent);">${escapeHtml(f.toggles[0].key.split(':')[0])} 等 ${f.toggles.length} 項</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Searchable & Filterable Detailed Cards -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row gap-3 mb-4">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+              <input id="folderSearchInput" type="text" value="${escapeHtml(state.folderSearch)}"
+                     placeholder="搜尋資料夾、檔名、功能或開關名稱（例如：charts、k8s、supervisor、rosZenohHub、hibernate、gpu-none）..."
+                     class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm surface-subtle outline-none focus:ring-2 focus:ring-sky-500/40"
+                     style="color: var(--text-primary);" />
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="expandAllFoldersBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-medium surface-subtle hover:opacity-85">全部展開</button>
+              <button id="collapseAllFoldersBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-medium surface-subtle hover:opacity-85">全部收合</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
+            <div class="flex flex-wrap gap-2">
+              ${layers.map(ly => `
+                <button type="button" data-folder-layer="${escapeHtml(ly)}"
+                        class="chip-btn px-3 py-1 rounded-full text-xs ${state.folderLayer === ly ? 'active' : ''}">
+                  ${escapeHtml(ly)}
+                </button>
+              `).join('')}
+            </div>
+            <span class="text-xs font-mono" style="color: var(--text-muted);">顯示 ${filtered.length} / ${PROJECT_FOLDERS.length} 項</span>
+          </div>
+
+          <div class="space-y-4">
+            ${filtered.length ? filtered.map(f => {
+              const isOpen = state.expandedFolders.has(f.id);
+              return `
+                <div id="folder-card-${f.id}" class="rounded-2xl border overflow-hidden transition-colors"
+                     style="border-color: ${isOpen ? 'var(--border-strong)' : 'var(--border-color)'}; background-color: var(--bg-subtle);">
+                  <button type="button" data-toggle-folder="${f.id}"
+                          class="w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:opacity-95">
+                    <div class="flex items-start sm:items-center gap-3.5 min-w-0">
+                      <span class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                            style="background-color: var(--bg-card); border: 1px solid var(--border-color); color: ${f.color};">
+                        <i data-lucide="${f.icon}" class="w-5 h-5"></i>
+                      </span>
+                      <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-bold text-base font-mono" style="color: var(--text-primary);">${escapeHtml(f.name)}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                                style="background-color: var(--accent-soft); color: var(--accent);">${escapeHtml(f.layer)}</span>
+                          <span class="text-xs hidden sm:inline" style="color: var(--text-muted);">· ${escapeHtml(f.badge)}</span>
+                        </div>
+                        <p class="text-xs sm:text-sm mt-1 line-clamp-2" style="color: var(--text-secondary);">${escapeHtml(f.summary)}</p>
+                      </div>
+                    </div>
+                    <i data-lucide="${isOpen ? 'chevron-up' : 'chevron-down'}" class="w-5 h-5 shrink-0" style="color: var(--text-muted);"></i>
+                  </button>
+
+                  ${isOpen ? `
+                    <div class="px-5 pb-5 pt-4 border-t space-y-5" style="border-color: var(--border-color); background-color: var(--bg-card);">
+                      <!-- 1. Included files -->
+                      <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5" style="color: var(--text-muted);">
+                          <i data-lucide="files" class="w-3.5 h-3.5" style="color: var(--accent);"></i>
+                          <span>包含檔案與子目錄</span>
+                        </h3>
+                        <ul class="space-y-1.5 text-sm" style="color: var(--text-secondary);">
+                          ${f.files.map(fileDesc => `
+                            <li class="flex items-start gap-2">
+                              <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 mt-0.5" style="color: ${f.color};"></i>
+                              <span>${escapeHtml(fileDesc)}</span>
+                            </li>
+                          `).join('')}
+                        </ul>
+                      </div>
+
+                      <!-- 2. How to use -->
+                      <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5" style="color: var(--text-muted);">
+                          <i data-lucide="play" class="w-3.5 h-3.5" style="color: var(--emerald);"></i>
+                          <span>如何使用</span>
+                        </h3>
+                        <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(f.howToUse)}</p>
+                        ${renderCodeBlock(f.name + ' 常用操作指令', f.exampleCmd, 'bash', 'folder_cmd_' + f.id)}
+                      </div>
+
+                      <!-- 3. Enable / Disable Toggles -->
+                      <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider mb-2 flex items-center gap-1.5" style="color: var(--text-muted);">
+                          <i data-lucide="toggle-right" class="w-3.5 h-3.5" style="color: var(--amber);"></i>
+                          <span>如何開啟 / 關閉與功能控制</span>
+                        </h3>
+                        <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+                          <table class="data-table w-full text-left border-collapse text-xs sm:text-sm">
+                            <thead>
+                              <tr>
+                                <th class="px-3.5 py-2.5">開關參數 / 元件 / 操作</th>
+                                <th class="px-3.5 py-2.5 whitespace-nowrap">預設狀態</th>
+                                <th class="px-3.5 py-2.5">開啟與關閉方式說明</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              ${f.toggles.map(t => `
+                                <tr>
+                                  <td class="px-3.5 py-2.5 font-medium"><code>${escapeHtml(t.key)}</code></td>
+                                  <td class="px-3.5 py-2.5 whitespace-nowrap">
+                                    <span class="px-2 py-0.5 rounded text-xs font-mono surface-subtle">${escapeHtml(t.def)}</span>
+                                  </td>
+                                  <td class="px-3.5 py-2.5">${escapeHtml(t.how)}</td>
+                                </tr>
+                              `).join('')}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('') : `
+              <div class="py-10 text-center text-sm" style="color: var(--text-muted);">
+                找不到符合「${escapeHtml(state.folderSearch)}」的資料夾或開關項目。
+              </div>
+            `}
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // Global Search Index & Rendering
+    // =========================================================================
+    function buildSearchIndex() {
+      const items = [];
+      CHAPTERS.forEach(c => items.push({ type: '章節', title: c.title, sub: c.desc, page: c.id }));
+      K8S_MAP.forEach(m => items.push({ type: 'K8s 模組', title: m.module, sub: `${m.files} · ${m.desc}`, page: 'k8s-architecture', k8sQuery: m.module }));
+      PARAMETERS.forEach(p => items.push({ type: '參數', title: `${p.name} = ${p.def}`, sub: p.desc, page: 'reference', paramQuery: p.name }));
+      TROUBLESHOOTING.forEach(t => items.push({ type: '排解', title: t.title, sub: t.fix, page: 'troubleshooting', troubleId: t.id }));
+      MINIMAL_PLANS.forEach(p => items.push({ type: '最小啟動', title: p.name, sub: `${p.prereq} · ${p.scene}`, page: 'minimal-start', minimalTab: p.id }));
+      OPS_TABS.forEach(t => items.push({ type: '操作指令', title: t.label, sub: '第 4 章日常維運與測試指令', page: 'operations', opsTab: t.id }));
+      PROJECT_FOLDERS.forEach(f => items.push({ type: '專案資料夾', title: f.name + ' — ' + f.badge, sub: f.summary, page: 'project-structure', folderId: f.id }));
+      CORE_COMPONENTS.forEach(c => items.push({ type: '核心元件', title: c.name, sub: c.principle, page: 'overview', compId: c.id }));
+      return items;
+    }
+
+    const SEARCH_INDEX = buildSearchIndex();
+
+    function renderGlobalSearchResults() {
+      const box = document.getElementById('globalSearchResults');
+      if (!box) return;
+      const q = state.globalQuery.trim().toLowerCase();
+      const matches = q
+        ? SEARCH_INDEX.filter(it => (it.title + ' ' + it.sub + ' ' + it.type).toLowerCase().includes(q)).slice(0, 12)
+        : SEARCH_INDEX.slice(0, 7);
+
+      if (!matches.length) {
+        box.innerHTML = `<div class="py-10 text-center text-sm" style="color: var(--text-muted);">找不到與「${escapeHtml(state.globalQuery)}」相關的項目</div>`;
+        return;
+      }
+
+      box.innerHTML = matches.map((m, idx) => `
+        <button type="button" data-search-idx="${idx}"
+                class="search-result-item w-full px-3.5 py-2.5 rounded-xl text-left flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0"
+                    style="background-color: var(--accent-soft); color: var(--accent);">${escapeHtml(m.type)}</span>
+              <span class="font-semibold text-sm truncate" style="color: var(--text-primary);">${escapeHtml(m.title)}</span>
+            </div>
+            <div class="text-xs mt-1 truncate" style="color: var(--text-muted);">${escapeHtml(m.sub)}</div>
+          </div>
+          <i data-lucide="corner-down-left" class="w-4 h-4 shrink-0 mt-1" style="color: var(--text-muted);"></i>
+        </button>
+      `).join('');
+
+      box._matches = matches;
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    // =========================================================================
+    // Main Render Pipeline
+    // =========================================================================
+    function renderSidebar() {
+      const nav = document.getElementById('sidebarNavList');
+      if (!nav) return;
+      nav.innerHTML = CHAPTERS.map(ch => `
+        <button type="button" data-nav="${ch.id}"
+                class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-[13px] ${state.activePage === ch.id ? 'active' : ''}">
+          <i data-lucide="${ch.icon}" class="w-4 h-4 shrink-0"></i>
+          <span class="truncate">${escapeHtml(ch.num + '. ' + ch.short)}</span>
+        </button>
+      `).join('');
+    }
+
+    function renderPagination() {
+      const pag = document.getElementById('chapterPagination');
+      if (!pag) return;
+      const idx = CHAPTERS.findIndex(c => c.id === state.activePage);
+      const prev = idx > 0 ? CHAPTERS[idx - 1] : null;
+      const next = idx < CHAPTERS.length - 1 ? CHAPTERS[idx + 1] : null;
+
+      pag.innerHTML = `
+        <div>
+          ${prev ? `
+            <button type="button" data-nav="${prev.id}"
+                    class="w-full card p-4 text-left hover:translate-y-[-1px] transition-transform flex items-center gap-3">
+              <i data-lucide="arrow-left" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
+              <div class="min-w-0">
+                <div class="text-[11px] uppercase tracking-wider" style="color: var(--text-muted);">上一章</div>
+                <div class="text-sm font-semibold truncate">${escapeHtml(prev.num + '. ' + prev.short)}</div>
+              </div>
+            </button>
+          ` : ''}
+        </div>
+        <div>
+          ${next ? `
+            <button type="button" data-nav="${next.id}"
+                    class="w-full card p-4 text-right hover:translate-y-[-1px] transition-transform flex items-center justify-end gap-3">
+              <div class="min-w-0">
+                <div class="text-[11px] uppercase tracking-wider" style="color: var(--text-muted);">下一章</div>
+                <div class="text-sm font-semibold truncate">${escapeHtml(next.num + '. ' + next.short)}</div>
+              </div>
+              <i data-lucide="arrow-right" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
+            </button>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderApp(preserveFocusId = null) {
+      applyTheme();
+      renderSidebar();
+
+      const root = document.getElementById('pageRoot');
+      if (!root) return;
+
+      switch (state.activePage) {
+        case 'overview': root.innerHTML = renderOverviewPage(); break;
+        case 'minimal-start': root.innerHTML = renderMinimalStartPage(); break;
+        case 'k8s-architecture': root.innerHTML = renderK8sPage(); break;
+        case 'operations': root.innerHTML = renderOperationsPage(); break;
+        case 'verification': root.innerHTML = renderVerificationPage(); break;
+        case 'troubleshooting': root.innerHTML = renderTroubleshootingPage(); break;
+        case 'reference': root.innerHTML = renderReferencePage(); break;
+        case 'project-structure': root.innerHTML = renderProjectStructurePage(); break;
+        default: root.innerHTML = renderOverviewPage();
+      }
+
+      renderPagination();
+      if (window.lucide) window.lucide.createIcons();
+
+      if (preserveFocusId) {
+        const inp = document.getElementById(preserveFocusId);
+        if (inp) {
+          inp.focus();
+          const len = inp.value.length;
+          inp.setSelectionRange(len, len);
+        }
+      }
+    }
+
+    function navigateTo(pageId, scrollTop = true) {
+      if (!CHAPTERS.some(c => c.id === pageId)) pageId = 'overview';
+      state.activePage = pageId;
+      if (window.location.hash !== '#' + pageId) {
+        history.replaceState(null, '', '#' + pageId);
+      }
+      closeMobileSidebar();
+      renderApp();
+      if (scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openMobileSidebar() {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (sb) sb.classList.remove('-translate-x-full');
+      if (bd) bd.classList.remove('hidden');
+    }
+
+    function closeMobileSidebar() {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('sidebarBackdrop');
+      if (sb) sb.classList.add('-translate-x-full');
+      if (bd) bd.classList.add('hidden');
+    }
+
+    function openSearchModal() {
+      state.searchOpen = true;
+      const modal = document.getElementById('searchModal');
+      const inp = document.getElementById('globalSearchInput');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+      if (inp) {
+        inp.value = state.globalQuery;
+        setTimeout(() => inp.focus(), 20);
+      }
+      renderGlobalSearchResults();
+    }
+
+    function closeSearchModal() {
+      state.searchOpen = false;
+      const modal = document.getElementById('searchModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    // =========================================================================
+    // Event Delegation & Listeners
+    // =========================================================================
+    document.addEventListener('click', (e) => {
+      const navBtn = e.target.closest('[data-nav]');
+      if (navBtn) {
+        navigateTo(navBtn.dataset.nav);
+        return;
+      }
+
+      const topoNode = e.target.closest('[data-node]');
+      if (topoNode) {
+        state.selectedNode = topoNode.dataset.node;
+        renderApp();
+        return;
+      }
+
+      const compSel = e.target.closest('[data-select-comp]');
+      if (compSel) {
+        state.selectedComp = compSel.dataset.selectComp;
+        state.showAllComps = false;
+        renderApp();
+        return;
+      }
+
+      if (e.target.closest('#toggleAllCompsBtn')) {
+        state.showAllComps = !state.showAllComps;
+        renderApp();
+        return;
+      }
+
+      const copyBtn = e.target.closest('[data-copy-target]');
+      if (copyBtn) {
+        const targetEl = document.getElementById(copyBtn.dataset.copyTarget);
+        if (targetEl) copyText(targetEl.textContent, '指令已複製到剪貼簿');
+        return;
+      }
+
+      const copyLit = e.target.closest('[data-copy-literal]');
+      if (copyLit) {
+        copyText(copyLit.dataset.copyLiteral, `已複製參數：${copyLit.dataset.copyLiteral}`);
+        return;
+      }
+
+      const minTab = e.target.closest('[data-minimal-tab]');
+      if (minTab) {
+        state.minimalTab = minTab.dataset.minimalTab;
+        renderApp();
+        return;
+      }
+
+      const minRow = e.target.closest('[data-select-minimal]');
+      if (minRow) {
+        state.minimalTab = minRow.dataset.selectMinimal;
+        renderApp();
+        const sec = document.getElementById('minimalCommandsSection');
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      const k8sScope = e.target.closest('[data-k8s-scope]');
+      if (k8sScope) {
+        state.k8sScope = k8sScope.dataset.k8sScope;
+        renderApp();
+        return;
+      }
+
+      const opsTab = e.target.closest('[data-ops-tab]');
+      if (opsTab) {
+        state.opsTab = opsTab.dataset.opsTab;
+        renderApp();
+        return;
+      }
+
+      const gateToggle = e.target.closest('[data-toggle-gate]');
+      if (gateToggle) {
+        const gid = Number(gateToggle.dataset.toggleGate);
+        state.gatesChecked[gid] = !state.gatesChecked[gid];
+        try { localStorage.setItem('robot-infra-v5-gates', JSON.stringify(state.gatesChecked)); } catch (err) {}
+        renderApp();
+        return;
+      }
+
+      if (e.target.closest('#resetGatesBtn')) {
+        Object.keys(state.gatesChecked).forEach(k => { state.gatesChecked[k] = false; });
+        try { localStorage.setItem('robot-infra-v5-gates', JSON.stringify(state.gatesChecked)); } catch (err) {}
+        renderApp();
+        showToast('已重設驗證進度');
+        return;
+      }
+
+      const troubleCat = e.target.closest('[data-trouble-cat]');
+      if (troubleCat) {
+        state.troubleCat = troubleCat.dataset.troubleCat;
+        renderApp();
+        return;
+      }
+
+      const troubleToggle = e.target.closest('[data-toggle-trouble]');
+      if (troubleToggle) {
+        const tid = Number(troubleToggle.dataset.toggleTrouble);
+        if (state.expandedTroubles.has(tid)) state.expandedTroubles.delete(tid);
+        else state.expandedTroubles.add(tid);
+        renderApp();
+        return;
+      }
+
+      if (e.target.closest('#expandAllTroubleBtn')) {
+        TROUBLESHOOTING.forEach(t => state.expandedTroubles.add(t.id));
+        renderApp();
+        return;
+      }
+
+      if (e.target.closest('#collapseAllTroubleBtn')) {
+        state.expandedTroubles.clear();
+        renderApp();
+        return;
+      }
+
+      const paramCat = e.target.closest('[data-param-cat]');
+      if (paramCat) {
+        state.paramCat = paramCat.dataset.paramCat;
+        renderApp();
+        return;
+      }
+
+      const folderLayer = e.target.closest('[data-folder-layer]');
+      if (folderLayer) {
+        state.folderLayer = folderLayer.dataset.folderLayer;
+        renderApp();
+        return;
+      }
+
+      const folderToggle = e.target.closest('[data-toggle-folder]');
+      if (folderToggle) {
+        const fid = folderToggle.dataset.toggleFolder;
+        if (state.expandedFolders.has(fid)) state.expandedFolders.delete(fid);
+        else state.expandedFolders.add(fid);
+        renderApp();
+        return;
+      }
+
+      const jumpFolder = e.target.closest('[data-jump-folder]');
+      if (jumpFolder) {
+        const fid = jumpFolder.dataset.jumpFolder;
+        state.folderLayer = '全部';
+        state.folderSearch = '';
+        state.expandedFolders.add(fid);
+        renderApp();
+        const card = document.getElementById('folder-card-' + fid);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      if (e.target.closest('#expandAllFoldersBtn')) {
+        PROJECT_FOLDERS.forEach(f => state.expandedFolders.add(f.id));
+        renderApp();
+        return;
+      }
+
+      if (e.target.closest('#collapseAllFoldersBtn')) {
+        state.expandedFolders.clear();
+        renderApp();
+        return;
+      }
+
+      const searchItem = e.target.closest('[data-search-idx]');
+      if (searchItem) {
+        const box = document.getElementById('globalSearchResults');
+        const hit = box && box._matches ? box._matches[Number(searchItem.dataset.searchIdx)] : null;
+        if (hit) {
+          if (hit.k8sQuery) { state.k8sSearch = hit.k8sQuery; state.k8sScope = '全部'; }
+          if (hit.paramQuery) { state.paramSearch = hit.paramQuery; state.paramCat = '全部'; }
+          if (hit.troubleId) { state.expandedTroubles.add(hit.troubleId); state.troubleCat = '全部'; state.troubleSearch = ''; }
+          if (hit.minimalTab) state.minimalTab = hit.minimalTab;
+          if (hit.opsTab) state.opsTab = hit.opsTab;
+          if (hit.folderId) { state.folderLayer = '全部'; state.folderSearch = ''; state.expandedFolders.add(hit.folderId); }
+          if (hit.compId) { state.selectedComp = hit.compId; state.showAllComps = false; }
+          closeSearchModal();
+          navigateTo(hit.page);
+        }
+        return;
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'k8sSearchInput') {
+        state.k8sSearch = e.target.value;
+        renderApp('k8sSearchInput');
+      } else if (e.target.id === 'troubleSearchInput') {
+        state.troubleSearch = e.target.value;
+        renderApp('troubleSearchInput');
+      } else if (e.target.id === 'paramSearchInput') {
+        state.paramSearch = e.target.value;
+        renderApp('paramSearchInput');
+      } else if (e.target.id === 'folderSearchInput') {
+        state.folderSearch = e.target.value;
+        renderApp('folderSearchInput');
+      } else if (e.target.id === 'globalSearchInput') {
+        state.globalQuery = e.target.value;
+        renderGlobalSearchResults();
+      }
+    });
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      renderApp();
+    });
+
+    document.getElementById('mobileThemeBtn').addEventListener('click', () => {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      renderApp();
+    });
+
+    document.getElementById('mobileMenuBtn').addEventListener('click', openMobileSidebar);
+    document.getElementById('closeSidebarBtn').addEventListener('click', closeMobileSidebar);
+    document.getElementById('sidebarBackdrop').addEventListener('click', closeMobileSidebar);
+
+    document.getElementById('openSearchBtn').addEventListener('click', openSearchModal);
+    document.getElementById('mobileSearchBtn').addEventListener('click', openSearchModal);
+    document.getElementById('closeSearchBtn').addEventListener('click', closeSearchModal);
+
+    document.getElementById('searchModal').addEventListener('click', (e) => {
+      if (e.target.id === 'searchModal') closeSearchModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        state.searchOpen ? closeSearchModal() : openSearchModal();
+      } else if (e.key === '/' && !state.searchOpen && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+        openSearchModal();
+      } else if (e.key === 'Escape' && state.searchOpen) {
+        closeSearchModal();
+      }
+    });
+
+    window.addEventListener('hashchange', () => {
+      const h = window.location.hash.replace('#', '');
+      if (CHAPTERS.some(c => c.id === h) && h !== state.activePage) {
+        state.activePage = h;
+        renderApp();
+      }
+    });
+
+    // Init from hash
+    const initHash = window.location.hash.replace('#', '');
+    if (CHAPTERS.some(c => c.id === initHash)) {
+      state.activePage = initHash;
+    }
+    renderApp();
+  </script>
 </body>
 </html>
