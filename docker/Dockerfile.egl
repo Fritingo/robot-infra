@@ -1,0 +1,283 @@
+# syntax=docker/dockerfile:1.7
+# ==============================================================================
+# Fritingo/robot-infra (EGL 穩定版)
+# 保留 ghcr.io/selkies-project/nvidia-egl-desktop:24.04 原生 selkies-gstreamer 與 nginx 串流
+# 解決升級 Selkies v2 造成的 keyup 卡鍵問題，並疊加 ROS 2 Jazzy / Podman / SSH / Zenoh
+# ==============================================================================
+FROM ghcr.io/selkies-project/nvidia-egl-desktop:24.04
+
+ARG ROS_DISTRO=jazzy
+ARG WEBSOCAT_VERSION=v1.14.1
+ARG DEBIAN_FRONTEND=noninteractive
+
+USER root
+
+# ==============================================================================
+# 1. 系統工具、OpenSSH、Vulkan/OpenGL 診斷工具與 Rootless Podman
+# ==============================================================================
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    gnupg2 \
+    lsb-release \
+    locales \
+    software-properties-common \
+    git \
+    tmux \
+    vim \
+    iproute2 \
+    openssh-server \
+    vulkan-tools \
+    mesa-utils \
+    podman \
+    passt \
+    slirp4netns \
+    uidmap \
+    fuse-overlayfs \
+    containernetworking-plugins \
+    && locale-gen en_US.UTF-8 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV LANG=en_US.UTF-8 \
+    LC_ALL=en_US.UTF-8 \
+    ROS_DISTRO=${ROS_DISTRO}
+
+# ==============================================================================
+# 2. 安裝 ROS 2 Jazzy Desktop + MoveIt 2 + rmw_zenoh_cpp + ros2_control
+# ==============================================================================
+RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+      -o /usr/share/keyrings/ros-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME}") main" \
+      > /etc/apt/sources.list.d/ros2.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+      ros-${ROS_DISTRO}-desktop \
+      ros-${ROS_DISTRO}-moveit \
+      ros-${ROS_DISTRO}-rmw-zenoh-cpp \
+      ros-${ROS_DISTRO}-vision-msgs \
+      ros-${ROS_DISTRO}-ros2-control \
+      ros-${ROS_DISTRO}-ros2-controllers \
+      python3-colcon-common-extensions \
+      python3-rosdep \
+      python3-vcstool \
+    && (rosdep init || true) \
+    && rm -rf /var/lib/apt/lists/*
+
+# ==============================================================================
+# 3. 安裝 websocat（支援 Ingress /ssh WebSocket 隧道）
+# ==============================================================================
+RUN ARCH="$(uname -m)" \
+    && case "${ARCH}" in \
+         x86_64)  WS_ARCH="x86_64-unknown-linux-musl" ;; \
+         aarch64) WS_ARCH="aarch64-unknown-linux-musl" ;; \
+         *) echo "Unsupported architecture: ${ARCH}" && exit 1 ;; \
+       esac \
+    && curl -fsSL "https://github.com/vi/websocat/releases/download/${WEBSOCAT_VERSION}/websocat.${WS_ARCH}" \
+       -o /usr/local/bin/websocat \
+    && chmod 0755 /usr/local/bin/websocat
+
+# ==============================================================================
+# 4. 安全漏洞修補（CVE Remediation）+ 無特權 Rootless Podman + Python venv/pip + real sudo + pactl
+#    - 保留 nginx（原生 EGL 桌面前端與 WebRTC/WS 反向代理依賴），僅移除未使用的 ipp-usb
+#    - 升級全部 Ubuntu 24.04 套件、yq 與 pillow/msgpack
+# ==============================================================================
+ARG YQ_VERSION=v4.54.3
+RUN set -eux; \
+    (apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=15 || true); \
+    apt-get purge -y ipp-usb || true; \
+    apt-get upgrade -y --no-install-recommends \
+      -o Dpkg::Options::="--force-confdef" \
+      -o Dpkg::Options::="--force-confold"; \
+    apt-get install -y --no-install-recommends \
+      pulseaudio-utils \
+      python3-venv \
+      python3-full \
+      pipx; \
+    rm -rf /var/lib/apt/lists/*; \
+    printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf; \
+    chmod 0644 /etc/pip.conf; \
+    pip3 install --no-cache-dir --upgrade "pillow>=13.0.0" "msgpack>=1.2.4"; \
+    ARCH="$(dpkg --print-architecture)"; \
+    curl -fsSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_${ARCH}" -o /usr/bin/yq; \
+    chmod 0755 /usr/bin/yq; \
+    if [ -f /usr/bin/sudo ] && [ ! -L /usr/bin/sudo ]; then \
+      chmod 4755 /usr/bin/sudo; \
+      ln -snf /usr/bin/sudo /usr/bin/sudo-root; \
+    elif [ -x /usr/bin/sudo-root ]; then \
+      ln -snf /usr/bin/sudo-root /usr/bin/sudo; \
+    fi
+
+COPY config/containers.conf /etc/containers/containers.conf
+COPY config/storage.conf /etc/containers/storage.conf
+COPY config/registries.conf /etc/containers/registries.conf
+
+# Single-UID Rootless Podman：清空 /etc/subuid 與 /etc/subgid，搭配 storage.conf 的 ignore_chown_errors="true"
+RUN : > /etc/subuid && : > /etc/subgid && chmod 0644 /etc/subuid /etc/subgid
+
+# ==============================================================================
+# 5. ROS 2 互通設定：CycloneDDS / Fast DDS (127.0.0.1 + SHM) + zenoh-bridge-ros2dds
+# ==============================================================================
+ARG ZENOH_BRIDGE_VERSION=1.10.2
+RUN set -eux; \
+    (apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=15 || true); \
+    apt-get install -y --no-install-recommends \
+      ros-${ROS_DISTRO}-rmw-cyclonedds-cpp \
+      unzip; \
+    rm -rf /var/lib/apt/lists/*; \
+    ARCH="$(uname -m)"; \
+    case "${ARCH}" in \
+      x86_64)  ZB_ARCH="x86_64-unknown-linux-gnu" ;; \
+      aarch64) ZB_ARCH="aarch64-unknown-linux-gnu" ;; \
+      *) echo "Unsupported architecture: ${ARCH}" && exit 1 ;; \
+    esac; \
+    mkdir -p /tmp/zenoh-bridge /etc/ros; \
+    curl -fsSL "https://github.com/eclipse-zenoh/zenoh-plugin-ros2dds/releases/download/${ZENOH_BRIDGE_VERSION}/zenoh-plugin-ros2dds-${ZENOH_BRIDGE_VERSION}-${ZB_ARCH}-standalone.zip" \
+      -o /tmp/zenoh-bridge/bridge.zip; \
+    unzip -q /tmp/zenoh-bridge/bridge.zip zenoh-bridge-ros2dds -d /usr/local/bin; \
+    chmod 0755 /usr/local/bin/zenoh-bridge-ros2dds; \
+    rm -rf /tmp/zenoh-bridge
+
+COPY config/cyclonedds.xml /etc/ros/cyclonedds.xml
+COPY config/fastdds.xml /etc/ros/fastdds.xml
+RUN chmod 0644 /etc/ros/cyclonedds.xml /etc/ros/fastdds.xml
+
+# ==============================================================================
+# 6. 全域 Shell 環境初始化（寫在 /etc，掛載空白個人 PVC 依然自動載入）
+# ==============================================================================
+RUN cat <<'EOF' > /etc/profile.d/99-robotics-env.sh
+# 防止透過 BASH_ENV 在子 shell 遞迴重複載入
+if [ "${_ROBOTICS_ENV_LOADED:-0}" = "1" ]; then
+  return 0 2>/dev/null || true
+fi
+export _ROBOTICS_ENV_LOADED=1
+
+if [ -f /tmp/pod-robotics.env ]; then
+  source /tmp/pod-robotics.env
+fi
+
+export PATH="${HOME}/.local/bin:/opt/ros/jazzy/bin:${PATH}"
+export ROS_DISTRO="jazzy"
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
+export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
+export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}"
+export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file:///etc/ros/cyclonedds.xml}"
+if [ -f /etc/ros/fastdds.xml ]; then
+  export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
+  export FASTDDS_DEFAULT_PROFILES_FILE="${FASTDDS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
+fi
+export ZENOH_ROUTER_CHECK_ATTEMPTS="${ZENOH_ROUTER_CHECK_ATTEMPTS:-5}"
+export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456}"
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+export MAKEFLAGS="${MAKEFLAGS:--j4}"
+
+if [ -n "${BASH_VERSION:-}" ] && [ -f "/opt/ros/${ROS_DISTRO}/setup.bash" ]; then
+  source "/opt/ros/${ROS_DISTRO}/setup.bash"
+fi
+
+if [ -z "${DISPLAY:-}" ]; then
+  for sock in /tmp/.X11-unix/X*; do
+    if [ -S "$sock" ]; then
+      export DISPLAY=":${sock##*X}"
+      break
+    fi
+  done
+fi
+EOF
+
+RUN test -s /etc/profile.d/99-robotics-env.sh \
+    && chmod 0644 /etc/profile.d/99-robotics-env.sh \
+    && echo 'source /etc/profile.d/99-robotics-env.sh' >> /etc/bash.bashrc \
+    && printf '%s\n' \
+      'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
+      'ROS_DISTRO=jazzy' \
+      'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
+      'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST' \
+      >> /etc/environment
+
+# ==============================================================================
+# 7. 安裝腳本與 supervisord 服務
+#    - 完全保留原映像的 selkies-gstreamer 與 nginx 服務（不複製 start-selkies.sh / selkies.conf）
+#    - 調整非 Root 執行權限與日誌輪替，並開放 nginx 所需目錄給 ubuntu 使用者
+# ==============================================================================
+COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
+COPY scripts/start-sshd.sh /usr/local/bin/start-sshd.sh
+COPY scripts/mig-podman /usr/local/bin/mig-podman
+COPY scripts/launch-isaac-sim /usr/local/bin/launch-isaac-sim
+COPY scripts/ros-bridge /usr/local/bin/ros-bridge
+COPY scripts/zenoh-ws-auth-proxy.py /usr/local/bin/zenoh-ws-auth-proxy.py
+COPY monitoring/exporter/robot_metrics_exporter.py /usr/local/bin/robot-metrics-exporter
+RUN mkdir -p /run/sshd /var/log/nginx /var/lib/nginx /var/cache/nginx \
+    && chown -R ubuntu:ubuntu /var/log/nginx /var/lib/nginx /var/cache/nginx \
+    && touch /run/nginx.pid && chown ubuntu:ubuntu /run/nginx.pid \
+    && chmod 0755 \
+    /run/sshd \
+    /usr/local/bin/init-perms.sh \
+    /usr/local/bin/start-sshd.sh \
+    /usr/local/bin/mig-podman \
+    /usr/local/bin/launch-isaac-sim \
+    /usr/local/bin/ros-bridge \
+    /usr/local/bin/zenoh-ws-auth-proxy.py \
+    /usr/local/bin/robot-metrics-exporter
+
+RUN <<'EOF'
+python3 - <<'PY'
+import glob, re
+
+targets = ["/etc/supervisord.conf", "/etc/supervisor/supervisord.conf"] + glob.glob("/etc/supervisor/conf.d/*.conf")
+for p in targets:
+    try:
+        txt = open(p).read()
+    except FileNotFoundError:
+        continue
+    new_txt = txt
+    # 保留 selkies-gstreamer 與 nginx，僅補齊非 root user 與日誌輪替上限
+    if p == "/etc/supervisord.conf":
+        for prog in ("entrypoint", "dbus", "pipewire", "wireplumber", "pipewire-pulse", "kasmvnc", "selkies-gstreamer", "nginx"):
+            def _patch_block(m):
+                blk = m.group(1).rstrip("\n")
+                if not re.search(r"(?m)^user\s*=", blk):
+                    blk += "\nuser=ubuntu"
+                if not re.search(r"(?m)^stdout_logfile_maxbytes\s*=", blk):
+                    blk += "\nstdout_logfile_maxbytes=10MB\nstdout_logfile_backups=2"
+                if not re.search(r"(?m)^stderr_logfile_maxbytes\s*=", blk):
+                    blk += "\nstderr_logfile_maxbytes=10MB\nstderr_logfile_backups=2"
+                return blk + "\n\n"
+            new_txt = re.sub(
+                rf"(?ms)(^\[program:{prog}\]\n(?:(?!^\[).)*?)(?=^\[|\Z)",
+                _patch_block,
+                new_txt,
+            )
+    if new_txt != txt:
+        open(p, "w").write(new_txt)
+PY
+chmod 0644 /etc/supervisord.conf 2>/dev/null || true
+rm -f /etc/ssh/sshd_config.d/*.conf || true
+sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/sshd
+sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/sshd
+EOF
+
+COPY supervisor/init-perms.conf /etc/supervisor/conf.d/init-perms.conf
+COPY supervisor/sshd.conf /etc/supervisor/conf.d/sshd.conf
+COPY supervisor/ssh-ws.conf /etc/supervisor/conf.d/ssh-ws.conf
+COPY supervisor/zenoh-ws.conf /etc/supervisor/conf.d/zenoh-ws.conf
+COPY supervisor/zenohd.conf /etc/supervisor/conf.d/zenohd.conf
+
+# ==============================================================================
+# 8. 原生 Selkies-GStreamer 與 ROS 2 預設環境變數及非 Root 執行身分
+#    注意：原生 nginx 預設監聽 8080 並透過 Basic Auth (BASIC_AUTH_USER / BASIC_AUTH_PASSWORD) 驗證
+# ==============================================================================
+ENV SELKIES_ENCODER=nvh264enc \
+    SELKIES_FRAMERATE=60 \
+    SELKIES_VIDEO_BITRATE=12000 \
+    SELKIES_ENABLE_RESIZE=true \
+    ROS_DOMAIN_ID=0 \
+    RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+    ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+    FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
+    FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
+    CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml \
+    BASH_ENV=/etc/profile.d/99-robotics-env.sh \
+    PATH="/opt/ros/jazzy/bin:${PATH}"
+
+USER ubuntu
+
+EXPOSE 8080 2222 2223 7448
