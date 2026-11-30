@@ -25,7 +25,7 @@ def patch_entrypoint(text: str) -> str:
     text = apply_patch(
         text,
         "turnserver-and-dig-guard",
-        r"(^[^\n]*dig\s+@ns1\.google\.com[^\n]*\n(?:[^\n]*\n)*?[^\n]*/etc/start-turnserver\.sh[^\n]*\n)",
+        r"(^[^\n]*dig\s+[^\n]*@ns1\.google\.com[^\n]*\n(?:[^\n]*\n)*?[^\n]*/etc/start-turnserver\.sh[^\n]*\n)",
         turn_guard_start + r"\1fi\n",
         flags=re.MULTILINE,
     )
@@ -56,7 +56,7 @@ def patch_entrypoint(text: str) -> str:
     text = apply_patch(
         text,
         "gpu-presence-fallback",
-        r"(^[^\n]*exec\s+[^\n]*selkies-gstreamer[^\n]*$)",
+        r"(^(?:exec\s+)?selkies-gstreamer\s+\\$)",
         gpu_fallback + r"\1",
         flags=re.MULTILINE,
     )
