@@ -15,9 +15,18 @@ fi
 ARGS=(
   "session"
   "--session=${SELKIES_SESSION:-xfce}"
-  "--public"
   "--port=${SELKIES_PORT:-8080}"
 )
+
+if [ -n "${SELKIES_ADDR:-}" ]; then
+  ARGS+=("--addr=${SELKIES_ADDR}")
+else
+  ARGS+=("--public")
+fi
+
+if [ "${SELKIES_USE_CPU:-false}" = "true" ] || [ "${NVIDIA_VISIBLE_DEVICES:-}" = "void" ]; then
+  ARGS+=("--use-cpu=true")
+fi
 
 if [ "${SELKIES_WAYLAND:-false}" = "true" ]; then
   ARGS+=("--wayland=true")

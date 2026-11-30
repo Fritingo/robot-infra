@@ -89,10 +89,30 @@ audit_chart "charts/robotics-infra (全功能開啟)" \
   --set monitoring.prometheusRule.enabled=true \
   --set monitoring.grafanaDashboard.enabled=true
 
-audit_chart "charts/selkies-user (dio + podman + monitoring)" \
-  audit-user ./charts/selkies-user -n "$TEST_NS" \
-  -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml \
+audit_chart "charts/selkies-user (selkies GPU + podman + monitoring)" \
+  audit-user-selkies-gpu ./charts/selkies-user -n "$TEST_NS" \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml \
   --set podman.enabled=true --set monitoring.enabled=true
+
+audit_chart "charts/selkies-user (selkies CPU + websockets + subfolder)" \
+  audit-user-selkies-cpu-ws ./charts/selkies-user -n "$TEST_NS" \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml \
+  --set gpu.enabled=false --set transport.mode=websockets --set ingress.routingMode=subfolder
+
+audit_chart "charts/selkies-user (selkies Coturn)" \
+  audit-user-selkies-coturn ./charts/selkies-user -n "$TEST_NS" \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml \
+  --set transport.mode=webrtc-coturn
+
+audit_chart "charts/selkies-user (egl GPU + monitoring)" \
+  audit-user-egl-gpu ./charts/selkies-user -n "$TEST_NS" \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/egl.yaml -f deploy/users/dio.yaml \
+  --set monitoring.enabled=true
+
+audit_chart "charts/selkies-user (egl CPU + Coturn)" \
+  audit-user-egl-cpu-coturn ./charts/selkies-user -n "$TEST_NS" \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/egl.yaml -f deploy/users/dio.yaml \
+  --set gpu.enabled=false --set transport.mode=webrtc-coturn
 
 audit_chart "charts/coturn-infra" \
   audit-coturn ./charts/coturn-infra -n "$TEST_NS"

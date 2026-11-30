@@ -3,11 +3,15 @@ name: Build & Push Docker Image
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Docker image tag to publish (e.g. v5)"
+      flavor:
+        description: "Image flavor to build and push"
         required: true
-        default: "v5"
-        type: string
+        default: "all"
+        type: choice
+        options:
+          - all
+          - egl
+          - selkies
   push:
     tags:
       - "v*"
@@ -15,39 +19,67 @@ on:
 jobs:
   docker:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: egl
+            dockerfile: docker/Dockerfile.egl
+            tag: egl
+          - flavor: selkies
+            dockerfile: docker/Dockerfile.selkies
+            tag: selkies
     steps:
+      - name: Check if flavor is selected
+        id: filter
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && \
+             [ "${{ github.event.inputs.flavor }}" != "all" ] && \
+             [ "${{ github.event.inputs.flavor }}" != "${{ matrix.flavor }}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.filter.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
+        if: steps.filter.outputs.skip != 'true'
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to Docker Hub
+        if: steps.filter.outputs.skip != 'true'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Resolve image tag
+      - name: Resolve image tags
+        if: steps.filter.outputs.skip != 'true'
         id: meta
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
+          TAGS="fritingo/robot-infra:${{ matrix.tag }}"
+          if [ "${{ github.event_name }}" = "push" ] && [ -n "${GITHUB_REF_NAME:-}" ]; then
+            TAGS="${TAGS}"$'\n'"fritingo/robot-infra:${GITHUB_REF_NAME}-${{ matrix.flavor }}"
           fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "${TAGS}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build and push
+        if: steps.filter.outputs.skip != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: true
           provenance: false
           sbom: false
-          tags: |
-            fritingo/robot-infra:${{ steps.meta.outputs.tag }}
-            fritingo/robot-infra:latest
+          tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

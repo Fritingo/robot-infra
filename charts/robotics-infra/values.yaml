@@ -99,7 +99,8 @@ rosZenohHub:
   enabled: false
   image:
     repository: "docker.io/fritingo/robot-infra"
-    tag: "v5"
+    # 支援 "selkies"（預設）或 "egl" 雙風味映像
+    tag: "selkies"
     pullPolicy: IfNotPresent
     pullSecrets: []
   tcpPort: 7447

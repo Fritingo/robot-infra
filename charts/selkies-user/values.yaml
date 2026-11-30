@@ -18,16 +18,25 @@ user:
 
 image:
   # 預設使用 Docker Hub 公開映像；純內網私有 Registry 可覆寫為 registry.local/robotics/robot-infra
+  # 支援雙風味 tag："selkies"（預設，WebRTC/WS + X11/Wayland）或 "egl"（EGL + GStreamer）
   repository: "docker.io/fritingo/robot-infra"
-  tag: "v5"
+  tag: "selkies"
   pullPolicy: IfNotPresent
   pullSecrets: []
   #  - name: regcred
 
 selkies:
+  # "auto"（依 image.tag 自動判斷：含 egl 則為 egl，否則 selkies）| "selkies" | "egl"
+  flavor: "auto"
   webPort: 8080
-  # Selkies v2.2.1 (pixelflux)：首項 h264enc 為預設並自動啟用 NVENC；列完整清單才不會鎖死網頁 UI 選單
-  encoder: "h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg"
+  eglInternalPort: 8081
+  eglMetricsPort: 9081
+  session: "xfce"
+  wayland: false
+  # "auto" 依 flavor 與 GPU 自動解析：
+  #   - selkies: "h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg"
+  #   - egl: GPU 為 "nvh264enc"，CPU 為 "x264enc"
+  encoder: "auto"
   framerate: "60"
   videoBitrate: "12000"
   # 留空保留內建預設 128000 且不鎖定音訊位元率下拉選單（填單一值會鎖死選單）
@@ -36,14 +45,19 @@ selkies:
   enableBasicAuth: "true"
   enableHttps: "false"
   webrtcPacer: "true"
+  disableInternalTurn: true
+  probe:
+    # "auto"（egl -> tcpSocket on http-web；selkies -> httpGet on healthPath）| "tcpSocket" | "httpGet"
+    type: "auto"
 
 # ==============================================================================
-# 傳輸模式（依內網拓撲三選一；所有模式都只需「單一 Ingress IP」，零額外 LoadBalancer IP）
+# 傳輸模式（依內網拓撲選擇；所有模式都只需「單一 Ingress IP」，零額外 LoadBalancer IP）
 #
 #   webrtc-udp-mux （★ 推薦預設：多人延遲最低、水平分散至各 GPU 節點、免 Coturn、零外網 STUN）
 #                  前提：辦公電腦可直接 UDP 連通 GPU Worker Node 的 status.hostIP:udpMuxPort
+#   webrtc-direct  （selkies 風味點對點直連 WebRTC，無需 UDP mux hostPort）
 #   webrtc-coturn  （隔離私網備案：客戶端只能連邊界單一 Coturn IP，全叢集共用 coturn-infra）
-#   websockets     （極限封鎖備案：連 UDP 都完全封鎖，100% 走單一 Ingress TCP 443）
+#   websockets     （極限封鎖備案：連 UDP 都完全封鎖，100% 走單一 Ingress TCP 443；僅 selkies 風味支援）
 # ==============================================================================
 transport:
   mode: "webrtc-udp-mux"
@@ -198,8 +212,12 @@ containerSecurityContext:
   privileged: false
   allowPrivilegeEscalation: true
   capabilities:
+    drop:
+      - ALL
     add:
       - SETUID
       - SETGID
-    drop:
-      - SYS_ADMIN
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - AUDIT_WRITE

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>各環境操作與測試指令大全 — Robot-Infra v5</title>
+  <title>各環境操作與測試指令大全 — Robot-Infra Dual-Flavor</title>
   <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
     <a class="brand" href="index.html">
       <div class="brand-logo">R5</div>
       <div>
-        <div class="brand-title">Robot-Infra v5</div>
+        <div class="brand-title">Robot-Infra</div>
         <div class="brand-sub">多頁式技術與操作手冊</div>
       </div>
     </a>
@@ -61,7 +61,8 @@ kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_
 
 # 4. 單人零中斷生命週期管理
 ./deploy/manage-user.sh preflight
-./deploy/manage-user.sh create bob --udp-port 50003
+./deploy/manage-user.sh create bob --flavor selkies --udp-port 50003
+# 若需 EGL KDE 桌面：./deploy/manage-user.sh create bob --flavor egl --udp-port 50003
 ./deploy/manage-user.sh apply bob
 ./deploy/manage-user.sh hibernate bob
 ./deploy/manage-user.sh wake bob</code></pre>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>最小啟動方案 — Robot-Infra v5</title>
+  <title>最小啟動方案 — Robot-Infra Dual-Flavor</title>
   <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
     <a class="brand" href="index.html">
       <div class="brand-logo">R5</div>
       <div>
-        <div class="brand-title">Robot-Infra v5</div>
+        <div class="brand-title">Robot-Infra</div>
         <div class="brand-sub">多頁式技術與操作手冊</div>
       </div>
     </a>
@@ -78,7 +78,7 @@ docker run -d --name selkies-v5 \
   -e SELKIES_BASIC_AUTH_USER="dio" \
   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
   -e SELKIES_MODE="websockets" \
-  fritingo/robot-infra:v5</code></pre>
+  fritingo/robot-infra:selkies</code></pre>
         </div>
         <div class="code-block">
           <div class="code-header"><span>純 CPU 版最小啟動（免 GPU）</span><button class="copy-btn">複製</button></div>
@@ -91,7 +91,7 @@ docker run -d --name selkies-v5 \
   -e NVIDIA_VISIBLE_DEVICES="void" \
   -e NVIDIA_DRIVER_VERSION="none" \
   -e LIBGL_ALWAYS_SOFTWARE="1" \
-  fritingo/robot-infra:v5</code></pre>
+  fritingo/robot-infra:selkies</code></pre>
         </div>
         <div class="code-block">
           <div class="code-header"><span>Docker Compose 含 Prometheus + Grafana 監控</span><button class="copy-btn">複製</button></div>
@@ -177,7 +177,7 @@ kubectl apply -k k8s/users/alice
 #     newTag: v5
 
 # 方式 2：無 Registry 時直接打包匯入節點 containerd
-docker save fritingo/robot-infra:v5 -o robot-infra-v5.tar
+docker save fritingo/robot-infra:selkies fritingo/robot-infra:egl -o robot-infra-dual-flavor.tar
 sudo ctr -n k8s.io images import robot-infra-v5.tar</code></pre>
         </div>
       </div>

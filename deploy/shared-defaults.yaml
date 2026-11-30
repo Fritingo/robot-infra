@@ -5,14 +5,17 @@
 image:
   # 預設使用 Docker Hub 公開映像；純內網私有 Registry 可替換為 harbor.internal/robotics/robot-infra
   repository: "docker.io/fritingo/robot-infra"
-  tag: "v5"
+  tag: "selkies"
   pullPolicy: IfNotPresent
   # 若內網 Registry 需要認證，於 robotics Namespace 建立 docker-registry Secret 後填入：
   pullSecrets: []
 
 selkies:
+  flavor: "auto"
   webPort: 8080
-  encoder: "h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg"
+  encoder: "auto"
+  probe:
+    type: "auto"
   framerate: "60"
   videoBitrate: "12000"
   audioBitrate: ""
@@ -133,8 +136,12 @@ containerSecurityContext:
   privileged: false
   allowPrivilegeEscalation: true
   capabilities:
+    drop:
+      - ALL
     add:
       - SETUID
       - SETGID
-    drop:
-      - SYS_ADMIN
+      - CHOWN
+      - FOWNER
+      - DAC_OVERRIDE
+      - AUDIT_WRITE

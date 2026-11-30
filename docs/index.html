@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Robot-Infra v5 — 完整功能使用手冊與技術架構指南</title>
-  <meta name="description" content="Robot-Infra v5 多使用者 GPU/CPU 機器人開發平台完整功能使用手冊：從功能定位、底層原理、資料流到實戰操作指令與排錯全收錄。" />
+  <title>Robot-Infra Dual-Flavor (egl &amp; selkies) — 完整功能使用手冊與技術架構指南</title>
+  <meta name="description" content="Robot-Infra 雙映像架構（robot-infra:egl 與 robot-infra:selkies）多使用者 GPU/CPU 機器人開發平台完整功能使用手冊：從功能定位、底層原理、資料流到實戰操作指令與排錯全收錄。" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="assets/manual-data.js"></script>
@@ -290,7 +290,7 @@
       <div class="flex items-center gap-2">
         <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg font-bold text-xs text-white"
               style="background: linear-gradient(135deg, #0284c7, #6366f1);">R5</span>
-        <span class="font-bold text-sm tracking-tight">Robot-Infra v5</span>
+        <span class="font-bold text-sm tracking-tight">Robot-Infra</span>
       </div>
     </div>
     <div class="flex items-center gap-2">
@@ -318,7 +318,7 @@
           <div class="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-white text-sm shadow-md"
                style="background: linear-gradient(135deg, #0ea5e9, #6366f1);">R5</div>
           <div>
-            <div class="font-bold text-base leading-tight group-hover:opacity-85 transition-opacity">Robot-Infra v5</div>
+            <div class="font-bold text-base leading-tight group-hover:opacity-85 transition-opacity">Robot-Infra</div>
             <div class="text-xs mt-0.5" style="color: var(--text-muted);">技術架構與操作手冊</div>
           </div>
         </button>
@@ -389,7 +389,7 @@
         <footer class="mt-10 pt-6 border-t flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
                 style="border-color: var(--border-color); color: var(--text-muted);">
           <div>
-            Robot-Infra v5 技術與操作手冊 · Ubuntu 24.04 · Selkies v2.2.1 · ROS 2 Jazzy · Fast DDS + Zenoh Hub
+            Robot-Infra Dual-Flavor 技術與操作手冊 · robot-infra:egl &amp; robot-infra:selkies · Ubuntu 24.04 · ROS 2 Jazzy
           </div>
           <div class="flex items-center gap-4">
             <a href="https://github.com/Fritingo/robot-infra" target="_blank" rel="noopener noreferrer"
@@ -1210,8 +1210,9 @@ docker compose -f monitoring/docker-compose.yml down`,
         badge: '氣隙內網選配 TURN/STUN 中繼',
         summary: '供純內網（Air-Gapped）環境自行建置修補版 Coturn 4.6.2 映像檔（基於最新 alpine:latest 多階段編譯並保留原本 entrypoint）。',
         files: [
-          'Dockerfile：主建置檔',
-          'Dockerfile.coturn：Coturn 4.6.2-alpine 修補版多階段建置檔'
+          'docker/Dockerfile.egl：EGL 映像（nvidia-egl-desktop:24.04 KDE + selkies-gstreamer + nginx）',
+          'docker/Dockerfile.selkies：Selkies 映像（ubuntu:24.04 + XFCE + 官方 Selkies v2.2.1 .deb，~1.6 GB）',
+          'coturn/Dockerfile.coturn：Coturn 4.6.2-alpine 修補版多階段建置檔'
         ],
         howToUse: '僅當網路環境無法直連 WebRTC UDP Mux，需改走 TURN 中繼時，使用 docker build 建置並推送至內網 Registry，供 charts/coturn-infra 使用。',
         exampleCmd: `# 建置修補版 Coturn 映像並推送至內網私有 Registry

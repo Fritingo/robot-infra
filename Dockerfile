@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1.7
+# LEGACY (v5): This Dockerfile is legacy and may exhibit keyup repeat on KDE+fcitx+Selkies v2.
+# For active builds, use docker/Dockerfile.egl or docker/Dockerfile.selkies.
 # 沿用原本可正常啟動 EGL/DRI3/KDE 與 supervisord 的 Ubuntu 24.04 基底
 FROM ghcr.io/selkies-project/nvidia-egl-desktop:24.04
 
@@ -161,42 +163,7 @@ RUN chmod 0644 /etc/ros/cyclonedds.xml /etc/ros/fastdds.xml
 #    - 預設使用 Fast DDS (127.0.0.1 + SHM)，直接與內層 Podman/Docker 零設定互通且物理封鎖 eth0 多播
 #    - 跨 Pod / 跨實體機請使用 ros-bridge serve / connect / hub（經由 Zenoh Basic Auth + --allow 白名單）
 # ==============================================================================
-RUN cat <<'EOF' > /etc/profile.d/99-robotics-env.sh
-# 優先載入 init-perms / start-sshd 匯出的 Pod 環境變數（確保 SSH / 桌面終端與 Pod 一致）
-if [ -f /tmp/pod-robotics.env ]; then
-  source /tmp/pod-robotics.env
-fi
-
-export PATH="${HOME}/.local/bin:${PATH}"
-export ROS_DISTRO="jazzy"
-export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
-export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
-export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}"
-export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file:///etc/ros/cyclonedds.xml}"
-if [ -f /etc/ros/fastdds.xml ]; then
-  export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
-  export FASTDDS_DEFAULT_PROFILES_FILE="${FASTDDS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
-fi
-export ZENOH_ROUTER_CHECK_ATTEMPTS="${ZENOH_ROUTER_CHECK_ATTEMPTS:-5}"
-export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456}"
-# v4 生產防搶核預設：限制 colcon / CMake / Make 預設平行編譯數為 4（避免單人吃滿整台節點核心導致同卡桌面掉幀；仍可手動覆寫）
-export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
-export MAKEFLAGS="${MAKEFLAGS:--j4}"
-
-if [ -n "${BASH_VERSION:-}" ] && [ -f "/opt/ros/${ROS_DISTRO}/setup.bash" ]; then
-  source "/opt/ros/${ROS_DISTRO}/setup.bash"
-fi
-
-# 自動偵測原映像啟動的 X11 Socket（通常為 :20 或 :0），讓 SSH 終端機也能直接開 GUI
-if [ -z "${DISPLAY:-}" ]; then
-  for sock in /tmp/.X11-unix/X*; do
-    if [ -S "$sock" ]; then
-      export DISPLAY=":${sock##*X}"
-      break
-    fi
-  done
-fi
-EOF
+COPY config/99-robotics-env.sh /etc/profile.d/99-robotics-env.sh
 RUN chmod 0644 /etc/profile.d/99-robotics-env.sh \
     && echo 'source /etc/profile.d/99-robotics-env.sh' >> /etc/bash.bashrc
 
@@ -224,43 +191,13 @@ RUN mkdir -p /run/sshd \
     /usr/local/bin/robot-metrics-exporter
 
 # 移除舊版 selkies-gstreamer / nginx 設定，將基礎桌面服務改以 ubuntu 執行、加上日誌輪替上限，並修正非 Root sshd 的 PAM 限制
-RUN <<'EOF'
-python3 - <<'PY'
-import glob, re
-
-targets = ["/etc/supervisord.conf", "/etc/supervisor/supervisord.conf"] + glob.glob("/etc/supervisor/conf.d/*.conf")
-for p in targets:
-    try:
-        txt = open(p).read()
-    except FileNotFoundError:
-        continue
-    new_txt = txt
-    for prog in ("selkies-gstreamer", "nginx"):
-        new_txt = re.sub(rf"(?ms)^\[program:{prog}\].*?(?=^\[|\Z)", "", new_txt)
-    if p == "/etc/supervisord.conf":
-        for prog in ("entrypoint", "dbus", "pipewire", "wireplumber", "pipewire-pulse", "kasmvnc"):
-            def _patch_block(m):
-                blk = m.group(1).rstrip("\n")
-                if not re.search(r"(?m)^user\s*=", blk):
-                    blk += "\nuser=ubuntu"
-                if not re.search(r"(?m)^stdout_logfile_maxbytes\s*=", blk):
-                    blk += "\nstdout_logfile_maxbytes=10MB\nstdout_logfile_backups=2"
-                if not re.search(r"(?m)^stderr_logfile_maxbytes\s*=", blk):
-                    blk += "\nstderr_logfile_maxbytes=10MB\nstderr_logfile_backups=2"
-                return blk + "\n\n"
-            new_txt = re.sub(
-                rf"(?ms)(^\[program:{prog}\]\n(?:(?!^\[).)*?)(?=^\[|\Z)",
-                _patch_block,
-                new_txt,
-            )
-    if new_txt != txt:
-        open(p, "w").write(new_txt)
-PY
-chmod 0644 /etc/supervisord.conf 2>/dev/null || true
-rm -f /etc/ssh/sshd_config.d/*.conf || true
-sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/sshd
-sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/sshd
-EOF
+COPY scripts/patch-supervisord.py /tmp/patch-supervisord.py
+RUN python3 /tmp/patch-supervisord.py --mode v5 --config /etc/supervisord.conf \
+    && rm -f /tmp/patch-supervisord.py \
+    && chmod 0644 /etc/supervisord.conf 2>/dev/null || true \
+    && rm -f /etc/ssh/sshd_config.d/*.conf || true \
+    && sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/sshd \
+    && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/sshd
 
 COPY supervisor/init-perms.conf /etc/supervisor/conf.d/init-perms.conf
 COPY supervisor/selkies.conf /etc/supervisor/conf.d/selkies.conf

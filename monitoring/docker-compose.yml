@@ -13,7 +13,8 @@
 
 services:
   selkies:
-    image: fritingo/robot-infra:v5
+    # Supported tags: selkies (default, Selkies v2 + XFCE) or egl (Selkies GStreamer + EGL)
+    image: fritingo/robot-infra:${ROBOT_IMAGE_TAG:-selkies}
     container_name: robot-infra-v5-selkies
     shm_size: "4g"
     ipc: "shareable"
@@ -62,7 +63,8 @@ services:
       - robot-monitoring
 
   metrics-exporter:
-    image: fritingo/robot-infra:v5
+    # Supported tags: selkies (default, Selkies v2 + XFCE) or egl (Selkies GStreamer + EGL)
+    image: fritingo/robot-infra:${ROBOT_IMAGE_TAG:-selkies}
     container_name: robot-infra-v5-metrics-exporter
     # 與 selkies 共享網路與 IPC 命名空間（等同 K8s 同 Pod Sidecar：可直連 127.0.0.1:8080、讀取 /proc/net/tcp 與共享 4G /dev/shm）
     network_mode: "service:selkies"

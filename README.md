@@ -1,12 +1,32 @@
-# Robot-Infra v5 — 純內網多使用者 GPU/CPU 機器人開發與模擬平台（生產強化版）
+# Robot-Infra — 純內網多使用者 GPU/CPU 機器人開發與模擬平台（Dual-Flavor 雙映像架構）
 
-> **Ubuntu 24.04 + Selkies v2.2.1 EGL/Software Desktop + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（`127.0.0.1` + SHM，全 Domain 隔離）+ 跨 Pod `ros-bridge`（Zenoh Basic Auth + `--allow` 白名單）+ Rootless Podman + Rootless SSH over Ingress WebSocket + Prometheus & Grafana 全棧監控**
+> **雙映像架構：`fritingo/robot-infra:egl`（`nvidia-egl-desktop:24.04` KDE + `selkies-gstreamer` + `nginx`）與 `fritingo/robot-infra:selkies`（`ubuntu:24.04` + XFCE + 官方 Selkies v2.2.1 `.deb`，~1.6 GB）+ ROS 2 Jazzy + MoveIt 2 + CycloneDDS 本機鎖定（`127.0.0.1` + SHM）+ 跨 Pod `ros-bridge` + Rootless Podman + Rootless SSH over Ingress WebSocket + Prometheus & Grafana 全棧監控**
 
 本專案提供一套專為**完全離線純內網（Air-Gapped）**、**單一 Ingress IP 受限環境**與**多型號 GPU 混部叢集（共存 H200 / H100 / A100 / B300，嚴格僅觸及 RTX PRO 6000 且更新絕不中斷既有服務）**設計的生產級 Kubernetes 多使用者機器人開發平台。
 
 > 線上多頁式技術與操作手冊（GitHub Pages）：**https://fritingo.github.io/robot-infra/**
 > - [1. 系統總架構](./docs/index.html) | [2. 最小啟動方案](./docs/minimal-start.html) | [3. K8s 功能地圖與 Namespace 隔離](./docs/k8s-architecture.html) | [4. 操作與測試指令大全](./docs/operations.html) | [5. 端對端驗證指南](./docs/verification.html) | [6. 實戰排解大全](./docs/lessons-and-troubleshooting.html) | [7. 參數字典與 CVE](./docs/reference.html)
+> - 本機文件預覽伺服器：`npm start` 或 `node server.js` → `http://localhost:3000`
 > - Helm Namespace 隔離稽核：`./deploy/verify-helm-namespace-scope.sh`
+
+---
+
+## 雙映像架構（Dual-Flavor）與 `v5` Keyup 無限連擊修復
+
+在早期的 `v5` 單一映像架構中，我們曾嘗試將官方 Selkies v2.2.1 `.deb` 直接疊加在 `nvidia-egl-desktop:24.04`（KDE + `fcitx` + `selkies_joystick_interposer.so`）之上，結果引發嚴重的 **`v5` keyup 無限連擊（infinite-repeat）Bug**：KDE 輸入法框架與兩套 Selkies 輸入注入機制衝突，導致按鍵放開後仍持續重複觸發。
+
+為徹底根除此問題並兼顧「完整 VirtualGL/EGL 3D 桌面」與「輕量純淨 Selkies 桌面」兩種需求，本專案重構為兩個獨立、純淨的映像檔：
+
+| 比較項目 | `fritingo/robot-infra:egl` | `fritingo/robot-infra:selkies` |
+| :--- | :--- | :--- |
+| **Dockerfile** | `docker/Dockerfile.egl` | `docker/Dockerfile.selkies` |
+| **基礎映像與桌面** | 原生 `nvidia-egl-desktop:24.04`（KDE Plasma + 完整 VirtualGL/EGL） | 純淨 `ubuntu:24.04` + XFCE + 官方 Selkies v2.2.1 `.deb`（`selkies session`） |
+| **映像體積** | 較大（含完整 CUDA/EGL/KDE 生態） | **~1.6 GB**（極致精簡） |
+| **前端與內部埠** | `nginx`（`NGINX_PORT=8080`）代理 `selkies-gstreamer`（`SELKIES_PORT=8081`） | 直接由 Selkies 監聽 `SELKIES_PORT=8080` |
+| **視訊編碼器** | `nvh264enc`（GPU）/ `x264enc`（CPU） | `h264enc`, `vp8enc`, `vp9enc` 等 |
+| **傳輸協定** | WebRTC Direct / Coturn | WebRTC UDP Mux / Coturn / WebSockets |
+| **Ingress 路徑模式** | Subdomain Ingress（`<user>.selkies.local`） | Subdomain & Subfolder Ingress 皆支援 |
+| **適用場景** | Isaac Sim、Gazebo、RViz2 高階 3D EGL 加速與完整 KDE 桌面 | 輕量快速啟動、純 CPU/一般 GPU 開發、需 Subfolder Ingress 或 WebSockets 穿透 |
 
 ---
 
@@ -92,13 +112,24 @@ cd robot-infra-v4
 ```text
 robot-infra/
 ├── Dockerfile                                    # 主映像建置檔（v3：CycloneDDS + ros-bridge + 完整 CVE 修補）
+├── docker/
+│   ├── Dockerfile.egl                            # ★ EGL 雙映像之一：nvidia-egl-desktop:24.04 KDE + selkies-gstreamer + nginx
+│   └── Dockerfile.selkies                        # ★ Selkies 雙映像之一：ubuntu:24.04 + XFCE + 官方 Selkies v2.2.1 .deb (~1.6 GB)
 ├── .dockerignore                                 # 排除大型壓縮檔與暫存目錄
 ├── README.md                                     # 本完整操作與參數參考手冊
-├── project-overview.html                         # 單檔純 HTML 離線互動專案說明頁
+├── project-overview.html                         # 導向 docs/index.html 的多頁式手冊入口
 ├── docs/
-│   ├── index.html                                # GitHub Pages 靜態入口頁（與 project-overview.html 同步）
+│   ├── index.html                                # 1. 系統總架構與雙映像比較（GitHub Pages 入口）
+│   ├── minimal-start.html                        # 2. 最小啟動方案（Docker / Helm / Kustomize）
+│   ├── k8s-architecture.html                     # 3. K8s 功能地圖與 Namespace 隔離
+│   ├── operations.html                           # 4. 各環境操作與測試指令大全
+│   ├── verification.html                         # 5. 端對端功能驗證指南
+│   ├── lessons-and-troubleshooting.html          # 6. 實戰嘗試紀錄與排解大全
+│   ├── reference.html                            # 7. 參數字典・安全與 CVE 報告
+│   ├── assets/manual-data.js                     # 手冊互動資料與雙映像設定檔範本
 │   └── .nojekyll                                 # 停用 Jekyll，直接提供純靜態 HTML
 ├── config/
+│   ├── 99-robotics-env.sh                        # ★ ROS 2 Jazzy / CycloneDDS / Podman 全域環境變數
 │   ├── cyclonedds.xml                            # Pod 預設 CycloneDDS（僅綁定 lo，直通 Podman/Docker、零外洩）
 │   ├── containers.conf                           # Podman 引擎參數（pasta、cgroups=disabled、keyring=false）
 │   ├── storage.conf                              # Podman overlay 與 ignore_chown_errors 設定
@@ -110,17 +141,20 @@ robot-infra/
 │   ├── mig-podman                                # 自動直通 MIG/WSL2 GPU/Vulkan/X11/CycloneDDS 的 Podman Wrapper
 │   ├── ros-bridge                                # 跨 Pod / 跨實體機 CycloneDDS 橋接 CLI（serve / connect / hub）
 │   └── launch-isaac-sim                          # 唯讀 PVC 啟動 Isaac Sim 6.2（快取全數導向個人 PVC）
-├── supervisor/                                   # supervisord 服務定義（init-perms/selkies/sshd/ssh-ws/zenoh-ws/zenohd）
+├── supervisor/
+│   ├── supervisord.conf                          # EGL 映像用 supervisord 設定
+│   └── supervisord-nonroot.conf                  # ★ Selkies 非 root 映像用 supervisord 設定
 ├── charts/
 │   ├── robotics-infra/                           # ★ 基礎設施層 Helm Chart（維運管理一次，含可選 rosZenohHub）
 │   │   ├── values.yaml
 │   │   ├── files/podman-rootless-seccomp.json    # 封鎖 45 高危 syscall 之客製 Seccomp Profile
 │   │   └── templates/
-│   ├── selkies-user/                             # （選配）全 Helm 版使用者 Chart
+│   ├── selkies-user/                             # ★ 全 Helm 版使用者 Chart（支援 selkies.flavor: auto|selkies|egl）
 │   └── coturn-infra/                             # （選配）獨立 Coturn Helm Chart
 ├── k8s/                                          # ★ 使用者層純 kubectl apply -k（免 Helm）
 │   ├── base/                                     # 共用基底：pvc / deployment（PRO 6000 三重鎖定）/ service / ingress
-│   ├── components/                               # 7 個可插拔 Kustomize 積木
+│   ├── components/                               # 可插拔 Kustomize 積木
+│   │   ├── flavor-egl/                           # ★ 切換至 robot-infra:egl 雙埠架構（8080 nginx / 8081 selkies）
 │   │   ├── seccomp-podman-localhost/
 │   │   ├── smarter-device-tun/                   # OPA Gatekeeper 無 hostPath 取代 /dev/net/tun
 │   │   ├── cross-pod-ros/                        # 注入 Hub 端點供 ros-bridge hub 免查 Service
@@ -133,16 +167,17 @@ robot-infra/
 │   ├── docker-compose.yml                        # 無 K8s 測試機專用：一鍵啟動 Selkies + Exporter + Prometheus + Grafana
 │   ├── exporter/robot_metrics_exporter.py        # 零依賴 :9108 Sidecar（Basic Auth 橋接、高基數清洗、SHM/Podman/ros-bridge）
 │   ├── prometheus/{prometheus.yml,alerts.yml}    # 本機抓取設定與 12 條實戰告警規則
-│   └── grafana/                                  # 100% 離線 Datasource 與 22 面板 Robot-Infra v4 Dashboard JSON
+│   └── grafana/                                  # 100% 離線 Datasource 與 22 面板 Robot-Infra Dashboard JSON
 ├── coturn/                                       # 內網自建 Coturn Dockerfile
 └── deploy/
     ├── gpu-operator/
     │   ├── custom-mig-parted-config.yaml         # RTX PRO 6000 Blackwell +gfx MIG 切分
     │   └── apply-pro6000-mig-safe.sh             # 原地非破壞式合併 + 線上 Pod 防切卡腳本
-    ├── manage-user.sh                            # ★ v4 生產零中斷 CLI（preflight / create / apply / hibernate / wake）
+    ├── flavors/                                  # ★ Helm 雙映像預設覆寫（egl.yaml / selkies.yaml）
+    ├── manage-user.sh                            # ★ 生產零中斷 CLI（create --flavor egl|selkies / apply / hibernate / wake）
     ├── shared-defaults.yaml                      # Helm 版共用預設值
     ├── users/{dio,alice}.yaml                    # Helm 版個別使用者覆寫值
-    └── deploy.sh                                 # Helm 版單人／批次部署腳本
+    └── deploy.sh                                 # Helm 版單人／批次部署腳本（支援 --flavor egl|selkies）
 ```
 
 ---
@@ -338,12 +373,23 @@ supervisorctl tail -f sshd stderr
 
 ---
 
-## 5. 本機 Docker 快速測試
+## 5. 本機 Docker 建置與快速測試
 
-### Linux / macOS（Bash）
+### 5.1 本機建置雙映像（必須啟用 BuildKit）
 ```bash
-docker rm -f test-selkies-v4 2>/dev/null || true
-docker run -d --name test-selkies-v4 \
+# 建置 EGL 映像（nvidia-egl-desktop:24.04 KDE + selkies-gstreamer + nginx）
+DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.egl -t fritingo/robot-infra:egl .
+
+# 建置 Selkies 映像（ubuntu:24.04 + XFCE + 官方 Selkies v2.2.1 .deb，~1.6 GB）
+DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.selkies -t fritingo/robot-infra:selkies .
+```
+
+### 5.2 本機 `docker run` 快速測試
+
+#### 方案 A：`fritingo/robot-infra:selkies`（XFCE + `SELKIES_PORT=8080`）
+```bash
+docker rm -f test-robot-selkies 2>/dev/null || true
+docker run -d --name test-robot-selkies \
   --gpus all --shm-size=4g \
   --cap-drop=ALL \
   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
@@ -354,19 +400,43 @@ docker run -d --name test-selkies-v4 \
   -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
   -e TZ=Asia/Taipei \
   -e PASSWD="TestPassword123!" \
+  -e SELKIES_PORT="8080" \
   -e SELKIES_ENABLE_BASIC_AUTH="true" \
   -e SELKIES_BASIC_AUTH_USER="dio" \
   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
   -e SELKIES_MODE="websockets" \
   -e ROS_DOMAIN_ID="11" \
-  fritingo/robot-infra:v5
+  fritingo/robot-infra:selkies
 ```
 
-### Windows（PowerShell）
+#### 方案 B：`fritingo/robot-infra:egl`（KDE + `NGINX_PORT=8080` / `SELKIES_PORT=8081`）
+```bash
+docker rm -f test-robot-egl 2>/dev/null || true
+docker run -d --name test-robot-egl \
+  --gpus all --shm-size=4g \
+  --cap-drop=ALL \
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+  --device /dev/net/tun:/dev/net/tun \
+  -v egl-podman-storage:/home/ubuntu/.local/share/containers \
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+  -e TZ=Asia/Taipei \
+  -e PASSWD="TestPassword123!" \
+  -e NGINX_PORT="8080" \
+  -e SELKIES_PORT="8081" \
+  -e SELKIES_ENABLE_BASIC_AUTH="true" \
+  -e SELKIES_BASIC_AUTH_USER="dio" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e ROS_DOMAIN_ID="11" \
+  fritingo/robot-infra:egl
+```
+
+### Windows（PowerShell，以 `selkies` 為例）
 ```powershell
-docker rm -f test-selkies-v4 2>$null
+docker rm -f test-robot-selkies 2>$null
 $seccomp = (Resolve-Path "charts\robotics-infra\files\podman-rootless-seccomp.json").Path
-docker run -d --name test-selkies-v4 `
+docker run -d --name test-robot-selkies `
   --gpus all --shm-size=4g `
   --cap-drop=ALL `
   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN `
@@ -377,12 +447,13 @@ docker run -d --name test-selkies-v4 `
   -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 `
   -e TZ=Asia/Taipei `
   -e PASSWD="TestPassword123!" `
+  -e SELKIES_PORT="8080" `
   -e SELKIES_ENABLE_BASIC_AUTH="true" `
   -e SELKIES_BASIC_AUTH_USER="dio" `
   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" `
   -e SELKIES_MODE="websockets" `
   -e ROS_DOMAIN_ID="11" `
-  fritingo/robot-infra:v5
+  fritingo/robot-infra:selkies
 ```
 
 啟動約 15 秒後驗證：
@@ -564,16 +635,31 @@ chmod +x deploy/manage-user.sh
 
 ---
 
-## 8. （選配）全 Helm 使用者部署（`charts/selkies-user` 與 `deploy/deploy.sh`）
+## 8. （選配）全 Helm 雙映像使用者部署（`charts/selkies-user` 與 `deploy/deploy.sh`）
 
-若維運團隊希望連同每位使用者皆由獨立 Helm Release 管理，專案亦保留完整的 `charts/selkies-user/` 與 `deploy/deploy.sh`。
+若維運團隊希望連同每位使用者皆由獨立 Helm Release 管理，專案提供完整的 `charts/selkies-user/`、雙映像預設檔 `deploy/flavors/{selkies,egl}.yaml` 與 `deploy/deploy.sh`。
 
-### 8.1 `deploy/deploy.sh` 啟動參數與用法
+### 8.1 Helm 雙映像部署範例（`selkies` 與 `egl`）
 ```bash
-chmod +x deploy/deploy.sh
-./deploy/deploy.sh dio                           # 單獨部署或更新 dio（Release: selkies-dio）
-./deploy/deploy.sh --all                         # 批次同步 deploy/users/*.yaml 全員
-NAMESPACE=robotics ./deploy/deploy.sh dio --dry-run  # 預演並指定 Namespace
+# 1. 部署 Selkies 映像（XFCE + 官方 Selkies v2.2.1）
+helm upgrade --install selkies-dio ./charts/selkies-user -n robotics \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml
+# 或使用腳本：
+./deploy/deploy.sh dio --flavor selkies
+
+# 2. 部署 EGL 映像（KDE + VirtualGL/EGL + nginx:8080 / selkies:8081）
+helm upgrade --install selkies-dio ./charts/selkies-user -n robotics \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/egl.yaml -f deploy/users/dio.yaml
+# 或透過 --set image.tag=egl / 腳本：
+./deploy/deploy.sh dio --flavor egl
+
+# 3. 純 CPU 模式覆寫（兩款映像皆適用）
+helm upgrade --install selkies-dio ./charts/selkies-user -n robotics \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml \
+  --set gpu.enabled=false
+
+# 4. Kustomize 使用者層切換雙映像（components/flavor-egl 與 manage-user.sh）
+./deploy/manage-user.sh create bob --flavor egl       # 或 --flavor selkies
 ```
 
 ### 8.2 `charts/selkies-user/values.yaml` 關鍵可控參數群組
@@ -581,8 +667,8 @@ NAMESPACE=robotics ./deploy/deploy.sh dio --dry-run  # 預演並指定 Namespace
 | 參數群組 | 主要可控鍵值與預設值 |
 | --- | --- |
 | `user.*` | `name`, `enabled`, `timezone` (`Asia/Taipei`), `rosDomainId` (`11`), `auth.{existingSecretName, webUsername, webPassword, linuxPassword}`, `extraEnv` |
-| `image.*` | `repository` (`registry.local/robotics/robot-infra`), `tag` (`v3`), `pullPolicy` (`IfNotPresent`), `pullSecrets` |
-| `selkies.*` | `webPort` (`8080`), `encoder`, `framerate` (`60`), `videoBitrate` (`12000`), `audioBitrate` (`""`), `enableResize`, `enableBasicAuth`, `enableHttps`, `webrtcPacer` |
+| `image.*` | `repository` (`fritingo/robot-infra`), `tag` (`selkies` \| `egl`), `pullPolicy` (`IfNotPresent`), `pullSecrets` |
+| `selkies.*` | `flavor` (`"auto"` \| `"selkies"` \| `"egl"`), `encoder` (`"auto"`), `probe.type` (`"auto"`), `webPort` (`8080`), `eglInternalPort` (`8081`), `eglMetricsPort` (`9081`), `session` (`"xfce"`), `framerate` (`60`), `videoBitrate` (`12000`), `enableBasicAuth` |
 | `transport.*` | `mode` (`webrtc-udp-mux` \| `webrtc-coturn` \| `websockets`), `enableDualMode` (`true`), `airGappedNoExternalStun` (`true`), `udpMuxPort` (`50001`), `tcpMuxPort` (`0`), `publicIpOverride`, `coturn.*` |
 | `ssh.*` & `rosBridge.*` | `ssh.{enabled, mode, sshdPort, wsBridgePort, ingressPath}`、`rosBridge.{enabled, wsBridgePort: 7448, ingressPath: "/zenoh", hubEndpoint, hubWssUrl, insecureTls}` |
 | `ingress.*` | `enabled`, `className` (`nginx`), `routingMode` (`subdomain` \| `subfolder` — `subfolder` 免 Wildcard DNS!), `baseDomain`, `host`, `tls.{enabled, secretName}`, `extraAnnotations` |
@@ -721,9 +807,13 @@ docker compose -f monitoring/docker-compose.yml down -v
 
 ---
 
-## 12. 常見問題排解（Troubleshooting）
+## 12. 常見問題排解（Troubleshooting）與實戰修補紀錄
 
-- **WebRTC 黑畫面或持續轉圈**：確認防火牆放行客戶端直連節點 UDP `50000-51000`；可先在網頁側邊欄切至 **WebSockets** 保底，並確認 `selkies-airgap-rtc-config` 存在。
-- **Podman 報 `cannot clone: Operation not permitted` 或 `create keyring: Operation not permitted`**：確認節點已放置 `/var/lib/kubelet/seccomp/profiles/podman-rootless.json`（Ubuntu 24.04 若受 AppArmor 限制請一併啟用 `components/apparmor-unconfined`），且 `config/containers.conf` 維持 `keyring = false` 與 `default_sysctls = []`。
-- **Podman 報 `fuse: device not found`**：確認 `/home/ubuntu/.local/share/containers` 已獨立掛載實體 ext4/xfs PVC（`selkies-podman-pvc`）或本機 Docker Volume。
-- **`launch-isaac-sim` 報找不到 NVIDIA Vulkan 裝置**：確認 Pod 申請的是 RTX PRO 6000 **`+gfx` MIG Profile** 且注入了 `NVIDIA_DRIVER_CAPABILITIES=all`。
+1. **`v5` keyup 無限連擊 Bug**：早期在 `nvidia-egl-desktop:24.04`（KDE + `fcitx` + `selkies_joystick_interposer.so`）上疊加官方 Selkies v2.2.1 `.deb` 會導致輸入注入衝突、按鍵放開後無限重複。**解法**：拆分為 `fritingo/robot-infra:egl`（原生 `selkies-gstreamer`）與 `fritingo/robot-infra:selkies`（純淨 `ubuntu:24.04` + XFCE + 官方 `.deb`）。
+2. **Legacy Docker Builder 0-byte Heredoc 陷阱**：未使用 BuildKit 時，`COPY <<EOF` heredoc 語法會建立 **0-byte 空檔案**（導致腳本或設定檔無聲失效）。**解法**：建置時務必加上 `DOCKER_BUILDKIT=1`。
+3. **`egl` 映像 Port 8080/8081 碰撞與 401 Probe 失敗**：`egl` 映像前端由 `nginx` 監聽 `NGINX_PORT=8080`，內部 `selkies-gstreamer` 監聽 `SELKIES_PORT=8081`；若誤設為同埠會發生碰撞，且直接對 `nginx` 發送 HTTP Probe 在啟用 Basic Auth 時會回傳 `401`。**解法**：Helm `selkies.flavor: "auto"` / `"egl"` 與 Kustomize `components/flavor-egl` 會自動設定 `NGINX_PORT=8080`、`SELKIES_PORT=8081` 並切換至 TCP Socket Probe。
+4. **`egl` 離線環境 `cuda_nvrtc` 中止與多餘內部 `turnserver`**：純內網無網際網路時，`egl` 基底映像預設會嘗試啟動內部 `turnserver` 或觸發 `cuda_nvrtc` 相關異常。**解法**：在 `Dockerfile.egl` 與 Helm/Kustomize 預設環境變數中停用內部 `turnserver` 並修正離線環境參數。
+5. **WebRTC 黑畫面或持續轉圈**：確認防火牆放行客戶端直連節點 UDP `50000-51000`；可先在網頁側邊欄切至 **WebSockets** 保底，並確認 `selkies-airgap-rtc-config` 存在。
+6. **Podman 報 `cannot clone: Operation not permitted` 或 `create keyring: Operation not permitted`**：確認節點已放置 `/var/lib/kubelet/seccomp/profiles/podman-rootless.json`（Ubuntu 24.04 若受 AppArmor 限制請一併啟用 `components/apparmor-unconfined`），且 `config/containers.conf` 維持 `keyring = false` 與 `default_sysctls = []`。
+7. **Podman 報 `fuse: device not found`**：確認 `/home/ubuntu/.local/share/containers` 已獨立掛載實體 ext4/xfs PVC（`selkies-podman-pvc`）或本機 Docker Volume。
+8. **`launch-isaac-sim` 報找不到 NVIDIA Vulkan 裝置**：確認 Pod 申請的是 RTX PRO 6000 **`+gfx` MIG Profile** 且注入了 `NVIDIA_DRIVER_CAPABILITIES=all`。

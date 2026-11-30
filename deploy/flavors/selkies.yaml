@@ -1,0 +1,13 @@
+# ==============================================================================
+# robot-infra:selkies 風味覆寫檔（WebRTC/WS + X11/Wayland）
+# 用法：helm upgrade --install ... -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/<user>.yaml
+# ==============================================================================
+
+image:
+  tag: "selkies"
+
+selkies:
+  flavor: "selkies"
+  encoder: "auto"
+  probe:
+    type: "auto"
