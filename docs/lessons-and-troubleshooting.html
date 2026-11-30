@@ -43,7 +43,7 @@
       </details>
       <details open>
         <summary>★ Dual-Flavor 重構修復 2：Legacy Docker Builder 0-byte Heredoc 陷阱</summary>
-        <div class="details-body"><strong>根因：</strong>未使用 BuildKit 時，<code>COPY &lt;&lt;EOF</code> heredoc 語法會建立 <strong>0-byte 空檔案</strong>，導致啟動腳本或設定檔無聲失效。<br/><strong>解法：</strong>所有建置指令強制加上 <code>DOCKER_BUILDKIT=1</code>（例如 <code>DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.egl -t fritingo/robot-infra:egl .</code>）。</div>
+        <div class="details-body"><strong>根因：</strong>未使用 BuildKit 時，<code>RUN cat &lt;&lt;'EOF'</code> heredoc 語法會建立 <strong>0-byte 空檔案</strong>，導致啟動腳本或設定檔無聲失效。<br/><strong>解法：</strong>改以 <code>COPY config/99-robotics-env.sh</code> 與 <code>COPY supervisor/supervisord-nonroot.conf</code> 取代 heredoc（現已與建置器無關），並建議建置時加上 <code>DOCKER_BUILDKIT=1</code>。</div>
       </details>
       <details open>
         <summary>★ Dual-Flavor 重構修復 3：<code>egl</code> 映像 Port 8080/8081 碰撞與 401 Probe 失敗</summary>
@@ -52,6 +52,10 @@
       <details open>
         <summary>★ Dual-Flavor 重構修復 4：<code>egl</code> 離線環境 <code>cuda_nvrtc</code> 中止與多餘內部 <code>turnserver</code></summary>
         <div class="details-body"><strong>根因：</strong>純內網離線環境下，<code>egl</code> 基底映像預設會啟動內部 <code>turnserver</code> 或觸發 <code>cuda_nvrtc</code> 相關異常。<br/><strong>解法：</strong>於 <code>docker/Dockerfile.egl</code> 與部署預設參數中停用內部 <code>turnserver</code> 並修正離線環境變數。</div>
+      </details>
+      <details open>
+        <summary>★ Dual-Flavor 重構修復 5：多租戶 <code>selkies</code> 觸發 <code>OSError: [Errno 24] inotify instance limit reached</code></summary>
+        <div class="details-body"><strong>根因：</strong>宿主機預設 <code>fs.inotify.max_user_instances=128</code> 在多租戶同機部署時容易耗盡，導致 <code>selkies</code> 內部的 <code>watchdog</code> 啟動失敗。<br/><strong>解法：</strong>在 <code>docker/Dockerfile.selkies</code> 修補 <code>watchdog</code> 使其於 <code>OSError</code> 時自動退回 <code>PollingObserver</code>，並建議生產節點調整 sysctl <code>fs.inotify.max_user_instances=1024</code>。</div>
       </details>
       <details>
         <summary>1. Helm <code>NetworkPolicy</code> 報 <code>ipBlock.except: must be a strict subset of cidr</code></summary>
