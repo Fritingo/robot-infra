@@ -251,16 +251,92 @@
       background: rgba(148, 163, 184, 0.5);
     }
 
-    /* SVG Interactive Nodes */
+    /* SVG Interactive Nodes & Data-Flow Workflow */
+    @keyframes topoFlowDash {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
     .topo-node {
       cursor: pointer;
-      transition: transform 0.15s ease, filter 0.15s ease;
+      transition: opacity 0.2s ease, transform 0.15s ease, filter 0.15s ease;
+    }
+    .topo-node:focus {
+      outline: none;
+    }
+    .topo-node:focus-visible .node-box {
+      stroke: var(--accent);
+      stroke-width: 2.8px;
     }
     .topo-node:hover .node-box {
-      filter: brightness(1.12);
+      filter: brightness(1.1);
     }
     .topo-node.selected .node-box {
       stroke-width: 2.5px;
+    }
+    .topo-node.dimmed {
+      opacity: 0.48;
+    }
+    .topo-node-tooltip {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 30;
+      width: 296px;
+      max-width: calc(100% - 20px);
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 14px 34px -10px rgba(2, 6, 23, 0.55);
+      transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1),
+                  transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+                  visibility 150ms;
+      will-change: transform, opacity;
+    }
+    :root[data-theme="dark"] .topo-node-tooltip {
+      background-color: rgba(15, 23, 42, 0.96);
+    }
+    :root[data-theme="light"] .topo-node-tooltip {
+      background-color: rgba(255, 255, 255, 0.97);
+      box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.18);
+    }
+    .topo-node-tooltip.is-visible {
+      opacity: 1;
+      visibility: visible;
+    }
+    .topo-metric-track {
+      height: 5px;
+      border-radius: 999px;
+      overflow: hidden;
+      background-color: var(--border-color);
+    }
+    .topo-metric-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transform-origin: left center;
+      transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease;
+    }
+    .topo-edge {
+      transition: opacity 0.25s ease, stroke-width 0.25s ease;
+    }
+    .topo-edge.active-flow {
+      stroke-dasharray: 7 5;
+      animation: topoFlowDash 0.85s linear infinite;
+    }
+    .topo-edge.dimmed {
+      opacity: 0.2;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .topo-edge.active-flow {
+        animation: none;
+      }
+      .topo-node-tooltip,
+      .topo-metric-fill {
+        transition: none;
+      }
     }
 
     .search-result-item {
@@ -416,7 +492,7 @@
       <div id="globalSearchResults" class="max-h-96 overflow-y-auto p-2 space-y-1"></div>
       <div class="px-4 py-2.5 border-t flex items-center justify-between text-[11px]"
            style="border-color: var(--border-color); color: var(--text-muted);">
-        <span>支援跨 8 章節、10 個專案資料夾、17 項 K8s 模組、11 項參數與 10 大排解紀錄即時檢索</span>
+        <span>支援跨 9 章節、11 大功能模組、10 個專案資料夾、17 項 K8s 模組、11 項參數與 17 大排解紀錄即時檢索</span>
         <span>點擊結果直接跳轉</span>
       </div>
     </div>
@@ -436,13 +512,13 @@
     // =========================================================================
 
     const CHAPTERS = [
-      { id: 'overview', num: '1', short: '系統總架構與元件功能', title: '1. 系統總架構與元件功能', icon: 'cpu', desc: '互動式網路與隔離拓撲圖、5 大核心元件定位與 V5 強化亮點。' },
-      { id: 'feature-manual', num: '2', short: '完整功能使用手冊（功能×原理）', title: '2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）', icon: 'book-marked', desc: '10 大核心功能模組深度手冊：涵蓋功能定位、底層運作原理、資料流路徑、完整步驟、參數對照與排錯。' },
+      { id: 'overview', num: '1', short: '系統總架構與元件功能', title: '1. 系統總架構與元件功能', icon: 'cpu', desc: '互動式資料流拓撲圖、5 大核心元件定位與雙版本（:egl / :selkies）亮點。' },
+      { id: 'feature-manual', num: '2', short: '完整功能使用手冊（功能×原理）', title: '2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）', icon: 'book-marked', desc: '11 大核心功能模組深度手冊：涵蓋功能定位、底層運作原理、映像驗證方法、完整步驟、參數對照與排錯。' },
       { id: 'minimal-start', num: '3', short: '最小啟動方案 (Minimal Start)', title: '3. 所有最小啟動方案（Minimal Start）', icon: 'rocket', desc: '本機 Docker、單節點 K8s、Helm、Kustomize 與純內網離線最小啟動完整指令。' },
       { id: 'k8s-architecture', num: '4', short: 'K8s 功能地圖與 Namespace 隔離', title: '4. K8s 功能地圖與 Namespace 隔離', icon: 'layers', desc: 'Helm 0 Cluster-Scoped 單一 Namespace 隔離保證與 17 項專案檔案對照表。' },
       { id: 'operations', num: '5', short: '各環境操作與測試指令大全', title: '5. 各環境操作與測試指令大全', icon: 'terminal', desc: 'kubectl、ros2 隔離與橋接、Selkies (WebSocket SSH) 與 mig-podman 指令大全。' },
-      { id: 'verification', num: '6', short: '端對端功能驗證指南', title: '6. 端對端功能驗證（Verification）指南', icon: 'shield-check', desc: '互動式 7 大驗證關卡核對清單與一鍵自動化驗證指令。' },
-      { id: 'troubleshooting', num: '7', short: '實戰嘗試紀錄與排解大全', title: '7. 實戰嘗試紀錄與排解大全（10 大踩坑）', icon: 'wrench', desc: 'RTX 4070 Ti SUPER + Ubuntu 24.04 + K8s v1.31 實測 10 大問題與永久解法。' },
+      { id: 'verification', num: '6', short: '端對端功能驗證指南', title: '6. 端對端功能驗證（Verification）指南', icon: 'shield-check', desc: '互動式 7 大驗證關卡、:egl vs :selkies 兩階段映像驗證規範與底層概念整理。' },
+      { id: 'troubleshooting', num: '7', short: '實戰嘗試紀錄與排解大全', title: '7. 實戰嘗試紀錄與排解大全（17 大踩坑）', icon: 'wrench', desc: 'RTX 4070 Ti SUPER + Ubuntu 24.04 + K8s v1.31 與雙版本映像實測 17 大問題與永久解法。' },
       { id: 'reference', num: '8', short: '參數字典、安全與 CVE 報告', title: '8. 全平台可控參數字典・安全基線與 CVE 報告', icon: 'book-open', desc: '11 項全平台可控參數即時篩選、安全基線控制與 Trivy CVE 清零摘要。' },
       { id: 'project-structure', num: '9', short: '專案資料夾與開關指南', title: '9. 專案資料夾職責、使用方式與開關指南', icon: 'folder-tree', desc: '逐一解析 10 個資料夾與根目錄檔案之負責內容、操作方式與開啟／關閉開關。' }
     ];
@@ -923,6 +999,156 @@ kubectl exec -n robotics "$DIO_POD" -- mig-podman run --rm docker.io/library/ros
   bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic pub -r 2 --times 12 /shared/from_podman std_msgs/msg/String "{data: \\"hello from podman\\"}"' &
 kubectl exec -n robotics "$ALICE_POD" -- bash -c 'source /opt/ros/jazzy/setup.bash && timeout 12 ros2 topic echo /shared/from_podman --once'`;
 
+    const IMAGE_CONTRACT_ROWS = [
+      {
+        item: '8080 串流與埠號隔離',
+        expected: 'supervisord 常駐 :8080，/api/health 回 200',
+        egl: 'NGINX_PORT=8080 反代 SELKIES_PORT=8081（指標 9081）；/health 與 /api/health 免認證回 200',
+        selkies: '/usr/bin/selkies（v2.2.1）直聽 :8080；支援 UDP Mux / WebSockets / Subfolder'
+      },
+      {
+        item: 'Basic Auth 與 Helm v1.2.0',
+        expected: 'charts/selkies-user 支援 selkies.flavor: "auto"',
+        egl: 'nginx 讀 BASIC_AUTH_*（/ 維持 401）；Helm --flavor egl 自動注入埠號與 tcpSocket 探針',
+        selkies: '直讀 SELKIES_BASIC_AUTH_*；Helm --flavor selkies 自動使用 httpGet /api/health 探針'
+      },
+      {
+        item: '2222 / 2223 / 7448',
+        expected: 'sshd、ssh-ws、zenohd、zenoh-ws',
+        egl: '完全一致（zenohd 預設 STOPPED，由 ros-bridge 按需啟動）',
+        selkies: '完全一致（已補 watchdog PollingObserver 回退與 rpcinterface_factory）'
+      },
+      {
+        item: 'GPU / Isaac Sim 6.2',
+        expected: 'Vulkan（Isaac Sim RTX）+ OpenGL（RViz2）',
+        egl: 'Vulkan 直走 NVIDIA；OpenGL 於 :20 經 vglrun 走 NVIDIA（無 GPU 自動降級 x264enc）',
+        selkies: '內建 NVIDIA Vulkan/EGL ICD 與 selkies-*/Xauthority 自動偵測（Isaac Sim 6.2 RTX 正常，無 GPU 降級 llvmpipe）'
+      }
+    ];
+
+    const LOCAL_SMOKE_STEPS = [
+      { no: '1', name: '等價安全沙盒啟動穩定性', check: '套用空白 PVC、6 Caps、Seccomp、AppArmor=unconfined、systempaths=unconfined 後 docker ps 持續 Up >= 15s' },
+      { no: '2', name: 'supervisord 與 4 埠監聽', check: 'init-perms 為 EXITED、核心服務皆 RUNNING（zenohd STOPPED 屬正常）；ss -tlnp 確認 8080 / 2222 / 2223 / 7448' },
+      { no: '3', name: '8080 Basic Auth 與鍵盤', check: '無帳密回 401、帶帳密回 200；瀏覽器桌面終端執行 DISPLAY=:20 xev -event keyboard 確認成對 KeyPress + KeyRelease 無卡鍵' },
+      { no: '4', name: 'GPU 與 VirtualGL 顯示', check: 'nvidia-smi、vulkaninfo --summary 見實體 NVIDIA；:egl 以 DISPLAY=:20 vglrun glxinfo -B 確認 NVIDIA OpenGL renderer' },
+      { no: '5', name: '非 Root SSH 與 WebSocket 2223', check: '2222 直連與 websocat -b ws://127.0.0.1:12223/ 均登入成功，且空白 PVC 下非互動式 SSH 印出 ROS_DISTRO / RMW / DISPLAY' },
+      { no: '6', name: 'ROS 2 Jazzy 與 Zenoh 7448', check: '本機 /verify_ping pub/echo 5 秒內回傳 data: ok；7448 無帳密回 401；which ros-bridge zenoh-bridge-ros2dds 存在' },
+      { no: '7', name: 'Rootless Podman 與 mig-podman', check: 'podman info 正常、podman run --rm -v /proc:/proc alpine:3.20 輸出 PODMAN_OK、/usr/local/bin/mig-podman 可執行' }
+    ];
+
+    const LOCAL_SMOKE_TEST_SCRIPT = `# 階段一：本機「等價 K8s 安全環境 + 空白 PVC」7 項煙霧測試
+TAG=egl   # 換成 selkies 即可測試另一版本映像
+mkdir -p /tmp/test-pvc-\${TAG}
+
+# [1] 以等價 K8s 安全限縮與空白個人目錄啟動容器
+docker run -d --name verify-\${TAG} --gpus all --shm-size=4g \\
+  -p 18080:8080 -p 12222:2222 -p 12223:2223 -p 17448:7448 \\
+  -v /tmp/test-pvc-\${TAG}:/home/ubuntu \\
+  -e PASSWD=testpass \\
+  -e BASIC_AUTH_USER=dio -e BASIC_AUTH_PASSWORD=testpass \\
+  -e SELKIES_BASIC_AUTH_USER=dio -e SELKIES_BASIC_AUTH_PASSWORD=testpass \\
+  -e ZENOH_WS_AUTH_USER=ros-hub -e ZENOH_WS_AUTH_PASSWORD=testzenoh \\
+  -e ROS_DOMAIN_ID=0 -e RMW_IMPLEMENTATION=rmw_fastrtps_cpp \\
+  --cap-drop=ALL \\
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \\
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \\
+  --security-opt seccomp=$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json \\
+  --security-opt apparmor=unconfined \\
+  --security-opt systempaths=unconfined \\
+  --device /dev/net/tun --device /dev/fuse \\
+  fritingo/robot-infra:\${TAG}
+
+sleep 15 && docker ps --filter name=verify-\${TAG}
+
+# [2] supervisord 與 4 個標準通訊埠檢查（zenohd STOPPED 屬正常）
+docker exec verify-\${TAG} supervisorctl status
+docker exec verify-\${TAG} ss -tlnp | grep -E ':(8080|2222|2223|7448)\\b'
+
+# [3] 8080 Basic Auth（無帳密 401 / 帶帳密 200）；瀏覽器桌面另測 DISPLAY=:20 xev -event keyboard
+curl -s -o /dev/null -w "8080 no-auth=%{http_code}\\n" http://127.0.0.1:18080/
+curl -s -o /dev/null -w "8080 with-auth=%{http_code}\\n" -u dio:testpass http://127.0.0.1:18080/
+
+# [4] GPU（Vulkan 直走 NVIDIA；:egl OpenGL 須以 vglrun 驗證）
+docker exec verify-\${TAG} nvidia-smi --query-gpu=name,driver_version --format=csv
+docker exec verify-\${TAG} bash -lc 'vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverName" | head -n 6'
+docker exec verify-\${TAG} bash -lc 'DISPLAY=:20 vglrun glxinfo -B 2>/dev/null | grep -E "OpenGL vendor|OpenGL renderer"'
+
+# [5] 非 Root OpenSSH (2222) 非互動式環境 + WebSocket SSH (2223)
+sshpass -p testpass ssh -o StrictHostKeyChecking=no -p 12222 ubuntu@127.0.0.1 \\
+  'id && echo "ROS=$ROS_DISTRO RMW=$RMW_IMPLEMENTATION DISPLAY=$DISPLAY" && which ros2'
+sshpass -p testpass ssh -o StrictHostKeyChecking=no \\
+  -o ProxyCommand="websocat -b ws://127.0.0.1:12223/" ubuntu@localhost 'echo WS_SSH_OK'
+
+# [6] ROS 2 Jazzy 本機通訊 + Zenoh Auth Proxy (401) + 橋接指令
+docker exec verify-\${TAG} bash -lc '
+  (ros2 topic pub -r 2 --times 8 /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &)
+  timeout 6 ros2 topic echo /verify_ping --once
+'
+curl -s -o /dev/null -w "7448 no-auth=%{http_code}\\n" http://127.0.0.1:17448/
+docker exec verify-\${TAG} which ros-bridge zenoh-bridge-ros2dds
+
+# [7] Rootless Podman（-v /proc:/proc 繞過 /proc/driver/nvidia 子掛載）與 mig-podman
+docker exec verify-\${TAG} podman info --format '{{.Store.GraphDriverName}} / rootless={{.Host.Security.Rootless}}'
+docker exec verify-\${TAG} podman run --rm -v /proc:/proc docker.io/library/alpine:3.20 echo PODMAN_OK
+docker exec verify-\${TAG} test -x /usr/local/bin/mig-podman && echo MIG_PODMAN_OK
+
+# 測試完畢清理
+docker rm -f verify-\${TAG} && rm -rf /tmp/test-pvc-\${TAG}`;
+
+    const HELM_COMPAT_CHECK_SCRIPT = `# 階段二：Helm 模板契約、Probe 與 K8s securityContext 檢查
+# 1. 檢查 Helm 渲染是否同時涵蓋 :egl (BASIC_AUTH_*) 與 :selkies (SELKIES_BASIC_AUTH_*) 變數
+helm template selkies-dio ./charts/selkies-user -n robotics \\
+  -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml \\
+  --set image.tag=egl \\
+  | grep -E -A2 'BASIC_AUTH_|appArmorProfile|procMount|livenessProbe|readinessProbe'
+
+# 2. 探針與安全上下文核對重點：
+#    - tcpSocket: 8080 對 :egl 與 :selkies 皆通用；若用 httpGet 須確認免認證路徑避免 Basic Auth 回 401。
+#    - K8s Pod securityContext 須對齊本機沙盒：
+#      appArmorProfile.type: Unconfined + procMount: Unmasked + seccompProfile (Localhost)
+
+# 3. 叢集 Ingress 端對端驗證：
+#    - 瀏覽器存取 https://dio.selkies.local/ 檢查桌面畫面與 xev 無卡鍵
+#    - ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local
+#    - 桌面內驗證 launch-isaac-sim 與 ros-bridge`;
+
+    const VERIFICATION_CONCEPTS = [
+      {
+        tag: '概念 01 · 核心三層鎖',
+        title: 'Rootless Podman 巢狀執行的三層核心鎖與兩條解方',
+        points: [
+          'AppArmor 阻擋 MS_BIND (flags: 0x1000)：Ubuntu 24.04 預設 docker-default 擋住容器內 overlay mount → 加 --security-opt apparmor=unconfined（K8s 對應 appArmorProfile.type: Unconfined）。',
+          '/proc 子掛載阻擋新建 procfs：即使開啟 systempaths=unconfined，--gpus all 仍會掛入 /proc/driver/nvidia，導致 crun: mount proc 失敗。',
+          '--pid=host 與 cgroups=disabled 互斥：保留 cgroups="disabled" 時應改用 -v /proc:/proc（或 containers.conf volumes = ["/proc:/proc"]）；或改以 --pid=host --cgroups=no-conmon（mig-podman 策略）。'
+        ]
+      },
+      {
+        tag: '概念 02 · 建置防呆',
+        title: 'Legacy Builder (DOCKER_BUILDKIT=0) 靜默產出 0-byte 環境檔',
+        points: [
+          'Ubuntu 24.04 預設 docker.io 若未裝 docker-buildx，會退回 legacy builder 並靜默吞掉 RUN cat <<\'EOF\' > /etc/profile.d/99-robotics-env.sh，留下 0 bytes 空檔且不報語法錯。',
+          '永久防呆：建置機裝 docker-buildx、強制 DOCKER_BUILDKIT=1、Dockerfile 加入 test -s 斷言（或直接 COPY 獨立檔），並檢查多行 ENV 尾端反斜線 \\。'
+        ]
+      },
+      {
+        tag: '概念 03 · Shell 四入口',
+        title: '非互動式 SSH 遺失 ROS_DISTRO / DISPLAY 的根治架構',
+        points: [
+          'sshd 會清空容器預設 ENV，且非互動式 ssh host \'cmd\' 跑的是非登入、非互動式 bash -c，既不讀 /etc/profile.d/*，又會被 /etc/bash.bashrc 頂端 [ -z "$PS1" ] && return 直接跳過。',
+          '解法：99-robotics-env.sh 頂端加 _ROBOTICS_ENV_LOADED 防遞迴，並將 BASH_ENV=/etc/profile.d/99-robotics-env.sh 與 ROS PATH 雙寫至 /etc/environment 與 Dockerfile ENV。'
+        ]
+      },
+      {
+        tag: '概念 04 · 避免誤判',
+        title: '三個「正常現象（非故障）」快速判讀清單',
+        points: [
+          'bare glxinfo -B 顯示 Mesa / llvmpipe：在 :egl 顯示器 :20 須透過 vglrun glxinfo -B 才會經 VirtualGL 走 NVIDIA OpenGL 加速（Vulkan 則原生走 NVIDIA）。',
+          'supervisorctl status 顯示 zenohd STOPPED：因 supervisor/zenohd.conf 刻意設為 autostart=false，由 ros-bridge 按需啟動。',
+          'podman info 印出 no subuid ranges found 或 "/" is not a shared mount：Single-UID Rootless Podman 容器內正常提示，不須改回 /etc/subuid。'
+        ]
+      }
+    ];
+
     const TROUBLESHOOTING = [
       {
         id: 1,
@@ -993,6 +1219,55 @@ kubectl exec -n robotics "$ALICE_POD" -- bash -c 'source /opt/ros/jazzy/setup.ba
         title: '10. 本機 docker push 出現 permission denied 連 /var/run/docker.sock',
         cause: '目前使用者尚未加入 docker 群組，或使用 sudo 時未沿用已登入的 DockerHub 憑證路徑。',
         fix: '將 dio 加入 docker 群組（sudo usermod -aG docker dio）或使用 sudo DOCKER_CONFIG=/home/dio/.docker docker buildx build ... --push 沿用已登入的 DockerHub 憑證。'
+      },
+      {
+        id: 11,
+        cat: 'GPU / Podman / 權限',
+        title: '11. 容器內執行 Rootless Podman 報 mount .../overlay, flags: 0x1000: permission denied',
+        cause: 'flags: 0x1000 為 Linux MS_BIND；Ubuntu 24.04 的 docker-default AppArmor Profile 即使在 Seccomp 已放行 mount 的情況下，仍會阻擋容器內 overlay bind mount（此外 no subuid ranges found 屬 Single-UID 預期警告）。',
+        fix: '本機測試加上 --security-opt apparmor=unconfined；K8s 套用 components/apparmor-unconfined（securityContext.appArmorProfile.type: Unconfined）。'
+      },
+      {
+        id: 12,
+        cat: 'GPU / Podman / 權限',
+        title: '12. Podman 報 crun: mount \'proc\' to \'proc\': Operation not permitted，且加 --pid=host 又報 Cgroups 衝突',
+        cause: '就算已開 --security-opt systempaths=unconfined，--gpus all 的 NVIDIA Container Toolkit 仍會掛入 /proc/driver/nvidia 子掛載，核心禁止非特權 UserNS 新建 procfs；而直接加 --pid=host 又會與 containers.conf 的 cgroups="disabled" 互斥。',
+        fix: '保留 cgroups="disabled" 與私有 PID NS 時，改用 -v /proc:/proc（或寫入 containers.conf volumes = ["/proc:/proc"]，勿設 pidns="host"）；或改用 --pid=host --cgroups=no-conmon（mig-podman 策略）。'
+      },
+      {
+        id: 13,
+        cat: '系統維運',
+        title: '13. 映像建置後 /etc/profile.d/99-robotics-env.sh 變 0 bytes，容器內報 ros2: No such file or directory',
+        cause: 'Ubuntu 24.04 預設 docker.io 未裝 docker-buildx，退回 legacy builder（DOCKER_BUILDKIT=0）後遇到 Dockerfile 的 RUN cat <<\'EOF\' heredoc 不報錯卻直接產出 0-byte 空檔。',
+        fix: '建置機安裝 sudo apt-get install -y docker-buildx，建置強制帶 DOCKER_BUILDKIT=1，於 Dockerfile 加入 && test -s /etc/profile.d/99-robotics-env.sh 斷言（或改用 COPY），並留意多行 ENV 尾端續行反斜線 \\。'
+      },
+      {
+        id: 14,
+        cat: '網路與 Ingress',
+        title: '14. 非互動式 SSH（ssh ubuntu@host \'cmd\'）抓不到 ROS_DISTRO、RMW_IMPLEMENTATION 與 DISPLAY',
+        cause: 'sshd 啟動子行程時會清空容器 ENV，且非互動式 SSH 執行非登入、非互動式 bash -c，既不讀 /etc/profile.d/*，又會被 Ubuntu /etc/bash.bashrc 頂端 [ -z "$PS1" ] && return 提早跳過。',
+        fix: '在 /etc/profile.d/99-robotics-env.sh 頂端加入 _ROBOTICS_ENV_LOADED 遞迴防護，並將 BASH_ENV=/etc/profile.d/99-robotics-env.sh 與包含 /opt/ros/jazzy/bin 的 PATH 同時寫入 /etc/environment 與 Dockerfile ENV。'
+      },
+      {
+        id: 15,
+        cat: '系統維運',
+        title: '15. robot-infra:selkies 啟動閃退報 OSError: [Errno 24] inotify instance limit reached',
+        cause: '多租戶節點 fs.inotify.max_user_instances 耗盡時，Selkies 內建 watchdog.observers 嘗試建立 InotifyObserver 失敗，且 supervisor/supervisord-nonroot.conf 缺少 supervisor.rpcinterface_factory。',
+        fix: 'docker/Dockerfile.selkies 已修補 watchdog.observers 自動回退 PollingObserver、補齊 xdotool/xclip/netcat-openbsd 與 config/xfwm4.xml，並以實體檔 supervisor/supervisord-nonroot.conf 修正 RPC 設定。'
+      },
+      {
+        id: 16,
+        cat: 'GPU / Podman / 權限',
+        title: '16. robot-infra:selkies 開 Isaac Sim 6.2 報 Driver Version: 0.00 與 [omni.rtx] No device could be created',
+        cause: 'robot-infra:selkies 基於乾淨 ubuntu:24.04，雖有 nvidia-smi 但缺少 /etc/vulkan/icd.d/nvidia_icd.json、/usr/share/glvnd/egl_vendor.d/10_nvidia.json 與 /etc/vulkan/implicit_layer.d/nvidia_layers.json；且 XAUTHORITY 偵測漏掉 ${XDG_RUNTIME_DIR}/selkies-session-*/Xauthority。',
+        fix: '於 docker/Dockerfile.selkies 安裝上述 3 個 NVIDIA Vulkan/EGL ICD 檔並更新 config/99-robotics-env.sh、launch-isaac-sim、mig-podman 自動偵測 selkies-*/Xauthority（完全無須修改 Isaac Sim 檔案）。'
+      },
+      {
+        id: 17,
+        cat: '網路與 Ingress',
+        title: '17. v5 鍵盤 keyup 卡鍵（無限輸入）與切換 :egl 雙版本 Helm 部署對齊',
+        cause: '部分瀏覽器/鍵盤組合下單一版本易出現 keyup 遺失；而切換至原生 KDE + selkies-gstreamer 的 :egl 時，nginx (:8080) 與內部 selkies-gstreamer (:8081) 埠號、內部 turnserver 及無 GPU 降級行為與 :selkies 不同。',
+        fix: 'docker/Dockerfile.egl 與 scripts/patch-egl-entrypoint.py 預設隔離 NGINX_PORT=8080 / SELKIES_PORT=8081、免認證 /api/health 回 200、支援 SELKIES_DISABLE_INTERNAL_TURN=true 與無 GPU 自動降級 x264enc；charts/selkies-user v1.2.0 新增 selkies.flavor: "auto" 與 ./deploy/deploy.sh <user> --flavor egl|selkies。'
       }
     ];
 
@@ -1293,6 +1568,9 @@ docker build -t fritingo/robot-infra:v5 .`,
       activePage: 'overview',
       theme: 'dark',
       selectedNode: 'dio',
+      topoFlowMode: 'desktop',
+      tourActive: false,
+      tourStep: 0,
       selectedComp: 'selkies',
       showAllComps: false,
       minimalTab: 'docker',
@@ -1436,26 +1714,358 @@ docker build -t fritingo/robot-infra:v5 .`,
     // Page Renderers
     // =========================================================================
 
+    function getTopologyWorkflow() {
+      const sel = state.selectedNode || 'dio';
+      const mode = state.topoFlowMode || 'desktop';
+
+      // Build end-to-end active workflow from Client to selected K8s Pod / Hub
+      if (mode === 'zenoh') {
+        return {
+          mode: 'zenoh',
+          title: '跨 Pod 受控 ROS 2 橋接資料流（dio Pod ↔ Zenoh Hub :7448 ↔ alice Pod）',
+          accent: '#34d399',
+          edges: ['edge-dio-zenoh', 'edge-alice-zenoh', 'edge-ingress-zenoh', 'edge-eth0-blocked'],
+          packets: [
+            { edgeId: 'edge-dio-zenoh', color: '#34d399', dur: '2.1s' },
+            { edgeId: 'edge-alice-zenoh', color: '#34d399', dur: '1.8s' }
+          ],
+          nodeOrder: { dio: 1, zenoh: 2, alice: 3 },
+          activeNodes: new Set(['dio', 'zenoh', 'alice']),
+          hops: [
+            { step: '01', node: 'dio Pod（發布端 ·含 mig-podman）', proto: 'Fast DDS 127.0.0.1 + SHM', detail: 'fastdds.xml 物理封鎖 eth0 多播；私有 /private/* 留在本機，僅 ros-bridge 讀取 --allow 白名單。' },
+            { step: '02', node: 'robotics-infra-zenoh-hub', proto: 'WS :7448 (Basic Auth)', detail: '拒絕未認證與裸 :7447 連線（401 Unauthorized）；通過驗證後轉送至 127.0.0.1:7447 路由器。' },
+            { step: '03', node: 'alice Pod（純 CPU 接收端）', proto: 'Zenoh Bridge → Fast DDS', detail: '授權訂閱者僅收到 /shared/* 白名單 Topic，完成跨 GPU/CPU Pod 安全互通。' }
+          ]
+        };
+      }
+
+      if (mode === 'webrtc') {
+        return {
+          mode: 'webrtc',
+          title: 'WebRTC 低延遲雙路徑資料流（HTTPS 443 信令 + UDP Mux 50001 直連 dio Pod）',
+          accent: '#818cf8',
+          edges: ['edge-client-ingress', 'edge-ingress-dio', 'edge-client-udp-dio'],
+          packets: [
+            { edgeId: 'edge-client-ingress', color: '#38bdf8', dur: '1.6s' },
+            { edgeId: 'edge-ingress-dio', color: '#38bdf8', dur: '1.6s' },
+            { edgeId: 'edge-client-udp-dio', color: '#818cf8', dur: '2.3s' }
+          ],
+          nodeOrder: { client: 1, ingress: 2, dio: 3 },
+          activeNodes: new Set(['client', 'ingress', 'dio']),
+          hops: [
+            { step: '01', node: '開發者瀏覽器 (Client)', proto: 'HTTPS 443 信令 + UDP 50001 媒體', detail: '信令與 SDP 交換經 TLS 443 完成；影音串流直連節點 hostPort 50001 繞過 TCP 隊頭阻塞。' },
+            { step: '02', node: 'Ingress-NGINX (443)', proto: '/ → Service :8080', detail: '僅處理 Web 介面載入、Basic Auth 與 WebRTC 信令握手，零影音轉碼負擔。' },
+            { step: '03', node: 'dio Pod（GPU NVENC）', proto: 'UDP Mux :50001 + :8080', detail: '硬體 NVENC 編碼器直送 60fps 桌面串流，配合 Vulkan / VirtualGL 執行 Isaac Sim 與 RViz2。' }
+          ]
+        };
+      }
+
+      if (mode === 'ssh') {
+        const targetPod = sel === 'alice' ? 'alice' : 'dio';
+        const targetEdge = targetPod === 'alice' ? 'edge-ingress-alice' : 'edge-ingress-dio';
+        const hostName = targetPod === 'alice' ? 'alice.selkies.local' : 'dio.selkies.local';
+        const targetColor = targetPod === 'alice' ? '#fb7185' : '#34d399';
+        return {
+          mode: 'ssh',
+          title: `WebSocket SSH 加密隧道資料流（Client → Ingress /ssh → ${targetPod} Pod :2223 → :2222）`,
+          accent: targetColor,
+          edges: ['edge-client-ingress', targetEdge],
+          packets: [
+            { edgeId: 'edge-client-ingress', color: '#38bdf8', dur: '1.5s' },
+            { edgeId: targetEdge, color: targetColor, dur: '1.9s' }
+          ],
+          nodeOrder: { client: 1, ingress: 2, [targetPod]: 3 },
+          activeNodes: new Set(['client', 'ingress', targetPod]),
+          hops: [
+            { step: '01', node: '開發者筆電 / VS Code Remote', proto: 'WSS 443 (websocat --binary)', detail: `以 ProxyCommand="websocat --binary --exit-on-eof -k wss://${hostName}/ssh" 封裝二進位 SSH 串流。` },
+            { step: '02', node: 'Ingress-NGINX (443)', proto: '/ssh → Service :2223', detail: '終結 TLS 並維持長連線 WebSocket 升級（含 30 秒心跳保活），無需對外開 22 埠。' },
+            { step: '03', node: `${targetPod} Pod（ssh-ws → sshd）`, proto: ':2223 → 127.0.0.1:2222 (UID 1000)', detail: '非 Root sshd 以 ubuntu 登入，並透過 BASH_ENV + /etc/environment 讓非互動式指令自動載入 ROS 2 與 DISPLAY。' }
+          ]
+        };
+      }
+
+      // Default mode === 'desktop' — dynamically highlights Client -> Ingress -> selected K8s target
+      if (sel === 'alice') {
+        return {
+          mode: 'desktop',
+          title: 'Web 桌面資料流（Client → Ingress-NGINX → alice Pod 純 CPU 環境）',
+          accent: '#fb7185',
+          edges: ['edge-client-ingress', 'edge-ingress-alice'],
+          packets: [
+            { edgeId: 'edge-client-ingress', color: '#38bdf8', dur: '1.5s' },
+            { edgeId: 'edge-ingress-alice', color: '#fb7185', dur: '2.0s' }
+          ],
+          nodeOrder: { client: 1, ingress: 2, alice: 3 },
+          activeNodes: new Set(['client', 'ingress', 'alice']),
+          hops: [
+            { step: '01', node: '開發者瀏覽器 (Client)', proto: 'HTTPS 443 (Basic Auth)', detail: '連線 https://alice.selkies.local/，經單一 443 埠驗證帳號密碼進入桌面。' },
+            { step: '02', node: 'Ingress-NGINX (443)', proto: '/ → alice-selkies :8080', detail: '終結 TLS 憑證並將根路徑流量分流至 alice Pod 的 8080 埠（/api/health 免認證探針回 200）。' },
+            { step: '03', node: 'alice Pod（gpu-none · 0 GPU）', proto: 'Mesa llvmpipe + x264enc / --use-cpu', detail: '自動清除 GPU 配額並啟用軟體編碼渲染，Fast DDS 仍硬鎖 127.0.0.1 確保跨 Pod 隔離。' }
+          ]
+        };
+      }
+
+      if (sel === 'zenoh') {
+        return {
+          mode: 'desktop',
+          title: '外部認證橋接資料流（Client → Ingress /zenoh → Zenoh Hub :7448）',
+          accent: '#fbbf24',
+          edges: ['edge-client-ingress', 'edge-ingress-zenoh', 'edge-dio-zenoh', 'edge-alice-zenoh'],
+          packets: [
+            { edgeId: 'edge-client-ingress', color: '#38bdf8', dur: '1.5s' },
+            { edgeId: 'edge-ingress-zenoh', color: '#fbbf24', dur: '1.5s' }
+          ],
+          nodeOrder: { client: 1, ingress: 2, zenoh: 3 },
+          activeNodes: new Set(['client', 'ingress', 'zenoh', 'dio', 'alice']),
+          hops: [
+            { step: '01', node: '跨機 / 實體機器人 Client', proto: 'WSS 443 /zenoh (Basic Auth)', detail: '以 ros-bridge 攜帶認證帳號密碼經 HTTPS 443 安全連入叢集。' },
+            { step: '02', node: 'Ingress-NGINX (443)', proto: '/zenoh → zenoh-hub :7448', detail: '僅將認證代理埠 :7448 暴露給授權路徑，底層裸埠 :7447 永不對外開放。' },
+            { step: '03', node: 'robotics-infra-zenoh-hub (0 GPU)', proto: ':7448 Auth → 127.0.0.1:7447', detail: '驗證憑證（失敗回 401）後轉送白名單 Topic 至已掛載橋接的 dio / alice Pod。' }
+          ]
+        };
+      }
+
+      if (sel === 'ingress') {
+        return {
+          mode: 'desktop',
+          title: 'Ingress-NGINX 單一 443 埠路徑分流總覽（/ · /ssh · /zenoh）',
+          accent: '#818cf8',
+          edges: ['edge-client-ingress', 'edge-ingress-dio', 'edge-ingress-alice', 'edge-ingress-zenoh'],
+          packets: [
+            { edgeId: 'edge-client-ingress', color: '#38bdf8', dur: '1.4s' },
+            { edgeId: 'edge-ingress-dio', color: '#34d399', dur: '1.8s' },
+            { edgeId: 'edge-ingress-alice', color: '#fb7185', dur: '2.1s' },
+            { edgeId: 'edge-ingress-zenoh', color: '#fbbf24', dur: '1.6s' }
+          ],
+          nodeOrder: { client: 1, ingress: 2 },
+          activeNodes: new Set(['client', 'ingress', 'dio', 'alice', 'zenoh']),
+          hops: [
+            { step: '01', node: '所有外部 Client 入口', proto: '單一 TLS 443 (SNI 虛擬主機)', detail: '依 Hostname（dio / alice）與 Path（/、/ssh、/zenoh）統一進場，大幅收斂防火牆開孔。' },
+            { step: '02', node: 'Ingress-NGINX 分流中樞', proto: 'TLS 終結 + WebSocket 升級', detail: '同時分流 Web 桌面 (:8080)、WebSocket SSH (:2223) 與認證 Zenoh 代理 (:7448)。' },
+            { step: '03', node: '目標 K8s Pod（單一 Namespace）', proto: 'ClusterIP 內部直達', detail: '所有後端 Pod 皆位於 -n robotics 隔離邊界內，支援 Helm selkies.flavor: auto 雙版本混部。' }
+          ]
+        };
+      }
+
+      // Default: dio Pod (or client clicked)
+      return {
+        mode: 'desktop',
+        title: 'Web 桌面資料流（Client → Ingress-NGINX → dio Pod GPU 環境）',
+        accent: '#34d399',
+        edges: ['edge-client-ingress', 'edge-ingress-dio'],
+        packets: [
+          { edgeId: 'edge-client-ingress', color: '#38bdf8', dur: '1.5s' },
+          { edgeId: 'edge-ingress-dio', color: '#34d399', dur: '1.7s' }
+        ],
+        nodeOrder: { client: 1, ingress: 2, dio: 3 },
+        activeNodes: new Set(['client', 'ingress', 'dio']),
+        hops: [
+          { step: '01', node: '開發者瀏覽器 (Client)', proto: 'HTTPS 443 (Basic Auth)', detail: '連線 https://dio.selkies.local/，支援 WebSockets 與 WebRTC 雙模遠端桌面。' },
+          { step: '02', node: 'Ingress-NGINX (443)', proto: '/ → dio-selkies :8080', detail: 'TLS 終結後轉發至 Pod :8080；健康探針 /api/health 免認證回 200、根路徑維持 401。' },
+          { step: '03', node: 'dio Pod（GPU · :selkies / :egl）', proto: ':8080（:egl 反代 :8081）+ NVENC', detail: ':selkies 由 /usr/bin/selkies 直聽 8080 並內建 Vulkan ICD 支援 Isaac Sim 6.2；:egl 由 nginx :8080 反代 selkies-gstreamer :8081 解決 keyup 卡鍵。' }
+        ]
+      };
+    }
+
+    const TOPO_TOUR_STEPS = [
+      {
+        nodeId: 'client',
+        flowMode: 'desktop',
+        color: '#38bdf8',
+        box: { x: 20, y: 54, w: 256, h: 132 },
+        overlayPos: 'md:bottom-4 md:right-4',
+        badge: 'STEP 1 / 5 · 入口起點',
+        title: 'Client 端（開發者筆電 / 瀏覽器）',
+        role: '統一由單一 HTTPS 443 埠發起所有連線，不須對外開放 SSH 22 埠。',
+        detail: '瀏覽器存取 Web 桌面、VS Code Remote 與終端透過 websocat --binary 經 WSS 443 連入；若內網允許直連，可選配 WebRTC UDP Mux 50001 取得極低延遲 60fps 串流。',
+        takeaway: '收斂防火牆開孔至單一 443 埠 · 支援雙模桌面與 WebSocket SSH'
+      },
+      {
+        nodeId: 'ingress',
+        flowMode: 'desktop',
+        color: '#818cf8',
+        box: { x: 354, y: 54, w: 260, h: 132 },
+        overlayPos: 'md:bottom-4 md:left-4',
+        badge: 'STEP 2 / 5 · 流量分流中樞',
+        title: 'Ingress-NGINX（單一 443 路徑分流）',
+        role: '負責 TLS 終結、SNI 多租戶路由與 WebSocket 長連線升級。',
+        detail: '依主機名稱（dio / alice）與路徑自動分流：/ 導向桌面 :8080、/ssh 導向 ssh-ws :2223、/zenoh 導向認證代理 :7448；同時支援免認證 /api/health 探針避免 Basic Auth 401 誤判重啟。',
+        takeaway: '一站式 TLS 終結 · 三路徑分流（/、/ssh、/zenoh）'
+      },
+      {
+        nodeId: 'dio',
+        flowMode: 'desktop',
+        color: '#34d399',
+        box: { x: 354, y: 276, w: 264, h: 156 },
+        overlayPos: 'md:top-4 md:right-4',
+        badge: 'STEP 3 / 5 · GPU 開發工作區',
+        title: 'dio Pod（GPU · :selkies / :egl 雙版本）',
+        role: '承載實體 GPU 硬體加速、Isaac Sim 6.2 模擬與非特權 Rootless Podman。',
+        detail: 'Helm v1.2.0 支援 selkies.flavor: "auto" 自動切換 :selkies（內建 Vulkan ICD）與防卡鍵 :egl（nginx :8080 反代 :8081）。Pod 內 Fast DDS 硬鎖 127.0.0.1 + SHM，私有 /private/* 絕不外洩。',
+        takeaway: 'NVENC + Vulkan RTX 模擬 · mig-podman 零設定互通 · 跨 Pod 預設隔離'
+      },
+      {
+        nodeId: 'alice',
+        flowMode: 'desktop',
+        color: '#fb7185',
+        box: { x: 662, y: 276, w: 264, h: 156 },
+        overlayPos: 'md:top-4 md:left-4',
+        badge: 'STEP 4 / 5 · 純 CPU 彈性混部',
+        title: 'alice Pod（純 CPU gpu-none 環境）',
+        role: '讓演算法與工具開發者以 0 GPU 配額在同叢集運作完整 ROS 2 桌面。',
+        detail: '套用 gpu-none 後自動清除 GPU 請求與節點親和標籤，依版本降級為 Mesa llvmpipe 搭配 x264enc 或 --use-cpu=true，大幅提升珍貴 RTX PRO 6000 / 4070 Ti 資源利用率。',
+        takeaway: '0 GPU 混部彈性 · 相同安全基線與 ROS 2 Jazzy 工具鏈'
+      },
+      {
+        nodeId: 'zenoh',
+        flowMode: 'zenoh',
+        color: '#fbbf24',
+        box: { x: 662, y: 54, w: 264, h: 132 },
+        overlayPos: 'md:bottom-4 md:left-4',
+        badge: 'STEP 5 / 5 · 受控跨 Pod 橋接',
+        title: 'robotics-infra-zenoh-hub（認證中繼）',
+        role: '在預設跨 Pod 100% 物理隔離下，提供雙層授權的 ROS 2 協作通道。',
+        detail: 'dio 與 alice 之間 eth0 多播已被物理封鎖；需要協作時透過 ros-bridge 攜帶 Basic Auth 連入 :7448（未認證回 401、裸 :7447 鎖定本機），並以 --allow 白名單精準放行 /shared/* Topic。',
+        takeaway: '0 GPU 共用中繼 · Basic Auth 401 + --allow 白名單雙層卡控'
+      }
+    ];
+
+    const TOPO_NODE_METRICS = {
+      dio: {
+        title: 'dio Pod（selkies-dio）',
+        subtitle: 'Namespace robotics · RTX PRO 6000 MIG',
+        status: 'Running',
+        accent: '#34d399',
+        cpu: { basePct: 45, limit: 12, unit: 'cores', detail: 'Req 4c · Lim 12c（ROS 2 + Isaac Sim 6.2）' },
+        ram: { basePct: 39, limit: 48, unit: 'GiB', detail: 'Req 16Gi · Lim 48Gi · /dev/shm 8Gi' },
+        gpu: { available: true, basePct: 68, vramTotal: 48, vramBase: 14.2, detail: 'mig-2g.48gb.gfx · NVENC 60fps + Vulkan' },
+        footer: 'Prometheus Sidecar :9108 · 點擊鎖定資料流'
+      },
+      alice: {
+        title: 'alice Pod（selkies-alice）',
+        subtitle: 'Namespace robotics · 純 CPU gpu-none',
+        status: 'Running',
+        accent: '#fb7185',
+        cpu: { basePct: 48, limit: 8, unit: 'cores', detail: 'Req 4c · Lim 8c（x264enc + Mesa llvmpipe）' },
+        ram: { basePct: 29, limit: 32, unit: 'GiB', detail: 'Req 16Gi · Lim 32Gi · /dev/shm 8Gi' },
+        gpu: { available: false, basePct: 0, vramTotal: 0, vramBase: 0, detail: 'NVIDIA_VISIBLE_DEVICES=void · 0 GPU 配額' },
+        footer: 'Prometheus Sidecar :9108 · 點擊鎖定資料流'
+      },
+      zenoh: {
+        title: 'robotics-infra-zenoh-hub',
+        subtitle: 'Namespace robotics · 跨 Pod 認證中繼',
+        status: 'Running',
+        accent: '#fbbf24',
+        cpu: { basePct: 16, limit: 2, unit: 'cores', detail: 'Req 250m · Lim 2c（Basic Auth :7448）' },
+        ram: { basePct: 18, limit: 1024, unit: 'MiB', detail: 'Req 256Mi · Lim 1Gi（127.0.0.1:7447）' },
+        gpu: { available: false, basePct: 0, vramTotal: 0, vramBase: 0, detail: '0 GPU 共用路由 · --allow 白名單過濾' },
+        footer: 'ClusterIP 內部高速橋接 · 點擊檢視路徑'
+      },
+      ingress: {
+        title: 'ingress-nginx-controller',
+        subtitle: '單一 443 入口 · TLS 與 WebSocket 分流',
+        status: 'Active',
+        accent: '#818cf8',
+        cpu: { basePct: 17, limit: 4, unit: 'cores', detail: 'TLS 終結 · / (:8080) · /ssh (:2223) · /zenoh' },
+        ram: { basePct: 20, limit: 2048, unit: 'MiB', detail: 'WebSocket 長連線代理 · /api/health 免認證' },
+        gpu: { available: false, basePct: 0, vramTotal: 0, vramBase: 0, detail: '純網路 L7 入口層 · 無 GPU 配額' },
+        footer: '單一 Ingress IP 多租戶分流 · 點擊總覽'
+      },
+      client: {
+        title: 'Client 端（瀏覽器 / VS Code）',
+        subtitle: '開發者終端 · HTTPS 443 / UDP 50001',
+        status: 'Connected',
+        accent: '#38bdf8',
+        cpu: { basePct: 14, limit: 100, unit: '%', detail: '本機 websocat --binary 隧道與畫面解碼' },
+        ram: { basePct: 12, limit: 4096, unit: 'MiB', detail: '瀏覽器遠端桌面分頁記憶體佔用' },
+        gpu: { available: true, basePct: 12, vramTotal: 4, vramBase: 0.4, detail: 'WebCodecs H.264/VP9 硬體解碼（60fps）' },
+        footer: '運算全在 K8s Pod 執行 · 點擊追蹤封包'
+      }
+    };
+
     function renderTopologySvg() {
       const sel = state.selectedNode;
+      const wf = getTopologyWorkflow();
+      const tourStepObj = state.tourActive ? (TOPO_TOUR_STEPS[state.tourStep] || TOPO_TOUR_STEPS[0]) : null;
       const isDark = state.theme === 'dark';
       const txtMain = isDark ? '#f1f5f9' : '#0f172a';
       const txtSub = isDark ? '#94a3b8' : '#475569';
-      const strokeDefault = isDark ? 'rgba(148,163,184,0.35)' : 'rgba(15,23,42,0.22)';
+      const strokeDefault = isDark ? 'rgba(148,163,184,0.34)' : 'rgba(15,23,42,0.22)';
+      const activeEdges = new Set(wf.edges);
+
+      const edgeClass = (id) => `topo-edge ${activeEdges.has(id) ? 'active-flow' : 'dimmed'}`;
+      const edgeWidth = (id, base = 2) => (activeEdges.has(id) ? base + 1.2 : base);
+      const nodeDim = (id) => (wf.activeNodes.has(id) ? '' : 'dimmed');
+
+      const renderStepBadge = (id, cx, cy, color) => {
+        const num = wf.nodeOrder[id];
+        if (!num) return '';
+        return `
+          <g class="pointer-events-none">
+            <circle cx="${cx}" cy="${cy}" r="11.5" fill="${color}" stroke="${isDark ? '#081021' : '#f1f5f9'}" stroke-width="2.5"/>
+            <text x="${cx}" y="${cy + 3.8}" text-anchor="middle" fill="#ffffff" font-size="10.5" font-weight="800">${num}</text>
+          </g>
+        `;
+      };
+
+      const flowButtons = [
+        { id: 'desktop', label: 'Web 桌面串流', icon: 'monitor' },
+        { id: 'ssh', label: 'WebSocket SSH', icon: 'terminal' },
+        { id: 'zenoh', label: '跨 Pod ROS 2', icon: 'network' },
+        { id: 'webrtc', label: 'WebRTC UDP 50001', icon: 'zap' }
+      ];
+
+      const quickTargets = [
+        { id: 'dio', label: 'dio Pod (GPU)' },
+        { id: 'alice', label: 'alice Pod (CPU)' },
+        { id: 'zenoh', label: 'Zenoh Hub' },
+        { id: 'ingress', label: 'Ingress' },
+        { id: 'client', label: 'Client' }
+      ];
 
       return `
         <div class="rounded-2xl border overflow-hidden" style="background-color: var(--svg-bg); border-color: var(--border-color);">
-          <div class="px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 text-xs"
-               style="border-color: var(--border-color); color: var(--text-muted);">
-            <span class="font-medium" style="color: var(--text-secondary);">點擊任意架構節點，檢視完整埠號、隔離機制與執行參數</span>
-            <div class="flex flex-wrap items-center gap-3">
-              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-sky-400 inline-block"></span>HTTPS 443 分流</span>
-              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 border-t-2 border-dashed border-emerald-400 inline-block"></span>認證 Zenoh :7448</span>
-              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-rose-400 inline-block"></span>eth0 多播物理封鎖</span>
+          <!-- Interactive Workflow Controls Bar -->
+          <div class="px-4 py-3 border-b flex flex-col gap-2.5" style="border-color: var(--border-color);">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-semibold mr-1" style="color: var(--text-muted);">資料流模式：</span>
+                ${flowButtons.map(b => `
+                  <button type="button" data-flow-mode="${b.id}"
+                          class="chip-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs whitespace-nowrap ${state.topoFlowMode === b.id ? 'active' : ''}">
+                    <i data-lucide="${b.icon}" class="w-3.5 h-3.5"></i>
+                    <span>${escapeHtml(b.label)}</span>
+                  </button>
+                `).join('')}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-semibold mr-1" style="color: var(--text-muted);">目標節點：</span>
+                ${quickTargets.map(t => `
+                  <button type="button" data-node="${t.id}"
+                          class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${sel === t.id ? '' : 'surface-subtle hover:opacity-85'}"
+                          style="${sel === t.id ? 'background-color: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent);' : 'color: var(--text-secondary);'}">
+                    ${escapeHtml(t.label)}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
+              <span class="font-medium" style="color: var(--text-primary);">
+                目前高亮路徑：<span style="color: ${wf.accent};">${escapeHtml(wf.title)}</span>
+              </span>
+              <div class="flex flex-wrap items-center gap-3">
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-sky-400 inline-block"></span>HTTPS 443 分流</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-indigo-400 inline-block"></span>UDP Mux 50001</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 border-t-2 border-dashed border-emerald-400 inline-block"></span>認證 Zenoh :7448</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-0.5 bg-rose-400 inline-block"></span>eth0 多播封鎖</span>
+              </div>
             </div>
           </div>
-          <div class="p-3 sm:p-4 overflow-x-auto">
-            <svg viewBox="0 0 960 430" class="w-full h-auto min-w-[680px]" role="img" aria-label="Robot-Infra v5 系統總架構拓撲圖">
+
+          <!-- Interactive SVG Topology Canvas + Guided Tour Overlay -->
+          <div id="topoCanvasContainer" class="relative p-3 sm:p-4">
+            <div class="overflow-x-auto">
+            <svg viewBox="0 0 960 468" class="w-full h-auto min-w-[700px]" role="img" aria-label="Robot-Infra v5 互動式資料流系統架構拓撲圖">
               <defs>
                 <pattern id="gridPattern" width="24" height="24" patternUnits="userSpaceOnUse">
                   <path d="M 24 0 L 0 0 0 24" fill="none" stroke="${isDark ? 'rgba(148,163,184,0.06)' : 'rgba(15,23,42,0.05)'}" stroke-width="1"/>
@@ -1466,117 +2076,277 @@ docker build -t fritingo/robot-infra:v5 .`,
                 <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                   <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
                 </marker>
+                <marker id="arrowRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb7185"/>
+                </marker>
+                <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+                </marker>
+                <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#818cf8"/>
+                </marker>
+                ${tourStepObj ? `
+                  <mask id="tourSpotlightMask">
+                    <rect x="0" y="0" width="960" height="468" fill="white"/>
+                    <rect x="${tourStepObj.box.x - 10}" y="${tourStepObj.box.y - 10}"
+                          width="${tourStepObj.box.w + 20}" height="${tourStepObj.box.h + 20}"
+                          rx="18" fill="black"/>
+                  </mask>
+                ` : ''}
               </defs>
 
-              <rect x="0" y="0" width="960" height="430" fill="url(#gridPattern)"/>
+              <rect x="0" y="0" width="960" height="468" fill="url(#gridPattern)"/>
 
               <!-- Namespace Frame -->
-              <rect x="330" y="16" width="612" height="398" rx="16" fill="none" stroke="${isDark ? 'rgba(56,189,248,0.28)' : 'rgba(2,132,199,0.3)'}" stroke-width="1.5" stroke-dasharray="6 4"/>
-              <text x="348" y="38" fill="#38bdf8" font-size="12" font-weight="700">Kubernetes 單一 Namespace 隔離邊界（-n robotics · 0 Cluster-Scoped 資源）</text>
+              <rect x="328" y="16" width="616" height="436" rx="16" fill="none" stroke="${isDark ? 'rgba(56,189,248,0.28)' : 'rgba(2,132,199,0.3)'}" stroke-width="1.5" stroke-dasharray="6 4"/>
+              <text x="346" y="38" fill="#38bdf8" font-size="12" font-weight="700">Kubernetes 單一 Namespace 隔離邊界（-n robotics · 0 Cluster-Scoped 資源）</text>
 
-              <!-- Connectors -->
-              <!-- Client -> Ingress -->
-              <path d="M 278 118 L 352 118" fill="none" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#arrowBlue)"/>
-              <text x="315" y="109" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">TLS 443</text>
+              <!-- ==================== Data-Flow Paths ==================== -->
+              <!-- 1. Client -> Ingress (TLS 443) -->
+              <path id="edge-client-ingress" d="M 276 120 L 348 120" fill="none" stroke="#38bdf8"
+                    stroke-width="${edgeWidth('edge-client-ingress', 2.2)}" class="${edgeClass('edge-client-ingress')}"
+                    marker-end="url(#arrowBlue)"/>
+              <text x="312" y="109" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="700"
+                    opacity="${activeEdges.has('edge-client-ingress') ? '1' : '0.4'}">TLS 443</text>
 
-              <!-- Ingress -> dio Pod -->
-              <path d="M 480 182 L 480 218 L 468 218 L 468 244" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
-              <text x="348" y="214" fill="${txtSub}" font-size="11">/ :8080 · /ssh :2223</text>
+              <!-- 2. Ingress -> dio Pod (/ :8080 · /ssh :2223) -->
+              <path id="edge-ingress-dio" d="M 466 186 L 466 270" fill="none" stroke="${activeEdges.has('edge-ingress-dio') ? '#34d399' : '#38bdf8'}"
+                    stroke-width="${edgeWidth('edge-ingress-dio', 2)}" class="${edgeClass('edge-ingress-dio')}"
+                    marker-end="${activeEdges.has('edge-ingress-dio') ? 'url(#arrowGreen)' : 'url(#arrowBlue)'}"/>
+              <text x="456" y="232" text-anchor="end" fill="${activeEdges.has('edge-ingress-dio') ? '#34d399' : txtSub}" font-size="11" font-weight="600"
+                    opacity="${activeEdges.has('edge-ingress-dio') ? '1' : '0.45'}">${state.topoFlowMode === 'ssh' ? '/ssh → :2223' : '/ → :8080'}</text>
 
-              <!-- Ingress -> Zenoh Hub -->
-              <path d="M 616 118 L 656 118" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrowBlue)"/>
-              <text x="636" y="108" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="600">/zenoh</text>
+              <!-- 3. Ingress -> alice Pod (alice.selkies.local) -->
+              <path id="edge-ingress-alice" d="M 526 186 L 526 226 L 742 226 L 742 270" fill="none" stroke="#fb7185"
+                    stroke-width="${edgeWidth('edge-ingress-alice', 2)}" class="${edgeClass('edge-ingress-alice')}"
+                    marker-end="url(#arrowRose)"/>
+              <text x="632" y="218" text-anchor="middle" fill="${activeEdges.has('edge-ingress-alice') ? '#fb7185' : txtSub}" font-size="10.5" font-weight="600"
+                    opacity="${activeEdges.has('edge-ingress-alice') ? '1' : '0.4'}">${state.topoFlowMode === 'ssh' ? 'alice /ssh → :2223' : 'alice / → :8080'}</text>
 
-              <!-- dio Pod <-> Zenoh Hub -->
-              <path d="M 608 278 L 656 184" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrowGreen)" marker-start="url(#arrowGreen)"/>
+              <!-- 4. Ingress -> Zenoh Hub (/zenoh) -->
+              <path id="edge-ingress-zenoh" d="M 614 120 L 656 120" fill="none" stroke="#fbbf24"
+                    stroke-width="${edgeWidth('edge-ingress-zenoh', 2)}" class="${edgeClass('edge-ingress-zenoh')}"
+                    marker-end="url(#arrowAmber)"/>
+              <text x="635" y="109" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700"
+                    opacity="${activeEdges.has('edge-ingress-zenoh') ? '1' : '0.45'}">/zenoh</text>
 
-              <!-- alice Pod <-> Zenoh Hub -->
-              <path d="M 790 244 L 790 190" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrowGreen)" marker-start="url(#arrowGreen)"/>
-              <text x="802" y="221" fill="#34d399" font-size="10.5" font-weight="600">Basic Auth :7448</text>
+              <!-- 5. dio Pod <-> Zenoh Hub (Basic Auth :7448) -->
+              <path id="edge-dio-zenoh" d="M 588 276 L 588 250 L 694 250 L 694 192" fill="none" stroke="#34d399"
+                    stroke-width="${edgeWidth('edge-dio-zenoh', 2)}" class="${edgeClass('edge-dio-zenoh')}"
+                    marker-start="url(#arrowGreen)" marker-end="url(#arrowGreen)"/>
 
-              <!-- Blocked direct eth0 line between dio & alice -->
-              <path d="M 624 345 L 658 345" fill="none" stroke="#fb7185" stroke-width="2" stroke-dasharray="3 3"/>
-              <rect x="615" y="360" width="52" height="20" rx="10" fill="${isDark ? '#4c0519' : '#ffe4e6'}" stroke="#fb7185" stroke-width="1"/>
-              <text x="641" y="374" text-anchor="middle" fill="#fb7185" font-size="10" font-weight="700">隔離</text>
+              <!-- 6. alice Pod <-> Zenoh Hub (Basic Auth :7448) -->
+              <path id="edge-alice-zenoh" d="M 824 270 L 824 192" fill="none" stroke="#34d399"
+                    stroke-width="${edgeWidth('edge-alice-zenoh', 2)}" class="${edgeClass('edge-alice-zenoh')}"
+                    marker-start="url(#arrowGreen)" marker-end="url(#arrowGreen)"/>
+              <text x="834" y="236" fill="#34d399" font-size="10.5" font-weight="600"
+                    opacity="${activeEdges.has('edge-alice-zenoh') ? '1' : '0.45'}">Auth :7448</text>
 
+              <!-- 7. Client -> dio Pod Direct WebRTC UDP Mux 50001 -->
+              <path id="edge-client-udp-dio" d="M 148 186 L 148 234 L 306 234 L 306 364 L 348 364" fill="none" stroke="#818cf8"
+                    stroke-width="${edgeWidth('edge-client-udp-dio', 2)}" class="${edgeClass('edge-client-udp-dio')}"
+                    marker-end="url(#arrowIndigo)"/>
+              <text x="158" y="225" fill="#818cf8" font-size="10.5" font-weight="700"
+                    opacity="${activeEdges.has('edge-client-udp-dio') ? '1' : '0.35'}">WebRTC UDP Mux :50001（直連加速）</text>
+
+              <!-- 8. Blocked direct eth0 line between dio & alice -->
+              <path id="edge-eth0-blocked" d="M 618 368 L 662 368" fill="none" stroke="#fb7185"
+                    stroke-width="${activeEdges.has('edge-eth0-blocked') ? '2.6' : '2'}" stroke-dasharray="3 3"
+                    opacity="${activeEdges.has('edge-eth0-blocked') ? '1' : '0.55'}"/>
+              <rect x="614" y="382" width="52" height="20" rx="10" fill="${isDark ? '#4c0519' : '#ffe4e6'}" stroke="#fb7185" stroke-width="1"/>
+              <text x="640" y="396" text-anchor="middle" fill="#fb7185" font-size="10" font-weight="700">隔離</text>
+
+              <!-- Animated Data-Flow Packets -->
+              ${wf.packets.map(pkt => `
+                <circle r="4.5" fill="${pkt.color}" stroke="${isDark ? '#081021' : '#ffffff'}" stroke-width="1.5">
+                  <animateMotion dur="${pkt.dur}" repeatCount="indefinite" rotate="auto">
+                    <mpath href="#${pkt.edgeId}"/>
+                  </animateMotion>
+                </circle>
+              `).join('')}
+
+              <!-- ==================== Interactive Nodes ==================== -->
               <!-- Node 1: Client -->
-              <g class="topo-node ${sel === 'client' ? 'selected' : ''}" data-node="client">
-                <rect class="node-box" x="22" y="56" width="256" height="128" rx="14"
+              <g class="topo-node ${sel === 'client' ? 'selected' : ''} ${nodeDim('client')}" data-node="client" tabindex="0" role="button" aria-label="Client 端：查看資源使用率與連線資料流">
+                <rect class="node-box" x="20" y="54" width="256" height="132" rx="14"
                       fill="${sel === 'client' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
-                      stroke="${sel === 'client' ? '#38bdf8' : strokeDefault}" stroke-width="${sel === 'client' ? '2.5' : '1.4'}"/>
-                <rect x="38" y="70" width="84" height="20" rx="6" fill="rgba(56,189,248,0.18)"/>
-                <text x="80" y="84" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">Client 端</text>
-                <text x="38" y="112" fill="${txtMain}" font-size="14.5" font-weight="700">開發者筆電 / 瀏覽器</text>
-                <text x="38" y="133" fill="${txtSub}" font-size="11.5">• Web 桌面 (HTTPS 443)</text>
-                <text x="38" y="151" fill="${txtSub}" font-size="11.5">• SSH / VS Code (websocat --binary)</text>
-                <text x="38" y="169" fill="${txtSub}" font-size="11.5">• 選配 WebRTC UDP Mux (50001)</text>
+                      stroke="${sel === 'client' || wf.nodeOrder.client ? '#38bdf8' : strokeDefault}"
+                      stroke-width="${sel === 'client' ? '2.6' : (wf.nodeOrder.client ? '2' : '1.4')}"/>
+                <rect x="36" y="68" width="84" height="20" rx="6" fill="rgba(56,189,248,0.18)"/>
+                <text x="78" y="82" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">Client 端</text>
+                <text x="36" y="110" fill="${txtMain}" font-size="14.5" font-weight="700">開發者筆電 / 瀏覽器</text>
+                <text x="36" y="131" fill="${txtSub}" font-size="11.5">• Web 桌面 (HTTPS 443)</text>
+                <text x="36" y="149" fill="${txtSub}" font-size="11.5">• SSH / VS Code (websocat --binary)</text>
+                <text x="36" y="167" fill="${txtSub}" font-size="11.5">• 選配 WebRTC UDP Mux (50001)</text>
+                ${renderStepBadge('client', 266, 64, '#38bdf8')}
               </g>
 
               <!-- Node 2: Ingress-NGINX -->
-              <g class="topo-node ${sel === 'ingress' ? 'selected' : ''}" data-node="ingress">
-                <rect class="node-box" x="356" y="56" width="260" height="126" rx="14"
+              <g class="topo-node ${sel === 'ingress' ? 'selected' : ''} ${nodeDim('ingress')}" data-node="ingress" tabindex="0" role="button" aria-label="Ingress-NGINX：查看資源使用率與路徑分流">
+                <rect class="node-box" x="354" y="54" width="260" height="132" rx="14"
                       fill="${sel === 'ingress' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
-                      stroke="${sel === 'ingress' ? '#818cf8' : strokeDefault}" stroke-width="${sel === 'ingress' ? '2.5' : '1.4'}"/>
-                <rect x="372" y="70" width="110" height="20" rx="6" fill="rgba(129,140,248,0.18)"/>
-                <text x="427" y="84" text-anchor="middle" fill="#818cf8" font-size="10.5" font-weight="700">Ingress 入口</text>
-                <text x="372" y="112" fill="${txtMain}" font-size="14.5" font-weight="700">Ingress-NGINX (443)</text>
-                <text x="372" y="133" fill="${txtSub}" font-size="11.5">• /  → Selkies Web (:8080)</text>
-                <text x="372" y="151" fill="${txtSub}" font-size="11.5">• /ssh  → ssh-ws (:2223)</text>
-                <text x="372" y="169" fill="${txtSub}" font-size="11.5">• /zenoh  → zenoh-ws (:7448)</text>
+                      stroke="${sel === 'ingress' || wf.nodeOrder.ingress ? '#818cf8' : strokeDefault}"
+                      stroke-width="${sel === 'ingress' ? '2.6' : (wf.nodeOrder.ingress ? '2' : '1.4')}"/>
+                <rect x="370" y="68" width="110" height="20" rx="6" fill="rgba(129,140,248,0.18)"/>
+                <text x="425" y="82" text-anchor="middle" fill="#818cf8" font-size="10.5" font-weight="700">Ingress 入口</text>
+                <text x="370" y="110" fill="${txtMain}" font-size="14.5" font-weight="700">Ingress-NGINX (443)</text>
+                <text x="370" y="131" fill="${txtSub}" font-size="11.5">• /  → Selkies / nginx (:8080)</text>
+                <text x="370" y="149" fill="${txtSub}" font-size="11.5">• /ssh  → ssh-ws (:2223)</text>
+                <text x="370" y="167" fill="${txtSub}" font-size="11.5">• /zenoh  → zenoh-ws (:7448)</text>
+                ${renderStepBadge('ingress', 604, 64, '#818cf8')}
               </g>
 
               <!-- Node 3: Zenoh Hub -->
-              <g class="topo-node ${sel === 'zenoh' ? 'selected' : ''}" data-node="zenoh">
-                <rect class="node-box" x="660" y="56" width="264" height="130" rx="14"
+              <g class="topo-node ${sel === 'zenoh' ? 'selected' : ''} ${nodeDim('zenoh')}" data-node="zenoh" tabindex="0" role="button" aria-label="Zenoh Hub：查看資源使用率與認證中繼狀態">
+                <rect class="node-box" x="662" y="54" width="264" height="132" rx="14"
                       fill="${sel === 'zenoh' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
-                      stroke="${sel === 'zenoh' ? '#fbbf24' : strokeDefault}" stroke-width="${sel === 'zenoh' ? '2.5' : '1.4'}"/>
-                <rect x="676" y="70" width="128" height="20" rx="6" fill="rgba(251,191,36,0.18)"/>
-                <text x="740" y="84" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">0 GPU • 認證中繼</text>
-                <text x="676" y="112" fill="${txtMain}" font-size="14" font-weight="700">robotics-infra-zenoh-hub</text>
-                <text x="676" y="133" fill="${txtSub}" font-size="11.5">• 127.0.0.1:7447 鎖定（拒絕裸連）</text>
-                <text x="676" y="151" fill="${txtSub}" font-size="11.5">• 未認證 / 錯密碼回 401 Unauthorized</text>
-                <text x="676" y="169" fill="${txtSub}" font-size="11.5">• 僅 --allow 白名單 Topic 跨 Pod 互通</text>
+                      stroke="${sel === 'zenoh' || wf.nodeOrder.zenoh ? '#fbbf24' : strokeDefault}"
+                      stroke-width="${sel === 'zenoh' ? '2.6' : (wf.nodeOrder.zenoh ? '2' : '1.4')}"/>
+                <rect x="678" y="68" width="128" height="20" rx="6" fill="rgba(251,191,36,0.18)"/>
+                <text x="742" y="82" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">0 GPU • 認證中繼</text>
+                <text x="678" y="110" fill="${txtMain}" font-size="14" font-weight="700">robotics-infra-zenoh-hub</text>
+                <text x="678" y="131" fill="${txtSub}" font-size="11.5">• 127.0.0.1:7447 鎖定（拒絕裸連）</text>
+                <text x="678" y="149" fill="${txtSub}" font-size="11.5">• 未認證 / 錯密碼回 401 Unauthorized</text>
+                <text x="678" y="167" fill="${txtSub}" font-size="11.5">• 僅 --allow 白名單 Topic 跨 Pod 互通</text>
+                ${renderStepBadge('zenoh', 916, 64, '#fbbf24')}
               </g>
 
               <!-- Node 4: dio Pod -->
-              <g class="topo-node ${sel === 'dio' ? 'selected' : ''}" data-node="dio">
-                <rect class="node-box" x="356" y="248" width="266" height="148" rx="14"
+              <g class="topo-node ${sel === 'dio' ? 'selected' : ''} ${nodeDim('dio')}" data-node="dio" tabindex="0" role="button" aria-label="dio Pod：查看 CPU、RAM、GPU 資源使用率">
+                <rect class="node-box" x="354" y="276" width="264" height="156" rx="14"
                       fill="${sel === 'dio' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
-                      stroke="${sel === 'dio' ? '#34d399' : strokeDefault}" stroke-width="${sel === 'dio' ? '2.5' : '1.4'}"/>
-                <rect x="372" y="262" width="166" height="20" rx="6" fill="rgba(52,211,153,0.18)"/>
-                <text x="455" y="276" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">GFX + GPU • DOMAIN=0</text>
-                <text x="372" y="303" fill="${txtMain}" font-size="14.5" font-weight="700">dio Pod（GPU 開發環境）</text>
-                <text x="372" y="323" fill="${txtSub}" font-size="11">• Fast DDS 鎖 127.0.0.1 + SHM</text>
-                <text x="372" y="341" fill="${txtSub}" font-size="11">• Selkies NVENC + sshd (:2222)</text>
-                <text x="372" y="359" fill="${txtSub}" font-size="11">• mig-podman 內層零設定互通</text>
-                <text x="372" y="377" fill="${txtSub}" font-size="11">• 私有 /private/* 絕不外洩</text>
+                      stroke="${sel === 'dio' || wf.nodeOrder.dio ? '#34d399' : strokeDefault}"
+                      stroke-width="${sel === 'dio' ? '2.6' : (wf.nodeOrder.dio ? '2' : '1.4')}"/>
+                <rect x="370" y="290" width="176" height="20" rx="6" fill="rgba(52,211,153,0.18)"/>
+                <text x="458" y="304" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">GPU · :selkies / :egl</text>
+                <text x="370" y="331" fill="${txtMain}" font-size="14.5" font-weight="700">dio Pod（GPU 開發環境）</text>
+                <text x="370" y="351" fill="${txtSub}" font-size="11">• Fast DDS 鎖 127.0.0.1 + SHM</text>
+                <text x="370" y="369" fill="${txtSub}" font-size="11">• NVENC + Vulkan ICD (Isaac Sim 6.2)</text>
+                <text x="370" y="387" fill="${txtSub}" font-size="11">• :egl 隔離 nginx :8080 → :8081</text>
+                <text x="370" y="405" fill="${txtSub}" font-size="11">• mig-podman 與私有 /private/* 隔離</text>
+                ${renderStepBadge('dio', 608, 286, '#34d399')}
               </g>
 
-              <!-- Node 5: alice Pod (Spacious multi-line layout — fixes original border crowding!) -->
-              <g class="topo-node ${sel === 'alice' ? 'selected' : ''}" data-node="alice">
-                <rect class="node-box" x="660" y="248" width="264" height="148" rx="14"
+              <!-- Node 5: alice Pod -->
+              <g class="topo-node ${sel === 'alice' ? 'selected' : ''} ${nodeDim('alice')}" data-node="alice" tabindex="0" role="button" aria-label="alice Pod：查看純 CPU 環境資源使用率">
+                <rect class="node-box" x="662" y="276" width="264" height="156" rx="14"
                       fill="${sel === 'alice' ? 'var(--svg-node-active)' : 'var(--svg-node)'}"
-                      stroke="${sel === 'alice' ? '#fb7185' : strokeDefault}" stroke-width="${sel === 'alice' ? '2.5' : '1.4'}"/>
-                <rect x="676" y="262" width="178" height="20" rx="6" fill="rgba(251,113,133,0.18)"/>
-                <text x="765" y="276" text-anchor="middle" fill="#fb7185" font-size="10.5" font-weight="700">純 CPU gpu-none • DOMAIN=0</text>
-                <text x="676" y="303" fill="${txtMain}" font-size="14.5" font-weight="700">alice Pod（純 CPU 環境）</text>
-                <text x="676" y="323" fill="${txtSub}" font-size="11">• Fast DDS 鎖 127.0.0.1（封鎖 eth0）</text>
-                <text x="676" y="341" fill="${txtSub}" font-size="11">• 自動清除 gpu.capability/rtx-gfx</text>
-                <text x="676" y="359" fill="${txtSub}" font-size="11">• Mesa llvmpipe 軟體渲染桌面</text>
-                <text x="676" y="377" fill="${txtSub}" font-size="11">• 經 Zenoh Hub 與 dio 雙向互通</text>
+                      stroke="${sel === 'alice' || wf.nodeOrder.alice ? '#fb7185' : strokeDefault}"
+                      stroke-width="${sel === 'alice' ? '2.6' : (wf.nodeOrder.alice ? '2' : '1.4')}"/>
+                <rect x="678" y="290" width="178" height="20" rx="6" fill="rgba(251,113,133,0.18)"/>
+                <text x="767" y="304" text-anchor="middle" fill="#fb7185" font-size="10.5" font-weight="700">純 CPU gpu-none • DOMAIN=0</text>
+                <text x="678" y="331" fill="${txtMain}" font-size="14.5" font-weight="700">alice Pod（純 CPU 環境）</text>
+                <text x="678" y="351" fill="${txtSub}" font-size="11">• Fast DDS 鎖 127.0.0.1（封鎖 eth0）</text>
+                <text x="678" y="369" fill="${txtSub}" font-size="11">• 自動降級 x264enc / --use-cpu=true</text>
+                <text x="678" y="387" fill="${txtSub}" font-size="11">• Mesa llvmpipe 軟體渲染桌面</text>
+                <text x="678" y="405" fill="${txtSub}" font-size="11">• 經 Zenoh Hub 與 dio 雙向互通</text>
+                ${renderStepBadge('alice', 916, 286, '#fb7185')}
               </g>
 
               <!-- Legend Note on left bottom -->
               <g>
-                <rect x="22" y="248" width="256" height="148" rx="14" fill="${isDark ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.85)'}" stroke="${strokeDefault}" stroke-width="1"/>
-                <text x="38" y="274" fill="${txtMain}" font-size="12.5" font-weight="700">V5 隔離設計原則</text>
-                <text x="38" y="298" fill="${txtSub}" font-size="11">1. 全體統一 ROS_DOMAIN_ID=0，</text>
-                <text x="50" y="314" fill="${txtSub}" font-size="11">免除開發者手動切換 Domain。</text>
-                <text x="38" y="338" fill="${txtSub}" font-size="11">2. fastdds.xml 硬鎖本機介面，</text>
-                <text x="50" y="354" fill="${txtSub}" font-size="11">預設跨 Pod 100% 物理隔離。</text>
-                <text x="38" y="378" fill="${txtSub}" font-size="11">3. 跨 Pod 僅走認證 Zenoh 白名單。</text>
+                <rect x="20" y="276" width="256" height="156" rx="14" fill="${isDark ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.85)'}" stroke="${strokeDefault}" stroke-width="1"/>
+                <text x="36" y="302" fill="${txtMain}" font-size="12.5" font-weight="700">V5 隔離與雙版本原則</text>
+                <text x="36" y="326" fill="${txtSub}" font-size="11">1. 統一 ROS_DOMAIN_ID=0，</text>
+                <text x="48" y="342" fill="${txtSub}" font-size="11">fastdds.xml 物理隔離跨 Pod。</text>
+                <text x="36" y="366" fill="${txtSub}" font-size="11">2. 跨 Pod 僅走認證 Zenoh 白名單。</text>
+                <text x="36" y="390" fill="${txtSub}" font-size="11">3. Helm v1.2.0 支援 :selkies / :egl</text>
+                <text x="48" y="406" fill="${txtSub}" font-size="11">自動偵測埠號、探針與 GPU 降級。</text>
               </g>
+
+              <!-- Guided Tour Spotlight Mask & Focus Ring -->
+              ${tourStepObj ? `
+                <g class="pointer-events-none">
+                  <rect x="0" y="0" width="960" height="468"
+                        fill="${isDark ? 'rgba(2, 6, 23, 0.54)' : 'rgba(15, 23, 42, 0.34)'}"
+                        mask="url(#tourSpotlightMask)"/>
+                  <rect x="${tourStepObj.box.x - 8}" y="${tourStepObj.box.y - 8}"
+                        width="${tourStepObj.box.w + 16}" height="${tourStepObj.box.h + 16}"
+                        rx="17" fill="none" stroke="${tourStepObj.color}" stroke-width="2.5"
+                        stroke-dasharray="7 5" class="topo-edge active-flow"/>
+                </g>
+              ` : ''}
             </svg>
+            </div>
+
+            <!-- Dynamic Pod Resource Usage Hover Tooltip -->
+            <div id="topoNodeTooltip"
+                 role="tooltip"
+                 aria-hidden="true"
+                 class="topo-node-tooltip rounded-xl p-3.5 backdrop-blur-md"></div>
+
+            <!-- Guided Tour Sequential Explanation Overlay Card -->
+            ${tourStepObj ? `
+              <div id="guidedTourOverlay"
+                   role="dialog"
+                   aria-modal="false"
+                   aria-labelledby="guidedTourTitle"
+                   aria-describedby="guidedTourDesc"
+                   aria-live="polite"
+                   tabindex="-1"
+                   class="mt-3 md:mt-0 md:absolute ${tourStepObj.overlayPos} md:w-[340px] lg:w-[372px] z-20 rounded-2xl p-4 sm:p-5 shadow-2xl border backdrop-blur-md focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                   style="background-color: ${isDark ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)'}; border-color: ${tourStepObj.color};">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="font-mono text-[11px] font-bold tracking-wider" style="color: ${tourStepObj.color}; font-variant-numeric: tabular-nums;">
+                    GUIDED TOUR · ${escapeHtml(tourStepObj.badge)}
+                  </span>
+                  <button type="button" data-tour-action="close"
+                          aria-label="結束導覽"
+                          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium surface-subtle hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                          style="color: var(--text-muted);">
+                    <span>ESC</span>
+                    <i data-lucide="x" class="w-3 h-3"></i>
+                  </button>
+                </div>
+
+                <h3 id="guidedTourTitle" class="font-bold text-sm sm:text-base leading-snug" style="color: var(--text-primary);">
+                  ${escapeHtml(tourStepObj.title)}
+                </h3>
+                <p class="mt-1 text-xs font-semibold leading-relaxed" style="color: ${tourStepObj.color};">
+                  ${escapeHtml(tourStepObj.role)}
+                </p>
+                <p id="guidedTourDesc" class="mt-2 text-xs leading-relaxed" style="color: var(--text-secondary);">
+                  ${escapeHtml(tourStepObj.detail)}
+                </p>
+                <div class="mt-2.5 pt-2.5 border-t text-[11px] font-medium" style="border-color: var(--border-color); color: var(--text-muted);">
+                  重點：${escapeHtml(tourStepObj.takeaway)}
+                </div>
+
+                <!-- Step Progress Bar -->
+                <div class="mt-3 flex items-center gap-1.5" role="tablist" aria-label="導覽步驟進度">
+                  ${TOPO_TOUR_STEPS.map((st, idx) => `
+                    <button type="button" role="tab"
+                            aria-selected="${idx === state.tourStep ? 'true' : 'false'}"
+                            data-tour-goto="${idx}"
+                            aria-label="跳至步驟 ${idx + 1}: ${escapeHtml(st.title)}"
+                            class="h-1.5 flex-1 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                            style="background-color: ${idx === state.tourStep ? tourStepObj.color : (idx < state.tourStep ? 'var(--accent)' : 'var(--border-strong)')}; opacity: ${idx === state.tourStep ? '1' : '0.45'};"></button>
+                  `).join('')}
+                </div>
+
+                <!-- Tour Navigation Controls -->
+                <div class="mt-3.5 flex items-center justify-between gap-2">
+                  <button type="button" data-tour-action="prev"
+                          ${state.tourStep === 0 ? 'disabled' : ''}
+                          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium surface-subtle transition-opacity whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${state.tourStep === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:opacity-85'}"
+                          style="color: var(--text-primary);">
+                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                    <span>上一步</span>
+                  </button>
+
+                  <span class="hidden sm:inline text-[11px] font-mono" style="color: var(--text-muted); font-variant-numeric: tabular-nums;">
+                    ← / → 切換 · Esc 結束
+                  </span>
+
+                  <button type="button" data-tour-action="${state.tourStep === TOPO_TOUR_STEPS.length - 1 ? 'close' : 'next'}"
+                          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-95 transition-opacity whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                          style="background-color: ${tourStepObj.color};">
+                    <span>${state.tourStep === TOPO_TOUR_STEPS.length - 1 ? '完成導覽' : '下一步'}</span>
+                    <i data-lucide="${state.tourStep === TOPO_TOUR_STEPS.length - 1 ? 'check' : 'arrow-right'}" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            ` : ''}
           </div>
         </div>
       `;
@@ -1584,27 +2354,52 @@ docker build -t fritingo/robot-infra:v5 .`,
 
     function renderNodeInspector() {
       const n = TOPO_NODES[state.selectedNode] || TOPO_NODES.dio;
+      const wf = getTopologyWorkflow();
       return `
-        <div class="mt-4 rounded-xl p-4 sm:p-5 surface-subtle">
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div class="flex items-center gap-2.5">
-              <span class="w-3 h-3 rounded-full" style="background-color: ${n.color};"></span>
-              <h3 class="font-bold text-base">${escapeHtml(n.title)}</h3>
+        <div class="mt-4 space-y-4">
+          <!-- Step-by-Step Active Data-Flow Hop Timeline -->
+          <div class="rounded-xl p-4 sm:p-5 surface-subtle">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style="color: ${wf.accent};">
+                <i data-lucide="git-commit-horizontal" class="w-4 h-4"></i>
+                <span>互動資料流路徑拆解（Hop-by-Hop）</span>
+              </div>
+              <span class="text-xs" style="color: var(--text-muted);">點擊上方 SVG 任意節點或切換資料流模式即時追蹤封包路徑</span>
             </div>
-            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold"
-                  style="background-color: var(--bg-card); border: 1px solid var(--border-color); color: ${n.color};">
-              ${escapeHtml(n.badge)}
-            </span>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              ${wf.hops.map(h => `
+                <div class="rounded-xl p-3.5" style="background-color: var(--bg-card); border: 1px solid var(--border-color);">
+                  <div class="flex items-center justify-between gap-2 mb-1.5">
+                    <span class="font-mono text-xs font-bold" style="color: ${wf.accent}; font-variant-numeric: tabular-nums;">STEP ${escapeHtml(h.step)}</span>
+                    <span class="font-mono text-[11px] truncate" style="color: var(--text-muted);">${escapeHtml(h.proto)}</span>
+                  </div>
+                  <div class="font-bold text-sm mb-1" style="color: var(--text-primary);">${escapeHtml(h.node)}</div>
+                  <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(h.detail)}</p>
+                </div>
+              `).join('')}
+            </div>
           </div>
-          <p class="text-sm mb-3 leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(n.summary)}</p>
-          <ul class="space-y-1.5 text-sm" style="color: var(--text-secondary);">
-            ${n.specs.map(s => `
-              <li class="flex items-start gap-2">
-                <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 mt-0.5" style="color: ${n.color};"></i>
-                <span>${escapeHtml(s)}</span>
-              </li>
-            `).join('')}
-          </ul>
+
+          <!-- Selected Node Technical Specs -->
+          <div class="rounded-xl p-4 sm:p-5 surface-subtle">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex items-center gap-2.5">
+                <h3 class="font-bold text-base" style="color: var(--text-primary);">${escapeHtml(n.title)}</h3>
+              </div>
+              <span class="text-xs font-mono font-semibold" style="color: ${n.color};">
+                ${escapeHtml(n.badge)}
+              </span>
+            </div>
+            <p class="text-sm mb-3 leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(n.summary)}</p>
+            <ul class="space-y-1.5 text-sm" style="color: var(--text-secondary);">
+              ${n.specs.map(s => `
+                <li class="flex items-start gap-2">
+                  <i data-lucide="chevron-right" class="w-4 h-4 shrink-0 mt-0.5" style="color: ${n.color};"></i>
+                  <span>${escapeHtml(s)}</span>
+                </li>
+              `).join('')}
+            </ul>
+          </div>
         </div>
       `;
     }
@@ -1639,7 +2434,7 @@ docker build -t fritingo/robot-infra:v5 .`,
                     class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap"
                     style="background-color: var(--accent);">
               <i data-lucide="book-marked" class="w-4 h-4"></i>
-              <span>完整功能使用手冊（10 大模組）</span>
+              <span>完整功能使用手冊（${FEATURE_MANUAL.length} 大模組）</span>
             </button>
             <button type="button" data-nav="minimal-start"
                     class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
@@ -1665,10 +2460,21 @@ docker build -t fritingo/robot-infra:v5 .`,
         </section>
 
         <!-- Section 1: Interactive Architecture Topology -->
-        <section class="mt-8 card p-5 sm:p-6">
-          <div class="flex items-center gap-2.5 mb-4">
-            <i data-lucide="network" class="w-5 h-5" style="color: var(--accent);"></i>
-            <h2 class="text-lg sm:text-xl font-bold">1. 系統總架構拓撲（互動檢視）</h2>
+        <section id="topologySection" class="mt-8 card p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="network" class="w-5 h-5" style="color: var(--accent);"></i>
+              <h2 class="text-lg sm:text-xl font-bold">1. 系統總架構拓撲（互動檢視）</h2>
+            </div>
+            <button id="guidedTourTriggerBtn" type="button"
+                    data-tour-action="${state.tourActive ? 'close' : 'start'}"
+                    aria-expanded="${state.tourActive ? 'true' : 'false'}"
+                    aria-controls="guidedTourOverlay"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-opacity hover:opacity-90 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                    style="${state.tourActive ? 'background-color: var(--rose-soft); color: var(--rose); border: 1px solid var(--rose);' : 'background-color: var(--accent); color: #ffffff;'}">
+              <i data-lucide="${state.tourActive ? 'x' : 'compass'}" class="w-3.5 h-3.5"></i>
+              <span>${state.tourActive ? '結束架構導覽' : '啟動互動導覽（Guided Tour）'}</span>
+            </button>
           </div>
           ${renderTopologySvg()}
           ${renderNodeInspector()}
@@ -1983,7 +2789,7 @@ docker build -t fritingo/robot-infra:v5 .`,
     }
 
     function renderFeatureManualPage() {
-      const categories = ['全部', '桌面與存取', 'ROS 2 通訊', '容器與模擬', 'GPU 與維運', '監控與資安'];
+      const categories = ['全部', '桌面與存取', 'ROS 2 通訊', '容器與模擬', 'GPU 與維運', '監控與資安', '驗證與測試'];
       const q = state.manualSearch.trim().toLowerCase();
 
       const filtered = FEATURE_MANUAL.filter(m => {
@@ -2021,7 +2827,7 @@ docker build -t fritingo/robot-infra:v5 .`,
             2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）
           </h1>
           <p class="mt-3 text-sm sm:text-base leading-relaxed max-w-4xl" style="color: var(--text-secondary);">
-            本手冊完整拆解 Robot-Infra v5 的 10 大子系統。每個模組皆依循「<strong>功能定位 → 資料流路徑 → Linux / K8s / DDS 底層運作原理 → 步驟化操作指令 → 參數對照表 → 排錯速查</strong>」六大段落撰寫，所有細節皆直接對應專案原始腳本與設定檔，適合作為日常開發指南與維運教育訓練教材。
+            本手冊完整拆解 Robot-Infra v5 的 ${FEATURE_MANUAL.length} 大子系統與驗證方法。每個模組皆依循「<strong>功能定位 → 資料流路徑 → Linux / K8s / DDS 底層運作原理 → 步驟化操作指令 → 參數對照表 → 排錯速查</strong>」六大段落撰寫，所有細節皆直接對應專案原始腳本與實測紀錄。
           </p>
 
           <!-- Filter Toolbar -->
@@ -2038,7 +2844,7 @@ docker build -t fritingo/robot-infra:v5 .`,
 
               <button id="toggleManualViewBtn" type="button"
                       class="px-3.5 py-1.5 rounded-lg text-xs font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
-                ${state.manualViewMode === 'single' ? '切換為全部展開完整手冊（10 模組）' : '切換為單模組精讀視圖'}
+                ${state.manualViewMode === 'single' ? `切換為全部展開完整手冊（${FEATURE_MANUAL.length} 模組）` : '切換為單模組精讀視圖'}
               </button>
             </div>
 
@@ -2418,6 +3224,124 @@ docker build -t fritingo/robot-infra:v5 .`,
           </h2>
           ${renderCodeBlock('端對端自動化驗證腳本（Gate 2 / 3 / 5 / 6 / 7）', VERIFICATION_SCRIPT, 'bash', 'verify_all_cmd')}
         </section>
+
+        <!-- Image Variant Two-Stage Compatibility Verification (:egl vs :selkies) -->
+        <section class="mt-6 card p-5 sm:p-6 space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b" style="border-color: var(--border-color);">
+            <div>
+              <div class="text-xs font-medium mb-1" style="color: var(--text-muted);">
+                <span style="color: var(--emerald);">Image Compatibility Protocol</span>
+                <span aria-hidden="true"> · </span>
+                <span>階段一（本機等價 K8s 沙盒 7 項煙霧測試）→ 階段二（Helm / Probe / Ingress）</span>
+              </div>
+              <h2 class="text-lg sm:text-xl font-bold flex items-center gap-2">
+                <i data-lucide="flask-conical" class="w-5 h-5" style="color: var(--emerald);"></i>
+                <span>多版本映像檔（<code>:egl</code> vs <code>:selkies</code>）銜接驗證規範與核心概念</span>
+              </h2>
+              <p class="mt-1.5 text-sm leading-relaxed" style="color: var(--text-secondary);">
+                新映像或改版映像在推送上 Kubernetes 前，先於本機以等價 K8s 安全限縮與空白 PVC 執行 7 項煙霧測試，再銜接 Helm 與 Ingress 端對端驗證。
+              </p>
+            </div>
+            <button type="button" data-open-manual="image-compat-verification"
+                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap self-start"
+                    style="background-color: var(--accent-soft); color: var(--accent);">
+              <span>閱讀模組 11 完整原理手冊</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <!-- 1. Interface Contract Matrix -->
+          <div>
+            <h3 class="text-sm font-bold mb-3" style="color: var(--text-primary);">
+              <span class="font-mono text-xs mr-1.5" style="color: var(--accent);">A.</span>
+              <span>映像與 <code>robot-infra</code> 銜接介面契約對照</span>
+            </h3>
+            <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+              <table class="data-table w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr>
+                    <th class="px-4 py-3 whitespace-nowrap">介面項目</th>
+                    <th class="px-4 py-3">robot-infra 既有期待</th>
+                    <th class="px-4 py-3"><code>:egl</code>（NVIDIA EGL + nginx）</th>
+                    <th class="px-4 py-3"><code>:selkies</code>（Ubuntu 24.04 + v2.2.1）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${IMAGE_CONTRACT_ROWS.map(r => `
+                    <tr>
+                      <td class="px-4 py-3 font-semibold whitespace-nowrap" style="color: var(--text-primary);">${escapeHtml(r.item)}</td>
+                      <td class="px-4 py-3" style="color: var(--text-secondary);">${escapeHtml(r.expected)}</td>
+                      <td class="px-4 py-3" style="color: var(--text-secondary);">${escapeHtml(r.egl)}</td>
+                      <td class="px-4 py-3" style="color: var(--text-secondary);">${escapeHtml(r.selkies)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 2. Stage 1: 7-Item Local K8s-Equivalent Smoke Tests -->
+          <div>
+            <h3 class="text-sm font-bold mb-3" style="color: var(--text-primary);">
+              <span class="font-mono text-xs mr-1.5" style="color: var(--accent);">B.</span>
+              <span>階段一：本機等價 K8s 安全沙盒 7 項煙霧測試</span>
+            </h3>
+            <div class="overflow-x-auto rounded-xl border mb-4" style="border-color: var(--border-color);">
+              <table class="data-table w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr>
+                    <th class="px-4 py-2.5 w-14 text-center whitespace-nowrap">項次</th>
+                    <th class="px-4 py-2.5 whitespace-nowrap">測試項目</th>
+                    <th class="px-4 py-2.5">檢核條件與通過標準</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${LOCAL_SMOKE_STEPS.map(s => `
+                    <tr>
+                      <td class="px-4 py-2.5 text-center font-mono font-bold" style="color: var(--accent); font-variant-numeric: tabular-nums;">0${escapeHtml(s.no)}</td>
+                      <td class="px-4 py-2.5 font-semibold whitespace-nowrap" style="color: var(--text-primary);">${escapeHtml(s.name)}</td>
+                      <td class="px-4 py-2.5" style="color: var(--text-secondary);">${escapeHtml(s.check)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+            ${renderCodeBlock('階段一：等價 K8s 安全環境 7 項煙霧測試指令（切換 TAG=egl 或 TAG=selkies）', LOCAL_SMOKE_TEST_SCRIPT, 'bash', 'verify_local_smoke')}
+          </div>
+
+          <!-- 3. Stage 2: Helm / Probe / Ingress Verification -->
+          <div>
+            <h3 class="text-sm font-bold mb-2" style="color: var(--text-primary);">
+              <span class="font-mono text-xs mr-1.5" style="color: var(--accent);">C.</span>
+              <span>階段二：Helm 變數對齊、Probe 與 Ingress 端對端驗證</span>
+            </h3>
+            ${renderCodeBlock('階段二：Helm 模板契約、Probe 與 Ingress 核對指令', HELM_COMPAT_CHECK_SCRIPT, 'bash', 'verify_helm_compat')}
+          </div>
+
+          <!-- 4. Core Concepts Summary -->
+          <div class="pt-4 border-t" style="border-color: var(--border-color);">
+            <h3 class="text-sm font-bold mb-3" style="color: var(--text-primary);">
+              <span class="font-mono text-xs mr-1.5" style="color: var(--accent);">D.</span>
+              <span>測試過程中整理的 4 大核心底層概念</span>
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${VERIFICATION_CONCEPTS.map(c => `
+                <div class="rounded-xl p-4 surface-subtle space-y-2">
+                  <div class="text-xs font-mono font-semibold" style="color: var(--accent);">${escapeHtml(c.tag)}</div>
+                  <div class="font-bold text-sm" style="color: var(--text-primary);">${escapeHtml(c.title)}</div>
+                  <ul class="space-y-1.5 text-xs sm:text-[13px] leading-relaxed" style="color: var(--text-secondary);">
+                    ${c.points.map(pt => `
+                      <li class="flex items-start gap-2">
+                        <span class="mt-1.5 w-1 h-1 rounded-full shrink-0" style="background-color: var(--text-muted);"></span>
+                        <span>${escapeHtml(pt)}</span>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </section>
       `;
     }
 
@@ -2433,9 +3357,9 @@ docker build -t fritingo/robot-infra:v5 .`,
       return `
         <section class="card p-6 sm:p-8">
           <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 07 · Lessons &amp; Troubleshooting</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">7. 實戰嘗試紀錄與排解大全（10 大真實踩坑與解法）</h1>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">7. 實戰嘗試紀錄與排解大全（${TROUBLESHOOTING.length} 大真實踩坑與解法）</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
-            完整記錄在 RTX 4070 Ti SUPER + Ubuntu 24.04 + kubeadm K8s v1.31 單節點環境實際嘗試與驗證過的問題、根因與永久解法。
+            完整記錄在 RTX 4070 Ti SUPER + Ubuntu 24.04 + kubeadm K8s v1.31 單節點環境與 <code>:egl</code> / <code>:selkies</code> 映像驗證中實際踩過的問題、底層根因與永久解法。
           </p>
         </section>
 
@@ -2445,7 +3369,7 @@ docker build -t fritingo/robot-infra:v5 .`,
             <div class="relative flex-1">
               <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
               <input id="troubleSearchInput" type="text" value="${escapeHtml(state.troubleSearch)}"
-                     placeholder="搜尋錯誤訊息、元件或關鍵字（例如：swap、401、hairpin、proc、xbel、6443）..."
+                     placeholder="搜尋錯誤訊息、元件或關鍵字（例如：0x1000、BuildKit、BASH_ENV、proc、401、swap、xbel）..."
                      class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm surface-subtle outline-none focus:ring-2 focus:ring-sky-500/40"
                      style="color: var(--text-primary);" />
             </div>
@@ -2912,6 +3836,7 @@ docker build -t fritingo/robot-infra:v5 .`,
     }
 
     function renderApp(preserveFocusId = null) {
+      hideTopoTooltip();
       applyTheme();
       renderSidebar();
 
@@ -2935,13 +3860,34 @@ docker build -t fritingo/robot-infra:v5 .`,
       if (window.lucide) window.lucide.createIcons();
 
       if (preserveFocusId) {
-        const inp = document.getElementById(preserveFocusId);
-        if (inp) {
-          inp.focus();
-          const len = inp.value.length;
-          inp.setSelectionRange(len, len);
+        const el = document.getElementById(preserveFocusId);
+        if (el) {
+          el.focus({ preventScroll: preserveFocusId === 'guidedTourOverlay' || preserveFocusId === 'guidedTourTriggerBtn' });
+          if (typeof el.setSelectionRange === 'function' && typeof el.value === 'string') {
+            const len = el.value.length;
+            el.setSelectionRange(len, len);
+          }
         }
       }
+    }
+
+    function goToGuidedTourStep(stepIndex, options = {}) {
+      const clamped = Math.max(0, Math.min(TOPO_TOUR_STEPS.length - 1, stepIndex));
+      const st = TOPO_TOUR_STEPS[clamped];
+      state.tourActive = true;
+      state.tourStep = clamped;
+      state.selectedNode = st.nodeId;
+      state.topoFlowMode = st.flowMode;
+      renderApp('guidedTourOverlay');
+      if (options.scrollIntoView) {
+        const sec = document.getElementById('topologySection');
+        if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    function closeGuidedTour(restoreFocus = true) {
+      state.tourActive = false;
+      renderApp(restoreFocus ? 'guidedTourTriggerBtn' : null);
     }
 
     function navigateTo(pageId, scrollTop = true) {
@@ -3003,9 +3949,65 @@ docker build -t fritingo/robot-infra:v5 .`,
         return;
       }
 
+      const tourBtn = e.target.closest('[data-tour-action]');
+      if (tourBtn) {
+        const act = tourBtn.dataset.tourAction;
+        if (act === 'start') {
+          goToGuidedTourStep(0, { scrollIntoView: true });
+        } else if (act === 'close') {
+          closeGuidedTour(true);
+        } else if (act === 'next') {
+          if (state.tourStep < TOPO_TOUR_STEPS.length - 1) {
+            goToGuidedTourStep(state.tourStep + 1);
+          } else {
+            closeGuidedTour(true);
+          }
+        } else if (act === 'prev') {
+          if (state.tourStep > 0) {
+            goToGuidedTourStep(state.tourStep - 1);
+          }
+        }
+        return;
+      }
+
+      const tourGoto = e.target.closest('[data-tour-goto]');
+      if (tourGoto) {
+        const idx = Number(tourGoto.dataset.tourGoto);
+        if (idx >= 0 && idx < TOPO_TOUR_STEPS.length) {
+          goToGuidedTourStep(idx);
+        }
+        return;
+      }
+
+      const flowModeBtn = e.target.closest('[data-flow-mode]');
+      if (flowModeBtn) {
+        const nextMode = flowModeBtn.dataset.flowMode;
+        state.topoFlowMode = nextMode;
+        if (nextMode === 'webrtc') state.selectedNode = 'dio';
+        else if (nextMode === 'zenoh') state.selectedNode = 'zenoh';
+        renderApp();
+        return;
+      }
+
       const topoNode = e.target.closest('[data-node]');
       if (topoNode) {
-        state.selectedNode = topoNode.dataset.node;
+        const nodeId = topoNode.dataset.node;
+        state.selectedNode = nodeId;
+        if (state.tourActive) {
+          const matchedIdx = TOPO_TOUR_STEPS.findIndex(s => s.nodeId === nodeId);
+          if (matchedIdx >= 0) {
+            goToGuidedTourStep(matchedIdx);
+            return;
+          }
+        } else if (nodeId === 'alice' && (state.topoFlowMode === 'webrtc' || state.topoFlowMode === 'zenoh')) {
+          state.topoFlowMode = 'desktop';
+        } else if (nodeId === 'dio' && state.topoFlowMode === 'zenoh') {
+          state.topoFlowMode = 'desktop';
+        } else if (nodeId === 'ingress' && (state.topoFlowMode === 'zenoh' || state.topoFlowMode === 'webrtc')) {
+          state.topoFlowMode = 'desktop';
+        } else if (nodeId === 'zenoh' && state.topoFlowMode === 'webrtc') {
+          state.topoFlowMode = 'zenoh';
+        }
         renderApp();
         return;
       }
@@ -3256,14 +4258,270 @@ docker build -t fritingo/robot-infra:v5 .`,
     });
 
     document.addEventListener('keydown', (e) => {
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
+      const isEditing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || (document.activeElement && document.activeElement.isContentEditable);
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         state.searchOpen ? closeSearchModal() : openSearchModal();
-      } else if (e.key === '/' && !state.searchOpen && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+      } else if (e.key === '/' && !state.searchOpen && !isEditing) {
         e.preventDefault();
         openSearchModal();
       } else if (e.key === 'Escape' && state.searchOpen) {
         closeSearchModal();
+      } else if (state.tourActive && state.activePage === 'overview' && !state.searchOpen && !isEditing) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeGuidedTour(true);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          if (state.tourStep < TOPO_TOUR_STEPS.length - 1) {
+            goToGuidedTourStep(state.tourStep + 1);
+          }
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          if (state.tourStep > 0) {
+            goToGuidedTourStep(state.tourStep - 1);
+          }
+        } else if (e.key === 'Home' && document.activeElement && document.activeElement.closest('#guidedTourOverlay')) {
+          e.preventDefault();
+          goToGuidedTourStep(0);
+        } else if (e.key === 'End' && document.activeElement && document.activeElement.closest('#guidedTourOverlay')) {
+          e.preventDefault();
+          goToGuidedTourStep(TOPO_TOUR_STEPS.length - 1);
+        }
+      }
+    });
+
+    // =========================================================================
+    // Dynamic Resource Metrics Tooltip for .topo-node
+    // =========================================================================
+    const topoTooltipState = {
+      activeNodeId: null,
+      timerId: null
+    };
+
+    function getUtilColor(pct, available = true) {
+      if (!available) return 'var(--text-muted)';
+      if (pct >= 85) return 'var(--rose)';
+      if (pct >= 65) return 'var(--amber)';
+      return 'var(--emerald)';
+    }
+
+    function formatResourceMetric(used, limit, unit) {
+      if (unit === '%') return `${Math.round(used)}%`;
+      if (unit === 'MiB') {
+        const limStr = limit >= 1024 ? `${(limit / 1024).toFixed(0)} GiB` : `${limit} MiB`;
+        return `${Math.round(used)} MiB / ${limStr}`;
+      }
+      return `${used.toFixed(1)} / ${limit} ${unit}`;
+    }
+
+    function buildTopoTooltipHtml(nodeId, jitter = false) {
+      const m = TOPO_NODE_METRICS[nodeId];
+      if (!m) return '';
+
+      const delta = (range) => jitter ? (Math.random() * range * 2 - range) : 0;
+      const clampPct = (v, min, max) => Math.max(min, Math.min(max, Math.round(v)));
+
+      const cpuPct = clampPct(m.cpu.basePct + delta(3), 4, 96);
+      const cpuUsed = m.cpu.unit === '%' ? cpuPct : (m.cpu.limit * cpuPct / 100);
+      const cpuColor = getUtilColor(cpuPct, true);
+
+      const ramPct = clampPct(m.ram.basePct + delta(1.5), 5, 95);
+      const ramUsed = m.ram.limit * ramPct / 100;
+      const ramColor = getUtilColor(ramPct, true);
+
+      const gpuAvail = m.gpu.available;
+      const gpuPct = gpuAvail ? clampPct(m.gpu.basePct + delta(4), 3, 98) : 0;
+      const gpuVramUsed = gpuAvail
+        ? Math.max(0.2, Math.min(m.gpu.vramTotal - 0.2, m.gpu.vramBase + delta(0.4)))
+        : 0;
+      const gpuColor = getUtilColor(gpuPct, gpuAvail);
+
+      const gpuValueText = gpuAvail
+        ? `${gpuPct}% · VRAM ${gpuVramUsed.toFixed(1)}/${m.gpu.vramTotal} GiB`
+        : '0% · N/A';
+
+      return `
+        <div class="flex items-start justify-between gap-2 pb-2.5 border-b" style="border-color: var(--border-color);">
+          <div class="min-w-0">
+            <div class="font-bold text-xs sm:text-[13px] leading-snug truncate" style="color: var(--text-primary);">
+              ${escapeHtml(m.title)}
+            </div>
+            <div class="text-[11px] truncate mt-0.5" style="color: var(--text-muted);">
+              ${escapeHtml(m.subtitle)}
+            </div>
+          </div>
+          <span class="font-mono text-[10.5px] font-semibold shrink-0" style="color: ${m.accent};">
+            ${escapeHtml(m.status)}
+          </span>
+        </div>
+
+        <div class="mt-2.5 space-y-2.5">
+          <!-- CPU -->
+          <div>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="font-semibold" style="color: var(--text-secondary);">CPU 使用率</span>
+              <span class="font-mono font-semibold" style="color: var(--text-primary); font-variant-numeric: tabular-nums;">
+                ${escapeHtml(formatResourceMetric(cpuUsed, m.cpu.limit, m.cpu.unit))}${m.cpu.unit !== '%' ? ` (${cpuPct}%)` : ''}
+              </span>
+            </div>
+            <div class="topo-metric-track mt-1">
+              <div class="topo-metric-fill" style="transform: scaleX(${(cpuPct / 100).toFixed(3)}); background-color: ${cpuColor};"></div>
+            </div>
+            <div class="text-[10.5px] mt-0.5 truncate" style="color: var(--text-muted);">${escapeHtml(m.cpu.detail)}</div>
+          </div>
+
+          <!-- RAM -->
+          <div>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="font-semibold" style="color: var(--text-secondary);">RAM 記憶體</span>
+              <span class="font-mono font-semibold" style="color: var(--text-primary); font-variant-numeric: tabular-nums;">
+                ${escapeHtml(formatResourceMetric(ramUsed, m.ram.limit, m.ram.unit))} (${ramPct}%)
+              </span>
+            </div>
+            <div class="topo-metric-track mt-1">
+              <div class="topo-metric-fill" style="transform: scaleX(${(ramPct / 100).toFixed(3)}); background-color: ${ramColor};"></div>
+            </div>
+            <div class="text-[10.5px] mt-0.5 truncate" style="color: var(--text-muted);">${escapeHtml(m.ram.detail)}</div>
+          </div>
+
+          <!-- GPU -->
+          <div>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="font-semibold" style="color: var(--text-secondary);">GPU 運算利用率</span>
+              <span class="font-mono font-semibold" style="color: ${gpuAvail ? 'var(--text-primary)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;">
+                ${escapeHtml(gpuValueText)}
+              </span>
+            </div>
+            <div class="topo-metric-track mt-1">
+              <div class="topo-metric-fill" style="transform: scaleX(${gpuAvail ? (gpuPct / 100).toFixed(3) : '0'}); background-color: ${gpuColor};"></div>
+            </div>
+            <div class="text-[10.5px] mt-0.5 truncate" style="color: var(--text-muted);">${escapeHtml(m.gpu.detail)}</div>
+          </div>
+        </div>
+
+        <div class="mt-2.5 pt-2 border-t text-[10.5px] flex items-center justify-between gap-2" style="border-color: var(--border-color); color: var(--text-muted);">
+          <span class="truncate">${escapeHtml(m.footer)}</span>
+        </div>
+      `;
+    }
+
+    function positionTopoTooltip(tooltipEl, containerEl, clientX, clientY, anchorEl = null) {
+      const cRect = containerEl.getBoundingClientRect();
+      const tipW = tooltipEl.offsetWidth || 296;
+      const tipH = tooltipEl.offsetHeight || 220;
+      const pad = 10;
+
+      let left;
+      let top;
+      if (anchorEl) {
+        const nRect = anchorEl.getBoundingClientRect();
+        const relCenterX = (nRect.left - cRect.left) + (nRect.width / 2);
+        const relTop = nRect.top - cRect.top;
+        const relBottom = nRect.bottom - cRect.top;
+        left = relCenterX - (tipW / 2);
+        top = (relTop - tipH - 12 >= pad) ? (relTop - tipH - 12) : (relBottom + 12);
+      } else {
+        const relX = clientX - cRect.left;
+        const relY = clientY - cRect.top;
+        left = relX + 16;
+        top = relY + 16;
+        if (left + tipW > cRect.width - pad) {
+          left = relX - tipW - 16;
+        }
+        if (top + tipH > cRect.height - pad) {
+          top = relY - tipH - 16;
+        }
+      }
+
+      left = Math.max(pad, Math.min(cRect.width - tipW - pad, left));
+      top = Math.max(pad, Math.min(cRect.height - tipH - pad, top));
+      tooltipEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+    }
+
+    function showTopoTooltip(nodeId, clientX, clientY, anchorEl = null) {
+      const container = document.getElementById('topoCanvasContainer');
+      const tooltip = document.getElementById('topoNodeTooltip');
+      if (!container || !tooltip || !TOPO_NODE_METRICS[nodeId]) return;
+
+      const isNewNode = topoTooltipState.activeNodeId !== nodeId;
+      if (isNewNode) {
+        topoTooltipState.activeNodeId = nodeId;
+        tooltip.innerHTML = buildTopoTooltipHtml(nodeId, false);
+        if (topoTooltipState.timerId) {
+          clearInterval(topoTooltipState.timerId);
+          topoTooltipState.timerId = null;
+        }
+        topoTooltipState.timerId = setInterval(() => {
+          const activeTip = document.getElementById('topoNodeTooltip');
+          if (!activeTip || !topoTooltipState.activeNodeId || !activeTip.classList.contains('is-visible')) {
+            hideTopoTooltip();
+            return;
+          }
+          activeTip.innerHTML = buildTopoTooltipHtml(topoTooltipState.activeNodeId, true);
+        }, 1800);
+      }
+
+      tooltip.classList.add('is-visible');
+      tooltip.setAttribute('aria-hidden', 'false');
+      positionTopoTooltip(tooltip, container, clientX, clientY, anchorEl);
+    }
+
+    function hideTopoTooltip() {
+      if (topoTooltipState.timerId) {
+        clearInterval(topoTooltipState.timerId);
+        topoTooltipState.timerId = null;
+      }
+      topoTooltipState.activeNodeId = null;
+      const tooltip = document.getElementById('topoNodeTooltip');
+      if (tooltip) {
+        tooltip.classList.remove('is-visible');
+        tooltip.setAttribute('aria-hidden', 'true');
+      }
+    }
+
+    document.addEventListener('mouseover', (e) => {
+      const nodeEl = e.target.closest('.topo-node[data-node]');
+      if (!nodeEl) return;
+      showTopoTooltip(nodeEl.dataset.node, e.clientX, e.clientY);
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!topoTooltipState.activeNodeId) return;
+      const nodeEl = e.target.closest('.topo-node[data-node]');
+      if (!nodeEl) {
+        hideTopoTooltip();
+        return;
+      }
+      showTopoTooltip(nodeEl.dataset.node, e.clientX, e.clientY);
+    });
+
+    document.addEventListener('mouseout', (e) => {
+      const nodeEl = e.target.closest('.topo-node[data-node]');
+      if (!nodeEl) return;
+      if (e.relatedTarget && nodeEl.contains(e.relatedTarget)) return;
+      hideTopoTooltip();
+    });
+
+    document.addEventListener('focusin', (e) => {
+      const nodeEl = e.target.closest('.topo-node[data-node]');
+      if (!nodeEl) return;
+      showTopoTooltip(nodeEl.dataset.node, 0, 0, nodeEl);
+    });
+
+    document.addEventListener('focusout', (e) => {
+      const nodeEl = e.target.closest('.topo-node[data-node]');
+      if (!nodeEl) return;
+      hideTopoTooltip();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const nodeEl = e.target.closest && e.target.closest('.topo-node[data-node]');
+      if (nodeEl && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        nodeEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       }
     });
 

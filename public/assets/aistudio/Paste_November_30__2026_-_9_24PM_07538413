@@ -1,0 +1,1161 @@
+我要如何驗證 這兩個 image 可以銜接原本 robot infrahttps://fritingo.github.io/robot-infra/
+
+要確認 fritingo/robot-infra:egl 與 fritingo/robot-infra:selkies 都能無縫銜接既有的 robot-infra（含 Helm Chart、Ingress 路由與非 Root 安全限制），建議分成「本機等價 K8s 環境 7 項煙霧測試」與「Helm / Ingress 實測」兩個階段驗證。
+
+兩個 Image 銜接 robot-infra 的關鍵契約差異
+先核對兩版在 robot-infra 介面上的差異，避免測試時誤判：
+
+介面項目	robot-infra 既有期待	:egl（原生 EGL + nginx）	:selkies（乾淨 Ubuntu 24.04 + v2.2.1）
+8080 串流服務	supervisord 常駐並監聽 8080	nginx + selkies-gstreamer	/usr/bin/selkies（selkies session）
+Basic Auth 變數	Helm 注入 SELKIES_BASIC_AUTH_*	原生 nginx 讀取 BASIC_AUTH_USER / BASIC_AUTH_PASSWORD（需於 Helm 補齊映射）	直接讀取 SELKIES_BASIC_AUTH_*
+2222 / 2223 / 7448	sshd、ssh-ws、zenohd、zenoh-ws	完全一致	完全一致
+GPU 渲染	Vulkan（Isaac Sim）+ OpenGL（RViz2）	Vulkan 與 OpenGL 皆吃 NVIDIA	Vulkan 吃 NVIDIA；OpenGL 在純 Xvfb 下預設為 llvmpipe（需 VirtualGL 才會硬體加速）
+階段一：本機「等價 K8s 安全環境」7 項驗證
+用 TAG 變數切換 egl 與 selkies，各跑過一次以下 7 步。這裡刻意掛載一個空白資料夾到 /home/ubuntu，完整模擬 K8s 掛載空白個人 PVC 時的行為。
+
+以 K8s 等價安全參數與空白 PVC 啟動容器
+
+Bash
+export TAG="egl"   # 第二輪測試改為 selkies
+rm -rf "/tmp/test-pvc-${TAG}" && mkdir -p "/tmp/test-pvc-${TAG}"
+docker rm -f "verify-${TAG}" 2>/dev/null || true
+
+docker run -d --name "verify-${TAG}" \
+  --gpus all --shm-size=4g \
+  --cap-drop=ALL \
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+  --device /dev/net/tun:/dev/net/tun \
+  -v "/tmp/test-pvc-${TAG}:/home/ubuntu" \
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+  -e PASSWD="TestPassword123!" \
+  -e BASIC_AUTH_USER="dio" \
+  -e BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_BASIC_AUTH_USER="dio" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_MODE="websockets" \
+  "fritingo/robot-infra:${TAG}"
+驗證： 執行 docker ps --filter name=verify-${TAG}，狀態需穩定維持 Up（至少 15 秒未重啟或退出）。
+
+檢查 supervisord 行程與 4 個標準通訊埠
+
+Bash
+docker exec "verify-${TAG}" supervisorctl status
+docker exec "verify-${TAG}" ss -tlnp | grep -E ":(8080|2222|2223|7448)\b"
+驗證： init-perms 為 EXITED（正常結束）、sshd、ssh-ws、zenohd、zenoh-ws 以及該版本的桌面串流服務皆為 RUNNING；8080、2222、2223、7448 四個埠均處於 LISTEN。
+
+驗證 8080 Basic Auth、桌面畫面與 keyup 按鍵
+
+Bash
+curl -s -o /dev/null -w "無帳密:%{http_code}\n" http://127.0.0.1:8080/
+curl -s -o /dev/null -w "帶帳密:%{http_code}\n" -u dio:TestPassword123! http://127.0.0.1:8080/
+接著用瀏覽器開啟 [http://127.0.0.1:8080](http://127.0.0.1:8080) 登入桌面，開啟終端機執行 xev -event keyboard 測試方向鍵、Shift 組合鍵與 Backspace。驗證： curl 無帳密回傳 401、帶帳密回傳 200；瀏覽器成功顯示桌面且 xev 每次按鍵都成對印出 KeyPress 與 KeyRelease，沒有卡鍵連打。
+
+驗證 GPU（CUDA / Vulkan / OpenGL）與顯示環境變數
+
+Bash
+docker exec "verify-${TAG}" nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
+docker exec "verify-${TAG}" vulkaninfo --summary | grep -iE "deviceName|driverName"
+docker exec "verify-${TAG}" bash -lc 'echo "DISPLAY=$DISPLAY" && glxinfo -B | grep -E "OpenGL vendor|OpenGL renderer"'
+驗證： nvidia-smi 與 vulkaninfo 皆正確列出 NVIDIA 顯卡，且 DISPLAY 自動偵測到作用中的 X11 socket（例如 :20 或 :0）。
+
+驗證非 Root OpenSSH（2222）與 Ingress WebSocket 隧道（2223）
+
+Bash
+# 直連 2222（密碼：TestPassword123!）
+ssh -o StrictHostKeyChecking=no -p 2222 ubuntu@127.0.0.1 \
+  'id && echo "ROS=$ROS_DISTRO RMW=$RMW_IMPLEMENTATION DISPLAY=$DISPLAY"'
+
+# 模擬 Ingress /ssh 經由 2223 websocat 連線（本機需有 websocat）
+ssh -o StrictHostKeyChecking=no \
+  -o ProxyCommand="websocat -b ws://127.0.0.1:2223/" \
+  ubuntu@localhost 'echo "ssh-ws-ok"'
+驗證： 兩條路徑都能成功登入 ubuntu（UID 1000），且即使掛載了空白 /home/ubuntu，登入後依然自動載入 /etc/profile.d/99-robotics-env.sh（印出 ROS=jazzy、RMW=rmw_fastrtps_cpp 與非空的 DISPLAY）。
+
+驗證 ROS 2 Jazzy、Fast DDS 本機隔離與 Zenoh Proxy（7448）
+
+Bash
+# 確認 ROS 2 與 Fast DDS 本機通訊（不向外廣播多播）
+docker exec "verify-${TAG}" bash -lc '
+  ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+  timeout 5 ros2 topic echo --once /verify_ping
+'
+# 確認 7448 Zenoh WS Auth Proxy 有啟用認證保護
+curl -s -o /dev/null -w "Zenoh無帳密:%{http_code}\n" http://127.0.0.1:7448/
+驗證： /verify_ping 在 5 秒內成功印出 data: ok；7448 無帳密存取回傳 401（或拒絕未授權升級），且執行 docker exec "verify-${TAG}" which ros-bridge zenoh-bridge-ros2dds 皆回傳路徑。
+
+驗證非特權 Rootless Podman 與 mig-podman
+
+Bash
+docker exec "verify-${TAG}" bash -lc '
+  podman info --format "{{.Store.GraphDriverName}} / {{.Host.NetworkBackend}}" &&
+  podman run --rm alpine:3.20 echo "podman-ok" &&
+  test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+'
+驗證： 不需 --privileged 即可拉起內層 alpine 容器並印出 podman-ok 與 mig-podman-ok，沒有 newuidmap 或 overlayfs 權限錯誤。
+
+階段二：銜接 charts/robotics-infra（Helm + K8s）驗證
+兩個映像檔都通過階段一後，進入 K8s 叢集前先確認 Helm 範本相容性：
+
+補齊 :egl 所需的 BASIC_AUTH_* 環境變數映射
+檢查 charts/robotics-infra/templates/ 中的 Pod env 區塊。若目前只注入了 SELKIES_BASIC_AUTH_USER 與 SELKIES_BASIC_AUTH_PASSWORD，切換成 :egl 時原生 nginx 會讀不到自訂帳密。最無痛的做法是在 Deployment 同時補上：
+
+YAML
+- name: BASIC_AUTH_USER
+  value: "{{ .Values.auth.username }}"
+- name: BASIC_AUTH_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: ...
+      key: ...
+驗證： 執行 helm template ./charts/robotics-infra --set image.tag=egl | grep -E "image:|BASIC_AUTH"，確認渲染出的 YAML 同時包含正確的映像檔 Tag 與 BASIC_AUTH_* 變數。
+
+確認 Readiness / Liveness Probe 與 Ingress 路徑
+檢查 charts/robotics-infra/templates/ 內對 8080 埠的健康檢查：若使用 tcpSocket（port 8080），兩版皆可直接通過；若使用 httpGet，需確認兩版對該路徑回傳的狀態碼一致（注意開啟 Basic Auth 後未帶 Header 的 GET / 會回 401 導致 httpGet 失敗）。驗證： 推送映像檔並以單一測試使用者更新部署後，執行 kubectl get pods -A，確認 Pod 進入 1/1 Running 且 RESTARTS 為 0。
+
+實測 Ingress 端對端連線（桌面 + /ssh + Zenoh）
+透過叢集 Ingress 網域（例如 dio.selkies.local）執行最後確認：
+
+瀏覽器開啟桌面網址，確認 WebRTC / WebSockets 順利串流且無 keyup 卡鍵。
+
+本機執行 ssh 透過 ProxyCommand 連向 Ingress 的 /ssh WebSocket 端點。
+
+進桌面執行 launch-isaac-sim（若有掛載共享 PVC）與 ros-bridge，確認與原有工作流程完全一致。驗證： 桌面畫面、Ingress SSH 登入、ROS 2 與內層 Podman 全部通過，代表該映像檔已可作為 robot-infra 的正式替代版本。
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ export TAG="egl" # 第二輪測試改為 selkies
+
+rm -rf "/tmp/test-pvc-${TAG}" && mkdir -p "/tmp/test-pvc-${TAG}"
+
+docker rm -f "verify-${TAG}" 2>/dev/null || true
+
+
+
+docker run -d --name "verify-${TAG}" \
+
+--gpus all --shm-size=4g \
+
+--cap-drop=ALL \
+
+--cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+
+--cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+
+--security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+
+--device /dev/net/tun:/dev/net/tun \
+
+-v "/tmp/test-pvc-${TAG}:/home/ubuntu" \
+
+-p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+
+-e PASSWD="TestPassword123!" \
+
+-e BASIC_AUTH_USER="dio" \
+
+-e BASIC_AUTH_PASSWORD="TestPassword123!" \
+
+-e SELKIES_BASIC_AUTH_USER="dio" \
+
+-e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+
+-e SELKIES_MODE="websockets" \
+
+"fritingo/robot-infra:${TAG}"
+
+e3344b61bb999e397ecc269c1645fb32563c3d92a741507a3df96e9f268dfa38
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec "verify-${TAG}" supervisorctl status
+
+docker exec "verify-${TAG}" ss -tlnp | grep -E ":(8080|2222|2223|7448)\b"
+
+dbus RUNNING pid 7, uptime 0:03:16
+
+entrypoint RUNNING pid 8, uptime 0:03:16
+
+init-perms EXITED Nov 30 12:20 PM
+
+kasmvnc RUNNING pid 10, uptime 0:03:16
+
+nginx RUNNING pid 13, uptime 0:03:16
+
+pipewire RUNNING pid 38, uptime 0:03:16
+
+pipewire-pulse RUNNING pid 41, uptime 0:03:16
+
+selkies-gstreamer RUNNING pid 12, uptime 0:03:16
+
+ssh-ws RUNNING pid 28, uptime 0:03:16
+
+sshd RUNNING pid 18, uptime 0:03:16
+
+wireplumber RUNNING pid 47, uptime 0:03:16
+
+zenoh-ws RUNNING pid 32, uptime 0:03:16
+
+zenohd STOPPED Not started
+
+LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:(("sshd",pid=18,fd=3))
+
+LISTEN 0 1024 0.0.0.0:2223 0.0.0.0:* users:(("websocat",pid=28,fd=6))
+
+LISTEN 0 511 0.0.0.0:8080 0.0.0.0:* users:(("nginx",pid=743,fd=5),("nginx",pid=742,fd=5),("nginx",pid=741,fd=5),("nginx",pid=740,fd=5),("nginx",pid=739,fd=5),("nginx",pid=738,fd=5),("nginx",pid=737,fd=5),("nginx",pid=736,fd=5),("nginx",pid=735,fd=5),("nginx",pid=734,fd=5),("nginx",pid=733,fd=5),("nginx",pid=732,fd=5),("nginx",pid=731,fd=5),("nginx",pid=730,fd=5),("nginx",pid=729,fd=5),("nginx",pid=728,fd=5),("nginx",pid=13,fd=5))
+
+LISTEN 0 100 0.0.0.0:7448 0.0.0.0:* users:(("python3",pid=32,fd=6))
+
+LISTEN 0 511 [::]:8080 [::]:* users:(("nginx",pid=743,fd=6),("nginx",pid=742,fd=6),("nginx",pid=741,fd=6),("nginx",pid=740,fd=6),("nginx",pid=739,fd=6),("nginx",pid=738,fd=6),("nginx",pid=737,fd=6),("nginx",pid=736,fd=6),("nginx",pid=735,fd=6),("nginx",pid=734,fd=6),("nginx",pid=733,fd=6),("nginx",pid=732,fd=6),("nginx",pid=731,fd=6),("nginx",pid=730,fd=6),("nginx",pid=729,fd=6),("nginx",pid=728,fd=6),("nginx",pid=13,fd=6))
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ curl -s -o /dev/null -w "無帳密:%{http_code}\n" http://127.0.0.1:8080/
+
+curl -s -o /dev/null -w "帶帳密:%{http_code}\n" -u dio:TestPassword123! http://127.0.0.1:8080/
+
+無帳密:401
+
+帶帳密:200
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec "verify-${TAG}" nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
+
+docker exec "verify-${TAG}" vulkaninfo --summary | grep -iE "deviceName|driverName"
+
+docker exec "verify-${TAG}" bash -lc 'echo "DISPLAY=$DISPLAY" && glxinfo -B | grep -E "OpenGL vendor|OpenGL renderer"'
+
+NVIDIA GeForce RTX 4070 Ti SUPER, 595.99.02
+
+deviceName = NVIDIA GeForce RTX 4070 Ti SUPER
+
+driverName = NVIDIA
+
+deviceName = llvmpipe (LLVM 20.1.2, 256 bits)
+
+driverName = llvmpipe
+
+DISPLAY=:20
+
+OpenGL vendor string: Mesa
+
+OpenGL renderer string: llvmpipe (LLVM 20.1.2, 256 bits)
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ # 直連 2222（密碼：TestPassword123!）
+
+ssh -o StrictHostKeyChecking=no -p 2222 ubuntu@127.0.0.1 \
+
+'id && echo "ROS=$ROS_DISTRO RMW=$RMW_IMPLEMENTATION DISPLAY=$DISPLAY"'
+
+
+
+# 模擬 Ingress /ssh 經由 2223 websocat 連線（本機需有 websocat）
+
+ssh -o StrictHostKeyChecking=no \
+
+-o ProxyCommand="websocat -b ws://127.0.0.1:2223/" \
+
+ubuntu@localhost 'echo "ssh-ws-ok"'
+
+Warning: Permanently added '[127.0.0.1]:2222' (ED25519) to the list of known hosts.
+
+ubuntu@127.0.0.1's password:
+
+uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu),4(adm),5(tty),7(lp),20(dialout),21(fax),22(voice),24(cdrom),25(floppy),26(tape),27(sudo),29(audio),30(dip),44(video),46(plugdev),60(games),102(ssl-cert),994(render),997(input)
+
+ROS= RMW= DISPLAY=
+
+Warning: Permanently added 'localhost' (ED25519) to the list of known hosts.
+
+ubuntu@localhost's password:
+
+ssh-ws-ok
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ # 確認 ROS 2 與 Fast DDS 本機通訊（不向外廣播多播）
+
+docker exec "verify-${TAG}" bash -lc '
+
+ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+
+timeout 5 ros2 topic echo --once /verify_ping
+
+'
+
+# 確認 7448 Zenoh WS Auth Proxy 有啟用認證保護
+
+curl -s -o /dev/null -w "Zenoh無帳密:%{http_code}\n" http://127.0.0.1:7448/
+
+timeout: failed to run command ‘ros2’: No such file or directory
+
+Zenoh無帳密:401
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec "verify-${TAG}" bash -lc '
+
+podman info --format "{{.Store.GraphDriverName}} / {{.Host.NetworkBackend}}" &&
+
+podman run --rm alpine:3.20 echo "podman-ok" &&
+
+test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+
+'
+
+time="2026-11-30T12:26:26Z" level=warning msg="\"/\" is not a shared mount, this could cause issues or missing mounts with rootless containers"
+
+time="2026-11-30T12:26:26Z" level=error msg="cannot find UID/GID for user ubuntu: no subuid ranges found for user \"ubuntu\" in /etc/subuid - check rootless mode in man pages."
+
+time="2026-11-30T12:26:26Z" level=warning msg="Using rootless single mapping into the namespace. This might break some images. Check /etc/subuid and /etc/subgid for adding sub*ids if not using a network user"
+
+Error: mount /home/ubuntu/.local/share/containers/storage/overlay:/home/ubuntu/.local/share/containers/storage/overlay, flags: 0x1000: permission denied
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ ros2 podman 修復
+
+你的基礎服務（nginx、selkies-gstreamer、sshd、ssh-ws、zenoh-ws、GPU Vulkan 與 8080/7448 Basic Auth）都已經正常運作。剩下的 Podman 權限錯誤與 ROS 2 環境未載入各有明確根因，請依序修復：
+
+修復一：Podman 出現 mount ... flags: 0x1000: permission denied
+原因：
+
+flags: 0x1000 是 Linux 的 MS_BIND 掛載旗標。在 Ubuntu 24.04 主機上執行 docker run 時，Docker 預設會套用 docker-default AppArmor 設定檔；雖然你已經用 --security-opt seccomp=... 放行了 seccomp，但 AppArmor 仍會直接擋掉容器內的 mount 系統呼叫（回傳 EACCES / permission denied）。
+
+日誌中 no subuid ranges found ... Using rootless single mapping 屬於你的 Single-UID Rootless Podman 預期警告，不是造成失敗的原因，不需要把內容加回 /etc/subuid。
+
+修復步驟：
+
+在 docker run 補上 --security-opt apparmor=unconfined（若 config/storage.conf 使用 fuse-overlayfs，一併掛載 /dev/fuse）：
+
+Bash
+docker rm -f verify-egl 2>/dev/null || true
+
+docker run -d --name verify-egl \
+  --gpus all --shm-size=4g \
+  --cap-drop=ALL \
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  --security-opt apparmor=unconfined \
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+  --device /dev/net/tun:/dev/net/tun \
+  --device /dev/fuse:/dev/fuse \
+  -v "/tmp/test-pvc-egl:/home/ubuntu" \
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+  -e PASSWD="TestPassword123!" \
+  -e BASIC_AUTH_USER="dio" \
+  -e BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_BASIC_AUTH_USER="dio" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  fritingo/robot-infra:egl
+驗證： 執行 docker inspect -f '{{.AppArmorProfile}}' verify-egl，確認輸出為 unconfined。
+
+重新執行 Rootless Podman 驗證：
+
+Bash
+docker exec verify-egl bash -lc '
+  podman info --format "{{.Store.GraphDriverName}} / {{.Host.NetworkBackend}}" &&
+  podman run --rm alpine:3.20 echo "podman-ok" &&
+  test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+'
+驗證： 輸出 overlay / pasta（或 slirp4netns）、podman-ok 與 mig-podman-ok，不再出現 mount ... permission denied。
+
+K8s Helm 銜接備註： Kubernetes 的 containerd 預設不會套用 docker-default AppArmor，但為避免不同節點預設值不一致，建議在 charts/robotics-infra 的 Pod securityContext 中明確加上 appArmorProfile: { type: Unconfined }。
+
+修復二：ros2 找不到與非互動式 SSH 遺失 ROS / DISPLAY 變數
+原因：
+
+非互動式 SSH（ssh ... 'cmd'）顯示 ROS= RMW= DISPLAY=：sshd 會清空容器的 ENV，且非互動式非登入 shell（bash -c）不會讀取 /etc/profile.d/99-robotics-env.sh；Ubuntu 預設 /etc/bash.bashrc 最上方又有 [ -z "$PS1" ] && return，導致附掛在檔尾的 source 也被直接跳過。
+
+docker exec ... bash -lc 找不到 ros2：通常是 init-perms.sh 寫入的 /tmp/pod-robotics.env 提前中斷、/opt/ros/jazzy/setup.bash 未被 PATH 載入，或 /etc/profile 未執行 /etc/profile.d/99-robotics-env.sh。
+
+修復步驟：
+
+先用一行指令確認目前容器內 ros2 的實際狀態：
+
+Bash
+docker exec verify-egl bash -c 'ls -l /opt/ros/jazzy/bin/ros2; ls -l /etc/profile.d/99-robotics-env.sh; head -n 5 /tmp/pod-robotics.env 2>/dev/null || true'
+驗證： 確認 /opt/ros/jazzy/bin/ros2 與 /etc/profile.d/99-robotics-env.sh 都存在。若 /opt/ros/jazzy/bin/ros2 不存在，代表先前 apt-get autoremove 誤刪了 ROS 2 套件，需重新執行無 autoremove 的建置。
+
+更新 Dockerfile.egl（與 Dockerfile.selkies）第 6 段，加入遞迴防護並寫入 /etc/environment 與 BASH_ENV：
+將原本寫入 /etc/profile.d/99-robotics-env.sh 的區塊改為以下寫法，讓桌面終端、登入 Shell、docker exec 與非互動式 SSH 四種情境全部自動載入 ROS 2 與 DISPLAY：
+
+Dockerfile
+RUN cat <<'EOF' > /etc/profile.d/99-robotics-env.sh
+# 防止透過 BASH_ENV 在子 shell 遞迴重複載入
+if [ "${_ROBOTICS_ENV_LOADED:-0}" = "1" ]; then
+  return 0 2>/dev/null || true
+fi
+export _ROBOTICS_ENV_LOADED=1
+
+if [ -f /tmp/pod-robotics.env ]; then
+  source /tmp/pod-robotics.env
+fi
+
+export PATH="${HOME}/.local/bin:/opt/ros/jazzy/bin:${PATH}"
+export ROS_DISTRO="jazzy"
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
+export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
+export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}"
+export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file:///etc/ros/cyclonedds.xml}"
+if [ -f /etc/ros/fastdds.xml ]; then
+  export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
+  export FASTDDS_DEFAULT_PROFILES_FILE="${FASTDDS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
+fi
+export ZENOH_ROUTER_CHECK_ATTEMPTS="${ZENOH_ROUTER_CHECK_ATTEMPTS:-5}"
+export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456}"
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
+export MAKEFLAGS="${MAKEFLAGS:--j4}"
+
+if [ -n "${BASH_VERSION:-}" ] && [ -f "/opt/ros/${ROS_DISTRO}/setup.bash" ]; then
+  source "/opt/ros/${ROS_DISTRO}/setup.bash"
+fi
+
+if [ -z "${DISPLAY:-}" ]; then
+  for sock in /tmp/.X11-unix/X*; do
+    if [ -S "$sock" ]; then
+      export DISPLAY=":${sock##*X}"
+      break
+    fi
+  done
+fi
+EOF
+
+RUN chmod 0644 /etc/profile.d/99-robotics-env.sh \
+    && echo 'source /etc/profile.d/99-robotics-env.sh' >> /etc/bash.bashrc \
+    && printf '%s\n' \
+      'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
+      'ROS_DISTRO=jazzy' \
+      'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
+      'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST' \
+      >> /etc/environment
+並在第 8 段 ENV 加上 BASH_ENV：
+
+Dockerfile
+ENV BASH_ENV=/etc/profile.d/99-robotics-env.sh \
+    PATH="/opt/ros/jazzy/bin:${PATH}"
+驗證： 重新執行 docker build -f Dockerfile.egl -t fritingo/robot-infra:egl . 並以上方包含 --security-opt apparmor=unconfined 的指令重建 verify-egl。
+
+驗證 docker exec 與非互動式 SSH 皆能直接呼叫 ros2：
+
+Bash
+# 1. 驗證非互動式 SSH 環境變數與 ros2
+ssh -o StrictHostKeyChecking=no -p 2222 ubuntu@127.0.0.1 \
+  'echo "ROS=$ROS_DISTRO RMW=$RMW_IMPLEMENTATION DISPLAY=$DISPLAY" && which ros2'
+
+# 2. 驗證 ROS 2 Topic 本機通訊
+docker exec verify-egl bash -lc '
+  ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+  timeout 5 ros2 topic echo --once /verify_ping
+'
+驗證： SSH 輸出 ROS=jazzy RMW=rmw_fastrtps_cpp DISPLAY=:20 與 /opt/ros/jazzy/bin/ros2；ros2 topic echo 在 5 秒內印出 data: ok。
+
+順帶補充你測試日誌中兩個正常現象（非錯誤）：
+
+glxinfo -B 顯示 llvmpipe：在 nvidia-egl-desktop 的 :20 顯示器上，需透過 vglrun glxinfo -B 才會走 NVIDIA OpenGL 硬體加速（Vulkan 如 Isaac Sim 則直接走 NVIDIA）。
+
+zenohd 顯示 STOPPED：若 supervisor/zenohd.conf 原本設為 autostart=false（由 ros-bridge 按需啟動），此狀態屬於正常。
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ # 確認 ROS 2 與 Fast DDS 本機通訊（不向外廣播多播）
+
+docker exec "verify-${TAG}" bash -lc '
+
+ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+
+timeout 5 ros2 topic echo --once /verify_ping
+
+'
+
+# 確認 7448 Zenoh WS Auth Proxy 有啟用認證保護
+
+curl -s -o /dev/null -w "Zenoh無帳密:%{http_code}\n" http://127.0.0.1:7448/
+
+timeout: failed to run command ‘ros2’: No such file or directory
+
+Zenoh無帳密:401
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec "verify-${TAG}" bash -lc '
+
+podman info --format "{{.Store.GraphDriverName}} / {{.Host.NetworkBackend}}" &&
+
+podman run --rm alpine:3.20 echo "podman-ok" &&
+
+test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+
+'
+
+time="2026-11-30T12:26:26Z" level=warning msg="\"/\" is not a shared mount, this could cause issues or missing mounts with rootless containers"
+
+time="2026-11-30T12:26:26Z" level=error msg="cannot find UID/GID for user ubuntu: no subuid ranges found for user \"ubuntu\" in /etc/subuid - check rootless mode in man pages."
+
+time="2026-11-30T12:26:26Z" level=warning msg="Using rootless single mapping into the namespace. This might break some images. Check /etc/subuid and /etc/subgid for adding sub*ids if not using a network user"
+
+Error: mount /home/ubuntu/.local/share/containers/storage/overlay:/home/ubuntu/.local/share/containers/storage/overlay, flags: 0x1000: permission denied
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker rm -f verify-egl 2>/dev/null || true
+
+
+
+docker run -d --name verify-egl \
+
+--gpus all --shm-size=4g \
+
+--cap-drop=ALL \
+
+--cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+
+--cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+
+--security-opt apparmor=unconfined \
+
+--security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+
+--device /dev/net/tun:/dev/net/tun \
+
+--device /dev/fuse:/dev/fuse \
+
+-v "/tmp/test-pvc-egl:/home/ubuntu" \
+
+-p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+
+-e PASSWD="TestPassword123!" \
+
+-e BASIC_AUTH_USER="dio" \
+
+-e BASIC_AUTH_PASSWORD="TestPassword123!" \
+
+-e SELKIES_BASIC_AUTH_USER="dio" \
+
+-e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+
+fritingo/robot-infra:egl
+
+verify-egl
+
+7d8cf03521e131a178c748b81e4b9ad17209fc1ca3cf33cb7db7b4a01f343b64
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec verify-egl bash -lc '
+
+podman info --format "{{.Store.GraphDriverName}} / {{.Host.NetworkBackend}}" &&
+
+podman run --rm alpine:3.20 echo "podman-ok" &&
+
+test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+
+'
+
+time="2026-11-30T12:31:24Z" level=warning msg="\"/\" is not a shared mount, this could cause issues or missing mounts with rootless containers"
+
+time="2026-11-30T12:31:24Z" level=error msg="cannot find UID/GID for user ubuntu: no subuid ranges found for user \"ubuntu\" in /etc/subuid - check rootless mode in man pages."
+
+time="2026-11-30T12:31:24Z" level=warning msg="Using rootless single mapping into the namespace. This might break some images. Check /etc/subuid and /etc/subgid for adding sub*ids if not using a network user"
+
+overlay / cni
+
+Resolved "alpine" as an alias (/etc/containers/registries.conf.d/shortnames.conf)
+
+Trying to pull docker.io/library/alpine:3.20...
+
+Getting image source signatures
+
+Copying blob sha256:25f1d6b1951ac8eb3740558fe94cb83d377bdadf95fd9f98b50d2e1b96130471
+
+Copying config sha256:bf8527eb54c3680e728d5b4b383a8ba730d72dae7236fbc8dff97ed6b224a731
+
+Writing manifest to image destination
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=1 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=2 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=3 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=4 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=6 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=10 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=11 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=20 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=26 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:31:27Z" level=warning msg="Additional gid=27 is not present in the user namespace, skip setting it"
+
+Error: crun: mount `proc` to `proc`: Operation not permitted: OCI permission denied
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec verify-egl bash -c 'ls -l /opt/ros/jazzy/bin/ros2; ls -l /etc/profile.d/99-robotics-env.sh; head -n 5 /tmp/pod-robotics.env 2>/dev/null || true'
+
+-rwxr-xr-x 1 root root 958 Nov 5 10:17 /opt/ros/jazzy/bin/ros2
+
+-rw-r--r-- 1 root root 0 Nov 30 12:14 /etc/profile.d/99-robotics-env.sh
+
+export ROS_DISTRO=jazzy
+
+export ROS_DOMAIN_ID=0
+
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+
+export FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ # 1. 驗證非互動式 SSH 環境變數與 ros2
+
+ssh -o StrictHostKeyChecking=no -p 2222 ubuntu@127.0.0.1 \
+
+'echo "ROS=$ROS_DISTRO RMW=$RMW_IMPLEMENTATION DISPLAY=$DISPLAY" && which ros2'
+
+
+
+# 2. 驗證 ROS 2 Topic 本機通訊
+
+docker exec verify-egl bash -lc '
+
+ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+
+timeout 5 ros2 topic echo --once /verify_ping
+
+'
+
+ubuntu@127.0.0.1's password:
+
+ROS= RMW= DISPLAY=
+
+timeout: failed to run command ‘ros2’: No such file or directory
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker rm -f verify-egl 2>/dev/null || true
+
+
+
+docker run -d --name verify-egl \
+
+--gpus all --shm-size=4g \
+
+--cap-drop=ALL \
+
+--cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+
+--cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+
+--security-opt apparmor=unconfined \
+
+--security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+
+--device /dev/net/tun:/dev/net/tun \
+
+--device /dev/fuse:/dev/fuse \
+
+-v "/tmp/test-pvc-egl:/home/ubuntu" \
+
+-p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+
+-e PASSWD="TestPassword123!" \
+
+-e BASIC_AUTH_USER="dio" \
+
+-e BASIC_AUTH_PASSWORD="TestPassword123!" \
+
+-e SELKIES_BASIC_AUTH_USER="dio" \
+
+-e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+
+fritingo/robot-infra:egl
+
+verify-egl
+
+7dc2a68c49605d87876acef85f4aea9193e58ea9943caacee0cce76d20d6e64c
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec verify-egl bash -lc '
+
+podman info --format "{{.Store.GraphDriverName}} / {{.Host.NetworkBackend}}" &&
+
+podman run --rm alpine:3.20 echo "podman-ok" &&
+
+test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+
+'
+
+time="2026-11-30T12:37:50Z" level=warning msg="\"/\" is not a shared mount, this could cause issues or missing mounts with rootless containers"
+
+time="2026-11-30T12:37:50Z" level=error msg="cannot find UID/GID for user ubuntu: no subuid ranges found for user \"ubuntu\" in /etc/subuid - check rootless mode in man pages."
+
+time="2026-11-30T12:37:50Z" level=warning msg="Using rootless single mapping into the namespace. This might break some images. Check /etc/subuid and /etc/subgid for adding sub*ids if not using a network user"
+
+overlay / cni
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=1 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=2 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=3 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=4 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=6 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=10 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=11 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=20 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=26 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T12:37:50Z" level=warning msg="Additional gid=27 is not present in the user namespace, skip setting it"
+
+Error: crun: mount `proc` to `proc`: Operation not permitted: OCI permission denied
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec verify-egl bash -c 'ls -l /opt/ros/jazzy/bin/ros2; ls -l /etc/profile.d/99-robotics-env.sh; head -n 5 /tmp/pod-robotics.env 2>/dev/null || true'
+
+-rwxr-xr-x 1 root root 958 Nov 5 10:17 /opt/ros/jazzy/bin/ros2
+
+-rw-r--r-- 1 root root 0 Nov 30 12:14 /etc/profile.d/99-robotics-env.sh
+
+export ROS_DISTRO=jazzy
+
+export ROS_DOMAIN_ID=0
+
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+
+export FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ # 1. 驗證非互動式 SSH 環境變數與 ros2
+
+ssh -o StrictHostKeyChecking=no -p 2222 ubuntu@127.0.0.1 \
+
+'echo "ROS=$ROS_DISTRO RMW=$RMW_IMPLEMENTATION DISPLAY=$DISPLAY" && which ros2'
+
+
+
+# 2. 驗證 ROS 2 Topic 本機通訊
+
+docker exec verify-egl bash -lc '
+
+ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+
+timeout 5 ros2 topic echo --once /verify_ping
+
+'
+
+ubuntu@127.0.0.1's password:
+
+ROS=jazzy RMW=rmw_fastrtps_cpp DISPLAY=
+
+timeout: failed to run command ‘ros2’: No such file or directory
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$
+
+輸出已經直接抓到兩個問題的根因，兩者都可以立刻修好：
+
+Podman 報 crun: mount 'proc' to 'proc': Operation not permitted：加上 apparmor=unconfined 後已經成功過了 overlay 掛載並拉下 alpine:3.20，現在卡在下一層鎖——Docker 預設會遮蔽 /proc 內的敏感路徑（masked paths），而 Linux 核心禁止非特權 User Namespace 在被遮蔽的 /proc 上重新掛載新的 proc。
+
+ROS 2 找不到 ros2：看你的 ls -l 輸出，/etc/profile.d/99-robotics-env.sh 竟然是 0 bytes（空檔案）！這是 Ubuntu 24.04 內建 docker.io（預設關閉 BuildKit，即 DOCKER_BUILDKIT=0）的已知行為：舊版 builder 遇到 RUN cat <<'EOF' > ... 不會報語法錯，而是直接把 heredoc 內容吞掉，只執行第一行而寫出空檔案。連帶 Dockerfile.egl 第 7 段的 RUN <<'EOF' 也有同樣風險。
+
+
+GitHub
++ 2
+修復一：解決 Podman mount proc 權限錯誤（不需重編，可立刻驗證）
+在 docker run 補上 --security-opt systempaths=unconfined 解除外層 /proc 遮蔽：   
+Stack Overflow for Agents
+
+Bash
+docker rm -f verify-egl 2>/dev/null || true
+
+docker run -d --name verify-egl \
+  --gpus all --shm-size=4g \
+  --cap-drop=ALL \
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  --security-opt apparmor=unconfined \
+  --security-opt systempaths=unconfined \
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+  --device /dev/net/tun:/dev/net/tun \
+  --device /dev/fuse:/dev/fuse \
+  -v "/tmp/test-pvc-egl:/home/ubuntu" \
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+  -e PASSWD="TestPassword123!" \
+  -e BASIC_AUTH_USER="dio" \
+  -e BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_BASIC_AUTH_USER="dio" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  fritingo/robot-infra:egl
+立刻測試 Podman：
+
+Bash
+docker exec verify-egl bash -lc '
+  podman info --format "{{.Store.GraphDriverName}} / {{.Host.NetworkBackend}}" &&
+  podman run --rm alpine:3.20 echo "podman-ok" &&
+  test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+'
+驗證： 終端機依序印出 overlay / cni、podman-ok 與 mig-podman-ok。
+
+K8s Helm 對應設定：Kubernetes 中與 --security-opt systempaths=unconfined 等價的設定是容器 securityContext.procMount: Unmasked（搭配 appArmorProfile.type: Unconfined 與既有的 seccomp profile），在 charts/robotics-infra 確認這三項一致即可對齊本機測試結果。   
+Stack Overflow for Agents
+
+修復二：解決 /etc/profile.d/99-robotics-env.sh 變 0 bytes 與 ros2 找不到
+有兩種修法，建議兩者一起做（啟用 BuildKit + 加非空防呆檢查），確保未來不管誰在哪台機器 build 都不會再寫出空檔：
+
+在 Dockerfile.egl（與 Dockerfile.selkies）第 6 段補上防呆驗證（在 chmod 0644 /etc/profile.d/99-robotics-env.sh 前加上 test -s，若是空檔直接讓 build 失敗）：
+
+Dockerfile
+RUN test -s /etc/profile.d/99-robotics-env.sh \
+    && chmod 0644 /etc/profile.d/99-robotics-env.sh \
+    && echo 'source /etc/profile.d/99-robotics-env.sh' >> /etc/bash.bashrc \
+    && printf '%s\n' \
+      'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
+      'ROS_DISTRO=jazzy' \
+      'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
+      'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST' \
+      >> /etc/environment
+(若想徹底不依賴 BuildKit heredoc，也可以把腳本存成 config/99-robotics-env.sh，改用 COPY config/99-robotics-env.sh /etc/profile.d/99-robotics-env.sh；同時把第 7 段的 RUN <<'EOF' 抽成獨立腳本或強制啟用 BuildKit。)
+
+明確啟用 DOCKER_BUILDKIT=1 重新建置映像檔（同時修復第 6 段與第 7 段的 heredoc 區塊）：   
+Stack Overflow
+
+Bash
+DOCKER_BUILDKIT=1 docker build -f Dockerfile.egl -t fritingo/robot-infra:egl .
+驗證： 建置過程應顯示 BuildKit 藍色/分步驟輸出（[+] Building ...），且順利通過 test -s /etc/profile.d/99-robotics-env.sh 檢查。
+
+用修復一的 docker run 重建 verify-egl，並驗證檔案大小、SSH 與 ROS 2：
+
+Bash
+# 1. 確認 99-robotics-env.sh 不再是 0 bytes
+docker exec verify-egl ls -lh /etc/profile.d/99-robotics-env.sh
+
+# 2. 驗證非互動式 SSH 載入 ROS 2、RMW、DISPLAY 與 ros2 指令
+ssh -o StrictHostKeyChecking=no -p 2222 ubuntu@127.0.0.1 \
+  'echo "ROS=$ROS_DISTRO RMW=$RMW_IMPLEMENTATION DISPLAY=$DISPLAY" && which ros2'
+
+# 3. 驗證 ROS 2 Topic 本機通訊
+docker exec verify-egl bash -lc '
+  ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+  timeout 5 ros2 topic echo --once /verify_ping
+'
+驗證： 99-robotics-env.sh 大小約為 1.1K；SSH 輸出 ROS=jazzy RMW=rmw_fastrtps_cpp DISPLAY=:20 與 /opt/ros/jazzy/bin/ros2；ros2 topic echo 在 5 秒內印出 data: ok。
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker build -f docker/Dockerfile.egl -t fritingo/robot-infra:egl .
+
+DEPRECATED: The legacy builder is deprecated and will be removed in a future release.
+
+Install the buildx component to build images with BuildKit:
+
+https://docs.docker.com/go/buildx/
+
+
+
+Sending build context to Docker daemon 1.121MB
+
+Error response from daemon: dockerfile parse error on line 278: unknown instruction: BASH_ENV=/etc/profile.d/99-robotics-env.sh
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ DOCKER_BUILDKIT=1 docker build -f Dockerfile.egl -t fritingo/robot-infra:egl .
+
+ERROR: BuildKit is enabled but the buildx component is missing or broken.
+
+Install the buildx component to build images with BuildKit:
+
+https://docs.docker.com/go/buildx/
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ ls
+
+bun.lock config deploy Dockerfile k8s monitoring project-overview.html scripts supervisor
+
+charts coturn docker docs metadata.json package.json README.md server.js
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ -e BASIC_AUTH_USER="dio" \
+
+-e BASIC_AUTH_PASSWORD="TestPassword123!" \
+
+-e SELKIES_BASIC_AUTH_USER="dio" \
+
+-e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+
+fritingo/robot-infra:egl
+
+verify-egl
+
+21f84147a782722cf7f0a3133fc101eeecfae513951faedc16dd0f51b5d7ca40
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec verify-egl bash -lc '
+
+podman info --format "{{.Store.GraphDriverName}} / {{.Host.NetworkBackend}}" &&
+
+podman run --rm alpine:3.20 echo "podman-ok" &&
+
+test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+
+'
+
+time="2026-11-30T13:10:11Z" level=warning msg="\"/\" is not a shared mount, this could cause issues or missing mounts with rootless containers"
+
+time="2026-11-30T13:10:11Z" level=error msg="cannot find UID/GID for user ubuntu: no subuid ranges found for user \"ubuntu\" in /etc/subuid - check rootless mode in man pages."
+
+time="2026-11-30T13:10:11Z" level=warning msg="Using rootless single mapping into the namespace. This might break some images. Check /etc/subuid and /etc/subgid for adding sub*ids if not using a network user"
+
+overlay / cni
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=1 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=2 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=3 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=4 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=6 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=10 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=11 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=20 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=26 is not present in the user namespace, skip setting it"
+
+time="2026-11-30T13:10:11Z" level=warning msg="Additional gid=27 is not present in the user namespace, skip setting it"
+
+Error: crun: mount `proc` to `proc`: Operation not permitted: OCI permission denied
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$
+
+你的輸出同時顯示三個明確問題：主機缺少 docker-buildx 套件、docker/Dockerfile.egl 第 278 行語法缺漏，以及 --gpus all 導致 /proc 仍有子掛載，讓 Podman 即使加上 systempaths=unconfined 仍無法新建 procfs。請依以下三步驟直接修復。
+
+修復一：補裝 docker-buildx 並修正 docker/Dockerfile.egl 第 278 行
+前一次 /etc/profile.d/99-robotics-env.sh 變成 0 bytes，就是因為主機沒有 buildx 而退回不支援 heredoc 的舊版 builder；此外你的檔案路徑在 docker/Dockerfile.egl（不是根目錄）。
+
+安裝 buildx 外掛（自動相容 Docker CE 與 Ubuntu 官方 docker.io）：
+
+Bash
+sudo apt-get update && (sudo apt-get install -y docker-buildx-plugin || sudo apt-get install -y docker-buildx)
+驗證： 執行 docker buildx version，終端機正常印出版本號（例如 [github.com/docker/buildx](https://github.com/docker/buildx) v0.x.x），不再提示 missing or broken。
+
+檢查並修正 docker/Dockerfile.egl 第 278 行附近語法：
+
+Bash
+nl -ba docker/Dockerfile.egl | sed -n '265,285p'
+unknown instruction: BASH_ENV=... 代表上一行（通常是 CYCLONEDDS_URI=...）結尾少了續行反斜線 \，或該行開頭少了 ENV。請改為以下完整格式：
+
+Dockerfile
+ENV SELKIES_ENCODER=nvh264enc \
+    SELKIES_FRAMERATE=60 \
+    SELKIES_VIDEO_BITRATE=12000 \
+    SELKIES_ENABLE_RESIZE=true \
+    ROS_DOMAIN_ID=0 \
+    RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+    ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+    FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
+    FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
+    CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml \
+    BASH_ENV=/etc/profile.d/99-robotics-env.sh \
+    PATH="/opt/ros/jazzy/bin:${PATH}"
+驗證： 確認每一個續行結尾都有 \（最後一行不加），且沒有任何單獨成行、缺少 ENV 關鍵字的變數設定。
+
+修復二：解決 Podman crun: mount 'proc' to 'proc': Operation not permitted
+原因： Linux 核心規定，唯有在 /proc 底下完全沒有任何子掛載時，非特權 User Namespace 才能掛載新的 procfs。即使你對 Docker 傳入 systempaths=unconfined 移除了預設遮蔽，--gpus all（NVIDIA Container Toolkit）仍會在 /proc/driver/nvidia/... 建立掛載點，導致內層 Podman 預設建立私有 PID Namespace 時必然失敗。   
+GitHub
+
+立刻確認 /proc 底下的殘留子掛載，並用 --pid=host 驗證（不需重編即可測試）：
+
+Bash
+docker exec verify-egl grep " /proc" /proc/self/mountinfo
+docker exec verify-egl bash -lc '
+  podman run --rm --pid=host alpine:3.20 echo "podman-ok" &&
+  test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+'
+安全說明： 在容器內對 Podman 下 --pid=host，共享的是外層容器（Pod）自己的 PID Namespace，不會看到實體主機的行程，同時讓 crun 改用 bind-mount 沿用外層 /proc，直接繞過核心限制。
+
+驗證： mountinfo 會看到除了 /proc 以外的額外掛載（如 NVIDIA 相關路徑），而加上 --pid=host 後終端機成功印出 podman-ok 與 mig-podman-ok。
+
+寫入 config/containers.conf 永久生效（Docker 本機與 K8s 叢集通用）：
+編輯 config/containers.conf，在 [containers] 區段內補上 pidns = "host"（若檔案已有 [containers] 標題請直接加在該區段下，不要重複宣告）：   
+Reddit
+
+Ini, TOML
+[containers]
+pidns = "host"
+驗證： 執行 grep -n "pidns" config/containers.conf，確認已寫入 pidns = "host"。
+
+修復三：啟用 BuildKit 重新建置並一次通過 ROS 2 與 Podman 驗證
+指定正確路徑 docker/Dockerfile.egl 重新建置映像檔：
+
+Bash
+DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.egl -t fritingo/robot-infra:egl .
+驗證： 畫面出現 BuildKit 進度條（[+] Building ...）且成功完成建置；執行 docker run --rm fritingo/robot-infra:egl ls -lh /etc/profile.d/99-robotics-env.sh，確認檔案大小非 0（約 1.1K）。
+
+重建 verify-egl 並一次驗證 ROS 2、非互動式 SSH 與免參數 Podman：
+
+Bash
+docker rm -f verify-egl 2>/dev/null || true
+docker run -d --name verify-egl \
+  --gpus all --shm-size=4g \
+  --cap-drop=ALL \
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  --security-opt apparmor=unconfined \
+  --security-opt systempaths=unconfined \
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+  --device /dev/net/tun:/dev/net/tun \
+  --device /dev/fuse:/dev/fuse \
+  -v "/tmp/test-pvc-egl:/home/ubuntu" \
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+  -e PASSWD="TestPassword123!" \
+  -e BASIC_AUTH_USER="dio" \
+  -e BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_BASIC_AUTH_USER="dio" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  fritingo/robot-infra:egl
+
+# 驗證 ROS 2 + Podman（不加 --pid=host 也能自動通過）
+docker exec verify-egl bash -lc '
+  which ros2 &&
+  ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+  timeout 5 ros2 topic echo --once /verify_ping &&
+  podman run --rm alpine:3.20 echo "podman-ok"
+'
+驗證： 終端機依序印出 /opt/ros/jazzy/bin/ros2、data: ok 與 podman-ok。
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ sudo apt-get install -y docker-buildx-plugin || sudo apt-get install -y docker-buildx)
+
+bash: syntax error near unexpected token `)'
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ sudo apt-get install -y docker-buildx-plugin || sudo apt-get install -y docker-buildx
+
+Reading package lists... Done
+
+Building dependency tree... Done
+
+Reading state information... Done
+
+E: Unable to locate package docker-buildx-plugin
+
+Reading package lists... Done
+
+Building dependency tree... Done
+
+Reading state information... Done
+
+The following NEW packages will be installed:
+
+docker-buildx
+
+0 upgraded, 1 newly installed, 0 to remove and 139 not upgraded.
+
+Need to get 16.8 MB of archives.
+
+After this operation, 71.0 MB of additional disk space will be used.
+
+Get:1 http://tw.archive.ubuntu.com/ubuntu noble-updates/universe amd64 docker-buildx amd64 0.30.1-0ubuntu1~24.04.1 [16.8 MB]
+
+Fetched 16.8 MB in 0s (35.4 MB/s)
+
+Selecting previously unselected package docker-buildx.
+
+(Reading database ... 159944 files and directories currently installed.)
+
+Preparing to unpack .../docker-buildx_0.30.1-0ubuntu1~24.04.1_amd64.deb ...
+
+Unpacking docker-buildx (0.30.1-0ubuntu1~24.04.1) ...
+
+Setting up docker-buildx (0.30.1-0ubuntu1~24.04.1) ...
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker exec verify-egl grep " /proc" /proc/self/mountinfo
+
+docker exec verify-egl bash -lc '
+
+podman run --rm --pid=host alpine:3.20 echo "podman-ok" &&
+
+test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+
+'
+
+10501 10499 0:721 / /proc rw,nosuid,nodev,noexec,relatime - proc proc rw
+
+10512 10501 0:726 / /proc/driver/nvidia rw,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw,mode=555,inode64
+
+10555 10512 0:26 /driver/nvidia/gpus/0000:01:00.0 /proc/driver/nvidia/gpus/0000:01:00.0 ro,nosuid,nodev,noexec,relatime master:13 - proc proc rw
+
+Error: containers not creating Cgroups must create a private PID namespace: invalid argument
+
+dio@dio-X870-Pro-RS:~/Documents/robot-infra$
+
+docker-buildx 已經安裝完成，而 mountinfo 輸出也確認了 Podman 報錯的完整因果鏈：
+
+為何預設 podman run 失敗：外層 Docker 帶 --gpus all 時，NVIDIA Container Toolkit 在 /proc/driver/nvidia 掛了 tmpfs 與 GPU 子掛載；只要 /proc 底下存在任何子掛載，Linux 核心就會拒絕非特權 User Namespace 建立新的 procfs（mount 'proc' to 'proc': Operation not permitted）。
+
+為何加上 --pid=host 又報錯：你的 config/containers.conf 停用了 cgroups（cgroups = "disabled"），在沒有 cgroups 的情況下 Podman 強制要求私有 PID Namespace，否則停止容器時無法追蹤清理行程，因此拒絕 --pid=host。
+
+
+GitHub
++ 1
+請依序執行以下三個步驟，即可同時解決 Podman 與 ros2（0-byte 99-robotics-env.sh）：
+
+步驟一：用 -v /proc:/proc 驗證 Podman（保留私有 PID 與 cgroups=disabled）
+改以 bind-mount 掛載外層 /proc，直接跳過 crun 建立新 procfs 的系統呼叫，同時保留私有 PID Namespace，不會觸發 Podman 的 Cgroups 檢查：
+
+Bash
+docker exec verify-egl bash -lc '
+  podman run --rm -v /proc:/proc alpine:3.20 echo "podman-ok" &&
+  test -x /usr/local/bin/mig-podman && echo "mig-podman-ok"
+'
+驗證： 終端機成功印出 podman-ok 與 mig-podman-ok。
+
+同時確認你既有的設定檔，避免與先前寫好的參數衝突（特別注意不要在 config/containers.conf 寫入 pidns = "host"）：
+
+Bash
+cat config/containers.conf
+grep -n "podman" scripts/mig-podman | head -n 20
+驗證： 若上方 -v /proc:/proc 測試通過，可在 config/containers.conf 的 [containers] 區段加入 volumes = ["/proc:/proc"]（或在 scripts/mig-podman 預設帶入 -v /proc:/proc），讓後續所有 podman run 自動生效。
+
+步驟二：修正 docker/Dockerfile.egl 第 278 行語法並以 BuildKit 重建
+先前 docker build 報 unknown instruction: BASH_ENV=...，代表上一行結尾少了反斜線 \ 或該行開頭少了 ENV。
+
+檢視第 265～285 行確認斷行位置：
+
+Bash
+nl -ba docker/Dockerfile.egl | sed -n '265,285p'
+確認第 8 段的 ENV 區塊中，每一個續行結尾都有 \（最後一行不加）：
+
+Dockerfile
+ENV SELKIES_ENCODER=nvh264enc \
+    SELKIES_FRAMERATE=60 \
+    SELKIES_VIDEO_BITRATE=12000 \
+    SELKIES_ENABLE_RESIZE=true \
+    ROS_DOMAIN_ID=0 \
+    RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+    ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+    FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
+    FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
+    CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml \
+    BASH_ENV=/etc/profile.d/99-robotics-env.sh \
+    PATH="/opt/ros/jazzy/bin:${PATH}"
+驗證： 沒有任何未加 ENV 卻獨立成行的變數宣告。
+
+使用剛裝好的 docker-buildx 重新建置（指定正確路徑 docker/Dockerfile.egl）：
+
+Bash
+DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.egl -t fritingo/robot-infra:egl .
+驗證： 畫面出現 [+] Building ... 且順利建置完成；執行 docker run --rm fritingo/robot-infra:egl ls -lh /etc/profile.d/99-robotics-env.sh，檔案大小不再是 0（約 1.1K）。
+
+步驟三：重建 verify-egl 並一次驗證 ROS 2、SSH 與 Podman
+Bash
+docker rm -f verify-egl 2>/dev/null || true
+
+docker run -d --name verify-egl \
+  --gpus all --shm-size=4g \
+  --cap-drop=ALL \
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  --security-opt apparmor=unconfined \
+  --security-opt systempaths=unconfined \
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+  --device /dev/net/tun:/dev/net/tun \
+  --device /dev/fuse:/dev/fuse \
+  -v "/tmp/test-pvc-egl:/home/ubuntu" \
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+  -e PASSWD="TestPassword123!" \
+  -e BASIC_AUTH_USER="dio" \
+  -e BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_BASIC_AUTH_USER="dio" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  fritingo/robot-infra:egl
+
+# 驗證 ROS 2 Topic 與 Podman
+docker exec verify-egl bash -lc '
+  which ros2 &&
+  ros2 topic pub --once /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &
+  timeout 5 ros2 topic echo --once /verify_ping &&
+  podman run --rm -v /proc:/proc alpine:3.20 echo "podman-ok"
+'
+驗證： 依序印出 /opt/ros/jazzy/bin/ros2、data: ok 與 podman-ok；接著測試 ssh -o StrictHostKeyChecking=no -p 2222 ubuntu@127.0.0.1 'echo "ROS=$ROS_DISTRO DISPLAY=$DISPLAY" && which ros2' 確認非互動式 SSH 也能正確帶出變數。

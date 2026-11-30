@@ -1,0 +1,439 @@
+/swarm 重構專案整理文件 修復問題 我實驗 v5 發現會出先 keyup 問題（按一下 會無限輸入）所以目前另外build robot-infra:egl robot-infra:selkies  兩種版本 請確保 helm chart 能支援 
+
+已啟動 Swarm 團隊平行執行重構與雙版本支援：
+
+
+  
+docker-fixer：修復 egl / selkies Dockerfile、移除 0-byte heredoc 風險、補齊輸入/剪貼簿依賴並清理冗餘檔案
+
+  
+helm-architect：為 charts/selkies-user、charts/robotics-infra、deploy/ 與 k8s/ 加入 egl / selkies 雙版本支援
+
+  
+docs-curator：同步更新 README.md 與 docs/ 多頁技術手冊
+
+  
+
+Open the Swarm UI
+
+RTX 4070 Ti K8s Deployment And…: Plan
+
+已定位 selkies 映像檔啟動失敗原因（supervisor/supervisord-nonroot.conf 缺少 supervisor.rpcinterface_factory 設定），正在等待 egl 映像檔的診斷結果。
+
+正在取得 selkies 的精確退出訊息並驗證 egl 健康端點回應。
+
+~/…/robot-infra $
+echo "=== Exact selkies error message (filtered) ==="
+docker run --rm -e PASSWD=TestPass123! -e SELKIES_BASIC_AUTH_USER=dio -e SELKIES_BASIC_AUTH_PASSWORD=TestPass123! --entrypoint bash fritingo/robot-infra:selkies -c '
+/usr/local/bin/init-perms.sh || true
+timeout 10 /usr/local/bin/start-selkies.sh 2>&1 | grep -iE "selkies|error|traceback|exception|usage|unrecognized|exit|fatal|basic|auth|port|listen|http|encoder|cpu" | head -n 60 || true
+'
+echo "=== Exact egl curl check after 12s ==="
+docker run --rm -e PASSWD=TestPass123! -e SELKIES_BASIC_AUTH_USER=dio -e SELKIES_BASIC_AUTH_PASSWORD=TestPass123! -e NGINX_PORT=8080 -e SELKIES_PORT=8081 -e SELKIES_ENCODER=nvh264enc -e NVIDIA_VISIBLE_DEVICES=void -e NVIDIA_DRIVER_VERSION=none -e SELKIES_DISABLE_INTERNAL_TURN=true --entrypoint bash fritingo/robot-infra:egl -c '
+/usr/bin/supervisord -n -c /etc/supervisord.conf >/tmp/sup.log 2>&1 &
+SPID=$!
+for i in $(seq 1 20); do
+  code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/health 2>/dev/null || true)
+  if [ "$code" = "200" ]; then echo "Ready in ${i}s"; break; fi
+  sleep 1
+done
+supervisorctl status || true
+ss -tlnp | grep -E "8080|8081|9081|2222|2223|7448|3478" || true
+curl -s -o /dev/null -w "/api/health -> %{http_code}\n" http://127.0.0.1:8080/api/health
+curl -s -o /dev/null -w "/health -> %{http_code}\n" http://127.0.0.1:8080/health
+curl -s -o /dev/null -w "/ -> %{http_code}\n" http://127.0.0.1:8080/
+tail -n 10 /tmp/nginx.log /tmp/selkies-gstreamer-entrypoint.log 2>&1 || true
+kill $SPID 2>/dev/null || true
+wait $SPID 2>/dev/null || true
+'
+=== Exact selkies error message (filtered) ===
+W: [pulseaudio] authkey.c: Failed to open cookie file '/home/ubuntu/.config/pulse/cookie': No such file or directory
+W: [pulseaudio] authkey.c: Failed to load authentication key '/home/ubuntu/.config/pulse/cookie': No such file or directory
+W: [pulseaudio] authkey.c: Failed to open cookie file '/home/ubuntu/.pulse-cookie': No such file or directory
+W: [pulseaudio] authkey.c: Failed to load authentication key '/home/ubuntu/.pulse-cookie': No such file or directory
+W: [pulseaudio] server-lookup.c: Unable to contact D-Bus: org.freedesktop.DBus.Error.NotSupported: Unable to autolaunch a dbus-daemon without a $DISPLAY for X11
+W: [pulseaudio] main.c: Unable to contact D-Bus: org.freedesktop.DBus.Error.NotSupported: Unable to autolaunch a dbus-daemon without a $DISPLAY for X11
+[selkies-session] pulseaudio serves the session's audio
+The XKEYBOARD keymap compiler (xkbcomp) reports:
+Errors from xkbcomp are not fatal to the X server
+[selkies-session] Xvfb serves display :0
+[selkies-session] the screen starts at 1920x1080
+[selkies-session] desktop xfce on :0
+dbus-daemon[73]: [session uid=1000 pid=73] Activated service 'org.freedesktop.systemd1' failed: Process org.freedesktop.systemd1 exited with status 1
+(xfce4-session:74): dbind-WARNING **: 14:54:46.147: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+_IceTransmkdir: ERROR: euid != 0,directory /tmp/.ICE-unix will not be created.
+/usr/bin/iceauth:  creating new authority file /tmp/runtime-ubuntu/selkies-session-jnwan56b/ICEauthority
+gpg-agent[103]: error enabling daemon termination by socket removal: Too many open files
+gpg-agent[103]: error enabling daemon termination by homedir removal: Too many open files
+(xfwm4:106): dbind-WARNING **: 14:54:46.168: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+Traceback (most recent call last):
+  File "/opt/selkies/lib/python3.12/site-packages/selkies/__main__.py", line 37, in <module>
+    from .webrtc_mode import WebRTCService
+  File "/opt/selkies/lib/python3.12/site-packages/selkies/webrtc_mode.py", line 50, in <module>
+    from .webrtc_engine import IDR_REQUEST_FLOOR_S, RTCApp, ClientType
+  File "/opt/selkies/lib/python3.12/site-packages/selkies/webrtc_engine.py", line 80, in <module>
+    from .stream_server import ConnectionVerdict
+  File "/opt/selkies/lib/python3.12/site-packages/selkies/stream_server.py", line 61, in <module>
+    from . import apps_catalog, audit, printing
+  File "/opt/selkies/lib/python3.12/site-packages/selkies/printing.py", line 27, in <module>
+    from watchdog.observers import Observer
+  File "/opt/selkies/lib/python3.12/site-packages/watchdog/observers/__init__.py", line 90, in <module>
+  File "/opt/selkies/lib/python3.12/site-packages/watchdog/observers/__init__.py", line 57, in _get_observer_cls
+    from watchdog.observers.inotify import InotifyObserver
+  File "/opt/selkies/lib/python3.12/site-packages/watchdog/observers/inotify.py", line 96, in <module>
+    from watchdog.observers.inotify_c import (
+  File "/opt/selkies/lib/python3.12/site-packages/watchdog/observers/inotify_c.py", line 534, in <module>
+  File "/opt/selkies/lib/python3.12/site-packages/watchdog/observers/inotify_c.py", line 259, in get_instance
+  File "/opt/selkies/lib/python3.12/site-packages/watchdog/observers/inotify_c.py", line 228, in __init__
+  File "/opt/selkies/lib/python3.12/site-packages/watchdog/observers/inotify_c.py", line 250, in _create_inotify_fd
+    InotifyFD._raise_error()
+  File "/opt/selkies/lib/python3.12/site-packages/watchdog/observers/inotify_c.py", line 500, in _raise_error
+    raise OSError(errno.EMFILE, "inotify instance limit reached")
+OSError: [Errno 24] inotify instance limit reached
+(xfsettingsd:158): dbind-WARNING **: 14:54:46.319: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(xfce4-panel:162): dbind-WARNING **: 14:54:46.348: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(migrate:168): dbind-WARNING **: 14:54:46.356: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(Thunar:167): dbind-WARNING **: 14:54:46.360: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(xfdesktop:183): dbind-WARNING **: 14:54:46.379: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(xfdesktop:183): GLib-GIO-WARNING **: 14:54:46.465: Error creating IO channel for /proc/self/mountinfo: Too many open files (g-io-error-quark, 31)
+(xfsettingsd:193): dbind-WARNING **: 14:54:46.472: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(wrapper-2.0:201): dbind-WARNING **: 14:54:46.510: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(wrapper-2.0:202): dbind-WARNING **: 14:54:46.512: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+(wrapper-2.0:209): dbind-WARNING **: 14:54:46.544: AT-SPI: Error retrieving accessibility bus address: org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files
+W: [pulseaudio] x11wrap.c: X11 I/O error handler called
+W: [pulseaudio] x11wrap.c: X11 I/O error exit handler called, preparing to tear down X11 modules
+=== Exact egl curl check after 12s ===
+dbus                             RUNNING   pid 22, uptime 0:00:19
+entrypoint                       RUNNING   pid 23, uptime 0:00:19
+init-perms                       EXITED    Nov 30 02:54 PM
+kasmvnc                          RUNNING   pid 25, uptime 0:00:19
+nginx                            RUNNING   pid 28, uptime 0:00:19
+pipewire                         RUNNING   pid 50, uptime 0:00:19
+pipewire-pulse                   RUNNING   pid 56, uptime 0:00:19
+selkies-gstreamer                RUNNING   pid 27, uptime 0:00:19
+ssh-ws                           RUNNING   pid 40, uptime 0:00:19
+sshd                             RUNNING   pid 32, uptime 0:00:19
+wireplumber                      RUNNING   pid 61, uptime 0:00:19
+zenoh-ws                         RUNNING   pid 45, uptime 0:00:19
+zenohd                           STOPPED   Not started
+LISTEN 0      5            0.0.0.0:9081       0.0.0.0:*    users:(("selkies-gstream",pid=373,fd=6)) 
+LISTEN 0      100        127.0.0.1:8081       0.0.0.0:*    users:(("selkies-gstream",pid=373,fd=12))
+LISTEN 0      128          0.0.0.0:2222       0.0.0.0:*    users:(("sshd",pid=32,fd=3))             
+LISTEN 0      1024         0.0.0.0:2223       0.0.0.0:*    users:(("websocat",pid=40,fd=6))         
+LISTEN 0      100          0.0.0.0:7448       0.0.0.0:*    users:(("python3",pid=45,fd=6))          
+LISTEN 0      1024       127.0.0.1:17448      0.0.0.0:*    users:(("websocat",pid=112,fd=6))        
+LISTEN 0      100            [::1]:8081          [::]:*    users:(("selkies-gstream",pid=373,fd=10))
+/api/health -> 000
+/health -> 000
+/ -> 000
+==> /tmp/nginx.log <==
+Connection to localhost (::1) 8081 port [tcp/tproxy] succeeded!
+2026/11/30 14:54:58 [warn] 28#28: the "user" directive makes sense only if the master process runs with super-user privileges, ignored in /etc/nginx/nginx.conf:1
+
+==> /tmp/selkies-gstreamer-entrypoint.log <==
+INFO:webrtc_input:watching for cursor changes
+INFO:signaling:Connected to ('127.0.0.1', 54058)
+INFO:signaling:Registered peer '0' at ('127.0.0.1', 54058) with meta: None
+INFO:signaling:Connected to ('127.0.0.1', 54064)
+INFO:signaling:Registered peer '2' at ('127.0.0.1', 54064) with meta: None
+INFO:signaling:'0' command 'SESSION 1'
+INFO:signaling:'2' command 'SESSION 3'
+INFO:signaling:'0' command 'SESSION 1'
+INFO:signaling:'2' command 'SESSION 3'
+INFO:signaling:'0' command 'SESSION 1'
+
+
+已完成專案重構、雙版本映像修復、Helm / Kustomize 支援與文件同步，所有變更皆已合併至本機 main 分支（未執行 git push 或 docker push），您的 verify-egl 容器與 robotics 命名空間均未受影響。
+
+1. 映像檔與執行期修復（egl & selkies）
+
+  
+消除 Heredoc 0-byte 建置陷阱：將 /etc/profile.d/99-robotics-env.sh 與非 Root supervisord.conf 抽離為實體檔案（config/99-robotics-env.sh、supervisor/supervisord-nonroot.conf），並以 scripts/patch-supervisord.py 與 scripts/patch-egl-entrypoint.py 取代 Dockerfile 內建 heredoc。
+
+  
+robot-infra:selkies（docker/Dockerfile.selkies）：
+  
+  
+
+  
+補齊 xdotool、xclip、netcat-openbsd 與 XFCE 無合成設定（config/xfwm4.xml）。
+
+  
+修補 watchdog.observers 在 fs.inotify.max_user_instances 耗盡時自動回退 PollingObserver，避免多租戶環境 OSError: [Errno 24] 閃退。
+
+  
+更新 scripts/start-selkies-session.sh 支援 SELKIES_USE_CPU=true / NVIDIA_VISIBLE_DEVICES=void 自動帶入 --use-cpu=true。
+
+  
+
+  
+robot-infra:egl（docker/Dockerfile.egl）：
+  
+  
+
+  
+預設隔離 NGINX_PORT=8080 與 SELKIES_PORT=8081（SELKIES_METRICS_HTTP_PORT=9081）。
+
+  
+透過 scripts/patch-egl-entrypoint.py 支援 SELKIES_DISABLE_INTERNAL_TURN=true / SELKIES_RTC_CONFIG_JSON 跳過內部 turnserver、離線環境 NVRTC / NVIDIA 驅動下載保護、無 GPU 時 nv* 自動降級 x264enc，以及免認證的 /health 與 /api/health（/ 仍維持 Basic Auth 401）。
+
+  
+
+  
+清理冗餘檔案：移除 supervisor/desktop.conf、scripts/entrypoint.sh、config/xfwm4.conf、coturn/Dockerfile.coturn，並更新 .github/workflows/docker-publish.yml、monitoring/docker-compose.yml 與 monitoring/exporter/robot_metrics_exporter.py。
+
+  
+2. Helm Chart 與 Kustomize 雙版本支援
+
+  
+charts/selkies-user（v1.2.0）：
+  
+  
+
+  
+values.yaml、_helpers.tpl 與 deployment.yaml 新增 selkies.flavor: "auto"（依 image.tag 自動判斷 egl 或 selkies）、selkies.encoder: "auto"、selkies.probe.type: "auto"（egl 用 tcpSocket，selkies 用 httpGet）。
+
+  
+針對 egl 自動設定 NGINX_PORT=8080 / SELKIES_PORT=8081、跳過多餘 webrtc-udp hostPort、對齊 monitoring sidecar 指標路徑，並在誤用 egl + websockets 或 egl + subfolder 時給出明確錯誤提示。
+
+  
+gpu.enabled: false 時自動注入 NVIDIA_VISIBLE_DEVICES=void、LIBGL_ALWAYS_SOFTWARE=1，並依 flavor 切換 x264enc 或 SELKIES_USE_CPU=true。
+
+  
+
+  
+部署腳本與 Kustomize：
+  
+  
+
+  
+新增 deploy/flavors/selkies.yaml 與 deploy/flavors/egl.yaml，deploy/deploy.sh 與 deploy/manage-user.sh 皆支援 --flavor egl|selkies。
+
+  
+新增 k8s/components/flavor-egl/ 積木。
+
+  
+
+  
+Helm 部署指令範例
+bash
+# Selkies 版本（預設，支援 UDP Mux / WebSockets / Subfolder）
+./deploy/deploy.sh dio --flavor selkies
+# 或
+helm upgrade --install selkies-dio ./charts/selkies-user -n robotics \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml
+# EGL 版本（原生 KDE + selkies-gstreamer，解決 keyup 卡鍵）
+./deploy/deploy.sh dio --flavor egl
+# 或
+helm upgrade --install selkies-dio ./charts/selkies-user -n robotics \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/egl.yaml -f deploy/users/dio.yaml
+3. 文件同步與驗證結果
+
+  
+文件同步：已更新 README.md、project-overview.html、metadata.json、docs/index.html、docs/assets/manual-data.js 及全部 6 個 docs/*.html 子頁面（涵蓋雙版本架構、Helm/Docker 指令與 5 項實戰排錯紀錄）。
+
+  
+驗證結果（全數通過）：
+  
+  
+
+  
+helm lint（robotics-infra、selkies-user、coturn-infra）與 7 組 helm template 矩陣測試通過。
+
+  
+./deploy/verify-helm-namespace-scope.sh 通過（0 Cluster-Scoped 資源，嚴格鎖定單一 Namespace）。
+
+  
+kubectl kustomize（dio、alice、flavor-egl）、bash -n、python3 -m py_compile 與 robot_metrics_exporter.py diff -u 皆通過。
+
+  
+已重新建置 fritingo/robot-infra:selkies 與 fritingo/robot-infra:egl 並完成無 GPU 煙霧測試：兩者皆正常啟動、/api/health 回傳 200、/ 回傳 401，egl 自動降級 x264enc 且未啟動 :3478 turnserver。
+
+  
+
+  
+/swarm 請排除這個問題 dio@dio-X870-Pro-RS:~/Documents/robot-infra$ docker run -d --name test-robot-selkies   --gpus all --shm-size=4g   --cap-drop=ALL   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN   --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE   --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json"   --device /dev/net/tun:/dev/net/tun   -v selkies-podman-storage:/home/ubuntu/.local/share/containers   -v /home/dio/Downloads:/Downloads -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448   -e TZ=Asia/Taipei   -e PASSWD="TestPassword123!"   -e SELKIES_PORT="8080"   -e SELKIES_ENABLE_BASIC_AUTH="true"   -e SELKIES_BASIC_AUTH_USER="dio"   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!"   -e SELKIES_MODE="websockets"   -e ROS_DOMAIN_ID="11"   fritingo/robot-infra:selkies
+d93c075ad862127add229ea34378bbd5ad8319506564f225cdcff1c4f41ea673
+ ubuntu@d93c075ad862:/Downloads/isaac-sim-standalone-6.2.0-linux-x86_64$ nvidia-smi
+Mon Nov 30 23:15:01 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 595.99.02              Driver Version: 595.99.02      CUDA Version: 13.2     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA GeForce RTX 4070 ...    Off |   00000000:01:00.0  On |                  N/A |
+|  0%   54C    P2             57W /  285W |    1595MiB /  16376MiB |     20%      Default |
+|                                         |                        |                  N/A |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|    0   N/A  N/A              96      C   /opt/selkies/bin/python3                450MiB |
++-----------------------------------------------------------------------------------------+
+ubuntu@d93c075ad862:/Downloads/isaac-sim-standalone-6.2.0-linux-x86_64$ ./isaac-sim.sh
+Loading user config located at: '/home/ubuntu/.local/share/ov/data/Kit/Isaac-Sim Full/6.2/user.config.json'
+2026-11-30T15:15:14Z [Info] [carb] Logging to file: /home/ubuntu/.nvidia-omniverse/logs/Kit/Isaac-Sim Full/6.2/kit_20261130_231514.log
+[0.109s] [ext: omni.kit.async_engine-0.0.5] startup
+[0.578s] [ext: omni.assets.plugins-0.0.0] startup
+[0.579s] [ext: omni.blobkey-1.1.2] startup
+[0.579s] [ext: omni.client.lib-1.1.1] startup
+[0.587s] [ext: omni.client-1.3.0] startup
+[0.589s] [ext: omni.protobuf.lib-1.0.1] startup
+[0.590s] [ext: omni.grpc.lib-1.0.1] startup
+[0.594s] [ext: omni.metrics.core-0.0.3] startup
+[0.594s] [ext: omni.datastore-0.0.0] startup
+WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
+E0000 00:00:1796051715.450054    1528 descriptor_database.cc:633] File already exists in database: grpc/health/v1/health.proto
+W0000 00:00:1796051715.450075    1528 message.cc:301] Protobuf GeneratedMessageFactory: File is already registered: grpc/health/v1/health.proto
+[0.595s] [ext: omni.gpu_foundation.shadercache.vulkan-1.0.0] startup
+[0.598s] [ext: omni.hsscclient-1.1.4] startup
+[0.598s] [ext: omni.stats-1.0.1] startup
+[0.599s] [ext: omni.ujitso.default-1.0.0] startup
+[0.600s] [ext: omni.gpu_foundation-0.0.0] startup
+[0.731s] [ext: carb.windowing.plugins-1.0.1] startup
+[0.751s] [ext: omni.kit.renderer.init-1.0.1] startup
+
+|---------------------------------------------------------------------------------------------|
+| Driver Version: 0.00          | Graphics API: Vulkan
+|=============================================================================================|
+| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
+|     |                                  |        |     |            | Device-ID | UUID       |
+|     |                                  |        |     |            | Bus-ID    |            |
+|=============================================================================================|
+| OS: 24.04.5 LTS (Noble Numbat) ubuntu, Version: 24.04.5, Kernel: 7.0.0-44-generic
+| XServer Vendor: The X.Org Foundation, XServer Version: 12101011 (1.21.1.11)
+| Processor: AMD Ryzen 7 9800X3D 8-Core Processor
+| Cores: 8 | Logical Cores: 16
+|---------------------------------------------------------------------------------------------|
+| Total Memory (MB): 61858 | Free Memory: 48116
+| Total Page/Swap (MB): 0 | Free Page/Swap: 0
+|---------------------------------------------------------------------------------------------|
+2026-11-30T15:15:15Z [847ms] [Error] [omni.rtx] No device could be created. Some known system issues:
+- The driver is not installed properly and requires a clean re-install.
+- Your GPUs do not support RayTracing: DXR or Vulkan ray_tracing, or hardware is excluded due to performance.
+- The driver cannot enumerate any GPU: driver, display, TCC mode or a docker issue. For Vulkan, test it with Vulkaninfo tool from Vulkan SDK, instead of nvidia-smi.
+- For Ubuntu, it requires server-xorg-core 1.20.7+ and a display to work without --no-window.
+- For Linux dockers, the setup is not complete. Install the latest driver, xServer and NVIDIA container runtime.
+
+
+|---------------------------------------------------------------------------------------------|
+| Driver Version: 0.00          | Graphics API: Vulkan
+|=============================================================================================|
+| GPU | Name                             | Active | LDA | GPU Memory | Vendor-ID | LUID       |
+|     |                                  |        |     |            | Device-ID | UUID       |
+|     |                                  |        |     |            | Bus-ID    |            |
+|=============================================================================================|
+| OS: 24.04.5 LTS (Noble Numbat) ubuntu, Version: 24.04.5, Kernel: 7.0.0-44-generic
+| XServer Vendor: The X.Org Foundation, XServer Version: 12101011 (1.21.1.11)
+| Processor: AMD Ryzen 7 9800X3D 8-Core Processor
+| Cores: 8 | Logical Cores: 16
+|---------------------------------------------------------------------------------------------|
+| Total Memory (MB): 61858 | Free Memory: 48121
+| Total Page/Swap (MB): 0 | Free Page/Swap: 0
+|---------------------------------------------------------------------------------------------|
+2026-11-30T15:15:15Z [955ms] [Error] [omni.rtx] No device could be created. Some known system issues:
+- The driver is not installed properly and requires a clean re-install.
+- Your GPUs do not support RayTracing: DXR or Vulkan ray_tracing, or hardware is excluded due to performance.
+- The driver cannot enumerate any GPU: driver, display, TCC mode or a docker issue. For Vulkan, test it with Vulkaninfo tool from Vulkan SDK, instead of nvidia-smi.
+- For Ubuntu, it requires server-xorg-core 1.20.7+ and a display to work without --no-window.
+- For Linux dockers, the setup is not complete. Install the latest driver, xServer and NVIDIA container runtime.
+
+2026-11-30T15:15:15Z [955ms] [Error] [omni.gpu_foundation_factory.plugin] Failed to create any GPU devices, including an attempt with compatibility mode.
+sh: 1: zenity: not found
+[0.982s] [ext: omni.kit.pipapi-0.0.0] startup
+[0.983s] [ext: omni.kit.pip_archive-0.0.0] startup
+[0.983s] [ext: isaacsim.pip.newton-0.12.1] startup
+[0.987s] [ext: isaacsim.pip.nv-1.0.2] startup
+[0.987s] [ext: isaacsim.pip.onnx-1.0.1] startup
+[0.987s] [ext: omni.pip.compute-1.9.7] startup
+[0.988s] [ext: omni.isaac.core_archive-5.4.1] startup
+[0.988s] [ext: omni.kit.telemetry-0.5.2] startup
+[1.004s] [ext: omni.kit.loop-isaac-1.6.2] startup
+[1.005s] [ext: omni.kit.test-2.2.3] startup
+[1.044s] [ext: omni.materialx.libs-1.0.9] startup
+[1.049s] [ext: omni.gpucompute.plugins-0.0.0] startup
+[1.050s] [ext: omni.usd.config-1.0.8] startup
+[1.053s] [ext: omni.usd.libs-1.0.3] startup
+[1.107s] [ext: omni.iray.libs-0.0.1] startup
+[1.110s] [ext: omni.mdl-57.0.6] startup
+[1.164s] [ext: omni.mdl.neuraylib-0.2.23] startup
+[1.166s] [ext: omni.kit.usd.mdl-1.1.12] startup
+[1.249s] [ext: omni.services.pip_archive-0.18.15] startup
+[1.249s] [ext: omni.appwindow-1.2.2] startup
+[1.254s] [ext: omni.kit.renderer.core-1.3.2] startup
+2026-11-30T15:15:16Z [1,230ms] [Error] [omni.kit.renderer.plugin] GPU Foundation is not initialized!
+[1.256s] [ext: omni.kit.renderer.capture-2.0.2] startup
+[1.258s] [ext: omni.kit.renderer.imgui-2.2.1] startup
+2026-11-30T15:15:16Z [1,234ms] [Error] [omni.kit.imgui_renderer.plugin] _prepareDefaultWindow: invalid device attached to the default window! 為何 robot-infra:selkies 沒辦法開 isaac-sim ? "絕對不要去修改 isaac-sim"
+
+
+已初步定位根因並完成臨時注入測試，正在等待測試結果完整回傳。
+
+正在驗證加入 NVIDIA Vulkan/EGL ICD 後 Isaac Sim 6.2 在 robot-infra:selkies Xvfb 桌面上的完整 RTX Viewport 與視窗初始化（以唯讀掛載測試，不修改任何 Isaac Sim 檔案）。
+
+已找出並修復 fritingo/robot-infra:selkies 無法啟動 Isaac Sim 6.2 的問題（完全未修改 /home/dio/Downloads/isaac-sim-standalone-6.2.0-linux-x86_64）。
+
+1. 問題根因
+
+  
+缺少 NVIDIA Vulkan / EGL ICD 設定檔：robot-infra:selkies 基於乾淨的 ubuntu:24.04，雖然 NVIDIA Container Toolkit 已掛載驅動函式庫（故 nvidia-smi 正常），但容器內缺少 /etc/vulkan/icd.d/nvidia_icd.json、/usr/share/glvnd/egl_vendor.d/10_nvidia.json 與 /etc/vulkan/implicit_layer.d/nvidia_layers.json，導致 Vulkan Loader 只載入 Mesa 軟體渲染，Isaac Sim 出現 Driver Version: 0.00 | Graphics API: Vulkan 與 [Error] [omni.rtx] No device could be created。
+
+  
+XAUTHORITY 自動偵測路徑漏掉 selkies-session-*：selkies session 將 Xauthority 建在 ${XDG_RUNTIME_DIR}/selkies-session-*/Xauthority，原本腳本未涵蓋該路徑，導致 docker exec / SSH 終端執行 vulkaninfo 等 X11/GUI 工具時出現 Authorization required。
+
+  
+2. 已完成的修正與驗證
+
+  
+新增 config/nvidia_icd.json、config/10_nvidia.json 與 config/nvidia_layers.json，並於 docker/Dockerfile.selkies 安裝至對應系統路徑。
+
+  
+更新 config/99-robotics-env.sh、scripts/launch-isaac-sim 與 scripts/mig-podman 自動偵測 ${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}/selkies-*/Xauthority。
+
+  
+同步更新 README.md、docs/lessons-and-troubleshooting.html 與 docs/assets/manual-data.js 的排錯紀錄。
+
+  
+已重新建置 fritingo/robot-infra:selkies 並通過驗證：
+  
+  
+
+  
+GPU + Isaac Sim 6.2（:ro 唯讀掛載測試）：vulkaninfo --summary 正確列出單一 NVIDIA GeForce RTX 4070 Ti SUPER（595.99.02），eglinfo -B 顯示 NVIDIA，isaac-sim.sh 成功載入 omni.hydra.rtx-1.0.5、omni.kit.viewport.rtx-107.0.0，無任何 omni.rtx 錯誤。
+
+  
+純 CPU 回歸測試：無 GPU 時正常啟動並安全回退至 llvmpipe。
+
+  
+
+  
+3. 重新測試指令
+
+請先移除舊測試容器後，使用新版 fritingo/robot-infra:selkies 啟動即可：
+
+bash
+docker rm -f test-robot-selkies 2>/dev/null || true
+docker run -d --name test-robot-selkies \
+  --gpus all --shm-size=4g \
+  --cap-drop=ALL \
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \
+  --device /dev/net/tun:/dev/net/tun \
+  -v selkies-podman-storage:/home/ubuntu/.local/share/containers \
+  -v /home/dio/Downloads:/Downloads \
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \
+  -e TZ=Asia/Taipei \
+  -e PASSWD="TestPassword123!" \
+  -e SELKIES_PORT="8080" \
+  -e SELKIES_ENABLE_BASIC_AUTH="true" \
+  -e SELKIES_BASIC_AUTH_USER="dio" \
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \
+  -e SELKIES_MODE="websockets" \
+  -e ROS_DOMAIN_ID="11" \
+  fritingo/robot-infra:selkies
