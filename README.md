@@ -810,9 +810,10 @@ docker compose -f monitoring/docker-compose.yml down -v
 ## 12. 常見問題排解（Troubleshooting）與實戰修補紀錄
 
 1. **`v5` keyup 無限連擊 Bug**：早期在 `nvidia-egl-desktop:24.04`（KDE + `fcitx` + `selkies_joystick_interposer.so`）上疊加官方 Selkies v2.2.1 `.deb` 會導致輸入注入衝突、按鍵放開後無限重複。**解法**：拆分為 `fritingo/robot-infra:egl`（原生 `selkies-gstreamer`）與 `fritingo/robot-infra:selkies`（純淨 `ubuntu:24.04` + XFCE + 官方 `.deb`）。
-2. **Legacy Docker Builder 0-byte Heredoc 陷阱**：未使用 BuildKit 時，`COPY <<EOF` heredoc 語法會建立 **0-byte 空檔案**（導致腳本或設定檔無聲失效）。**解法**：建置時務必加上 `DOCKER_BUILDKIT=1`。
+2. **Legacy Docker Builder 0-byte Heredoc 陷阱**：未使用 BuildKit 時，`RUN cat <<'EOF'` heredoc 語法會建立 **0-byte 空檔案**（導致腳本或設定檔無聲失效）。**解法**：改以 `COPY config/99-robotics-env.sh` 與 `COPY supervisor/supervisord-nonroot.conf` 取代 heredoc（現已與建置器無關），並建議建置時加上 `DOCKER_BUILDKIT=1`。
 3. **`egl` 映像 Port 8080/8081 碰撞與 401 Probe 失敗**：`egl` 映像前端由 `nginx` 監聽 `NGINX_PORT=8080`，內部 `selkies-gstreamer` 監聽 `SELKIES_PORT=8081`；若誤設為同埠會發生碰撞，且直接對 `nginx` 發送 HTTP Probe 在啟用 Basic Auth 時會回傳 `401`。**解法**：Helm `selkies.flavor: "auto"` / `"egl"` 與 Kustomize `components/flavor-egl` 會自動設定 `NGINX_PORT=8080`、`SELKIES_PORT=8081` 並切換至 TCP Socket Probe。
 4. **`egl` 離線環境 `cuda_nvrtc` 中止與多餘內部 `turnserver`**：純內網無網際網路時，`egl` 基底映像預設會嘗試啟動內部 `turnserver` 或觸發 `cuda_nvrtc` 相關異常。**解法**：在 `Dockerfile.egl` 與 Helm/Kustomize 預設環境變數中停用內部 `turnserver` 並修正離線環境參數。
+5. **多租戶 `selkies` `OSError: [Errno 24] inotify instance limit reached`**：宿主機預設 `fs.inotify.max_user_instances=128` 在多租戶環境容易耗盡。**解法**：於 `docker/Dockerfile.selkies` 修補 `watchdog` 自動退回 `PollingObserver`，並建議生產節點設定 sysctl `fs.inotify.max_user_instances=1024`。
 5. **WebRTC 黑畫面或持續轉圈**：確認防火牆放行客戶端直連節點 UDP `50000-51000`；可先在網頁側邊欄切至 **WebSockets** 保底，並確認 `selkies-airgap-rtc-config` 存在。
 6. **Podman 報 `cannot clone: Operation not permitted` 或 `create keyring: Operation not permitted`**：確認節點已放置 `/var/lib/kubelet/seccomp/profiles/podman-rootless.json`（Ubuntu 24.04 若受 AppArmor 限制請一併啟用 `components/apparmor-unconfined`），且 `config/containers.conf` 維持 `keyring = false` 與 `default_sysctls = []`。
 7. **Podman 報 `fuse: device not found`**：確認 `/home/ubuntu/.local/share/containers` 已獨立掛載實體 ext4/xfs PVC（`selkies-podman-pvc`）或本機 Docker Volume。
