@@ -59,8 +59,12 @@ PODMAN_STORAGE_PATH = os.environ.get(
 )
 SHM_PATH = os.environ.get("SHM_PATH", "/dev/shm")
 
+SELKIES_WEB_PORT = int(
+    os.environ.get("SELKIES_WEB_PORT", os.environ.get("NGINX_PORT", str(SELKIES_PORT)))
+)
+
 SELKIES_PORTS: List[Tuple[str, int]] = [
-    ("selkies", SELKIES_PORT),
+    ("selkies", SELKIES_WEB_PORT if SELKIES_PORT == 8081 else SELKIES_PORT),
     ("sshd", int(os.environ.get("SSH_TCP_PORT", "2222"))),
     ("ssh_ws", int(os.environ.get("SSH_WS_PORT", "2223"))),
     ("zenoh_ws", int(os.environ.get("ZENOH_WS_PORT", "7448"))),
@@ -143,6 +147,8 @@ def _fetch_selkies_metrics() -> Tuple[bool, str, float]:
 
 
 def _fetch_selkies_status() -> Optional[dict]:
+    if not SELKIES_STATUS_URL.strip():
+        return None
     status, body = _http_get(SELKIES_STATUS_URL)
     if status == 200 and body:
         try:

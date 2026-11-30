@@ -140,7 +140,10 @@ RUN set -eux; \
       python3-venv \
       python3-full \
       python3-pip \
-      pipx; \
+      pipx \
+      xdotool \
+      xclip \
+      netcat-openbsd; \
     rm -rf /var/lib/apt/lists/*; \
     printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf; \
     chmod 0644 /etc/pip.conf; \
@@ -189,45 +192,7 @@ RUN chmod 0644 /etc/ros/cyclonedds.xml /etc/ros/fastdds.xml
 # ==============================================================================
 # 6. 全域 Shell 環境初始化（掛載空白個人 PVC 依然自動載入）
 # ==============================================================================
-RUN cat <<'EOF' > /etc/profile.d/99-robotics-env.sh
-# 防止透過 BASH_ENV 在子 shell 遞迴重複載入
-if [ "${_ROBOTICS_ENV_LOADED:-0}" = "1" ]; then
-  return 0 2>/dev/null || true
-fi
-export _ROBOTICS_ENV_LOADED=1
-
-if [ -f /tmp/pod-robotics.env ]; then
-  source /tmp/pod-robotics.env
-fi
-
-export PATH="${HOME}/.local/bin:/opt/ros/jazzy/bin:${PATH}"
-export ROS_DISTRO="jazzy"
-export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
-export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
-export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}"
-export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file:///etc/ros/cyclonedds.xml}"
-if [ -f /etc/ros/fastdds.xml ]; then
-  export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
-  export FASTDDS_DEFAULT_PROFILES_FILE="${FASTDDS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds.xml}"
-fi
-export ZENOH_ROUTER_CHECK_ATTEMPTS="${ZENOH_ROUTER_CHECK_ATTEMPTS:-5}"
-export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456}"
-export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
-export MAKEFLAGS="${MAKEFLAGS:--j4}"
-
-if [ -n "${BASH_VERSION:-}" ] && [ -f "/opt/ros/${ROS_DISTRO}/setup.bash" ]; then
-  source "/opt/ros/${ROS_DISTRO}/setup.bash"
-fi
-
-if [ -z "${DISPLAY:-}" ]; then
-  for sock in /tmp/.X11-unix/X*; do
-    if [ -S "$sock" ]; then
-      export DISPLAY=":${sock##*X}"
-      break
-    fi
-  done
-fi
-EOF
+COPY config/99-robotics-env.sh /etc/profile.d/99-robotics-env.sh
 
 RUN test -s /etc/profile.d/99-robotics-env.sh \
     && chmod 0644 /etc/profile.d/99-robotics-env.sh \
@@ -264,28 +229,10 @@ RUN mkdir -p /run/sshd /etc/supervisor/conf.d \
     /usr/local/bin/robot-metrics-exporter
 
 # 建立專為非 Root (ubuntu) 設計的乾淨 supervisord.conf（pid/sock/log 全寫入 /tmp）
-RUN cat <<'EOF' > /etc/supervisor/supervisord.conf
-[unix_http_server]
-file=/tmp/supervisor.sock
-chmod=0700
-
-[supervisord]
-nodaemon=true
-logfile=/tmp/supervisord.log
-logfile_maxbytes=10MB
-logfile_backups=2
-pidfile=/tmp/supervisord.pid
-childlogdir=/tmp
-
-[rpcinterface:supervisor]
-supervisor.rpcinterface_factory = supervisor.rpcinterface:make_main_rpcinterface
-
-[supervisorctl]
-serverurl=unix:///tmp/supervisor.sock
-
-[include]
-files = /etc/supervisor/conf.d/*.conf
-EOF
+COPY supervisor/supervisord-nonroot.conf /etc/supervisor/supervisord.conf
+RUN mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+COPY config/xfwm4.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+RUN test -s /etc/profile.d/99-robotics-env.sh && test -s /etc/supervisor/supervisord.conf
 RUN ln -snf /etc/supervisor/supervisord.conf /etc/supervisord.conf \
     && rm -f /etc/ssh/sshd_config.d/*.conf || true \
     && sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/sshd \
