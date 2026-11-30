@@ -183,7 +183,7 @@ RUN mkdir -p /run/sshd /var/log/nginx /var/lib/nginx /var/cache/nginx \
 COPY scripts/patch-supervisord.py /tmp/patch-supervisord.py
 COPY scripts/patch-egl-entrypoint.py /tmp/patch-egl-entrypoint.py
 RUN python3 /tmp/patch-supervisord.py --mode egl --config /etc/supervisord.conf \
-    && python3 /tmp/patch-egl-entrypoint.py --entrypoint /etc/selkies-gstreamer-entrypoint.sh \
+    && python3 /tmp/patch-egl-entrypoint.py --entrypoint /etc/selkies-gstreamer-entrypoint.sh --desktop-entrypoint /etc/entrypoint.sh \
     && rm -f /tmp/patch-supervisord.py /tmp/patch-egl-entrypoint.py \
     && chmod 0644 /etc/supervisord.conf 2>/dev/null || true \
     && rm -f /etc/ssh/sshd_config.d/*.conf || true \

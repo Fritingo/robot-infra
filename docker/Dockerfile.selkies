@@ -113,6 +113,7 @@ RUN set -eux; \
     sha256sum --check --ignore-missing SHA256SUMS; \
     apt-get update; \
     apt-get install -y --no-install-recommends "./${PKG}"; \
+    python3 -c 'import glob, pathlib; ps = glob.glob("/opt/selkies/lib/python*/site-packages/watchdog/observers/__init__.py"); assert ps, "watchdog not found"; p = pathlib.Path(ps[0]); s = p.read_text(); t = "contextlib.suppress(UnsupportedLibcError)"; assert t in s, "target not found"; p.write_text(s.replace(t, "contextlib.suppress(UnsupportedLibcError, OSError)", 1))'; \
     rm -rf /tmp/selkies-pkg /var/lib/apt/lists/*
 
 # ==============================================================================

@@ -30,14 +30,14 @@ def patch_entrypoint(text: str) -> str:
         flags=re.MULTILINE,
     )
 
-    # b) Guard NVRTC curl download block so network failure in air-gapped environments
-    #    logs a warning and continues instead of aborting under set -e.
+    # b) Guard the entire NVRTC download block in a subshell so network failure in air-gapped
+    #    environments logs a warning and continues instead of aborting under set -e.
     text = apply_patch(
         text,
         "nvrtc-curl-guard",
-        r"(^[^\n]*curl[^\n]*nvrtc[^\n]*$)",
-        r'(\1) || echo "WARNING: NVRTC download failed (air-gapped?); continuing without NVRTC"',
-        flags=re.MULTILINE | re.IGNORECASE,
+        r"(^if command -v nvidia-smi &> /dev/null && nvidia-smi >/dev/null 2>&1; then\n(?:[^\n]*\n)*?^fi\n)",
+        r'(\n\1) || echo "WARNING: NVRTC download skipped or failed (air-gapped?); continuing without NVRTC"\n',
+        flags=re.MULTILINE,
     )
 
     # c) Add GPU-presence fallback before launching selkies-gstreamer:
@@ -76,16 +76,27 @@ def patch_entrypoint(text: str) -> str:
     )
 
     # d2) In generated nginx server {} block: add auth_basic off; to location /health
-    #     AND add location = /api/health { auth_basic off; default_type text/plain; return 200 "ok\n"; }
+    #     AND add location = /api/health { auth_basic off; default_type text/plain; return 200 'ok'; }
     text = apply_patch(
         text,
         "nginx-health-endpoints",
         r"(location\s+/health\s*\{)",
-        'location = /api/health {\n        auth_basic off;\n        default_type text/plain;\n        return 200 "ok\\n";\n    }\n\n    \\1\n        auth_basic off;',
+        "location = /api/health {\n        auth_basic off;\n        default_type text/plain;\n        return 200 'ok';\n    }\n\n    \\1\n        auth_basic off;",
         flags=re.MULTILINE,
     )
 
     return text
+
+
+def patch_desktop_entrypoint(text: str) -> str:
+    """Guard the NVIDIA driver-download block in /etc/entrypoint.sh when GPU is disabled."""
+    return apply_patch(
+        text,
+        "desktop-nvidia-driver-guard",
+        r'(^if \[ -z "\$\(ldconfig [^\n]*libEGL_nvidia\.so\.0[^\n]*\n(?:[^\n]*\n)*?^fi\n)',
+        'if [ "${NVIDIA_VISIBLE_DEVICES:-}" != "void" ] && [ "${NVIDIA_DRIVER_VERSION:-}" != "none" ]; then\n\\1fi\n',
+        flags=re.MULTILINE,
+    )
 
 
 def main() -> int:
@@ -94,6 +105,11 @@ def main() -> int:
         "--entrypoint",
         default="/etc/selkies-gstreamer-entrypoint.sh",
         help="Path to selkies-gstreamer-entrypoint.sh",
+    )
+    parser.add_argument(
+        "--desktop-entrypoint",
+        default="/etc/entrypoint.sh",
+        help="Path to desktop entrypoint.sh",
     )
     args = parser.parse_args()
 
@@ -106,6 +122,14 @@ def main() -> int:
     patched = patch_entrypoint(original)
     path.write_text(patched, encoding="utf-8")
     print(f"Successfully patched {path}")
+
+    desktop_path = Path(args.desktop_entrypoint)
+    if desktop_path.is_file():
+        desktop_orig = desktop_path.read_text(encoding="utf-8")
+        desktop_patched = patch_desktop_entrypoint(desktop_orig)
+        desktop_path.write_text(desktop_patched, encoding="utf-8")
+        print(f"Successfully patched {desktop_path}")
+
     return 0
 
 
