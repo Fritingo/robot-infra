@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台技術手冊</title>
+  <title>Robot-Infra v5 — 完整功能使用手冊與技術架構指南</title>
+  <meta name="description" content="Robot-Infra v5 多使用者 GPU/CPU 機器人開發平台完整功能使用手冊：從功能定位、底層原理、資料流到實戰操作指令與排錯全收錄。" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="assets/manual-data.js"></script>
   <style>
     :root[data-theme="dark"] {
       --bg-page: #0b1120;
@@ -435,14 +437,24 @@
 
     const CHAPTERS = [
       { id: 'overview', num: '1', short: '系統總架構與元件功能', title: '1. 系統總架構與元件功能', icon: 'cpu', desc: '互動式網路與隔離拓撲圖、5 大核心元件定位與 V5 強化亮點。' },
-      { id: 'minimal-start', num: '2', short: '最小啟動方案 (Minimal Start)', title: '2. 所有最小啟動方案（Minimal Start）', icon: 'rocket', desc: '本機 Docker、單節點 K8s、Helm、Kustomize 與純內網離線最小啟動完整指令。' },
-      { id: 'k8s-architecture', num: '3', short: 'K8s 功能地圖與 Namespace 隔離', title: '3. K8s 功能地圖與 Namespace 隔離', icon: 'layers', desc: 'Helm 0 Cluster-Scoped 單一 Namespace 隔離保證與 17 項專案檔案對照表。' },
-      { id: 'operations', num: '4', short: '各環境操作與測試指令大全', title: '4. 各環境操作與測試指令大全', icon: 'terminal', desc: 'kubectl、ros2 隔離與橋接、Selkies (WebSocket SSH) 與 mig-podman 指令大全。' },
-      { id: 'verification', num: '5', short: '端對端功能驗證指南', title: '5. 端對端功能驗證（Verification）指南', icon: 'shield-check', desc: '互動式 7 大驗證關卡核對清單與一鍵自動化驗證指令。' },
-      { id: 'troubleshooting', num: '6', short: '實戰嘗試紀錄與排解大全', title: '6. 實戰嘗試紀錄與排解大全（10 大踩坑）', icon: 'wrench', desc: 'RTX 4070 Ti SUPER + Ubuntu 24.04 + K8s v1.31 實測 10 大問題與永久解法。' },
-      { id: 'reference', num: '7', short: '參數字典、安全與 CVE 報告', title: '7. 全平台可控參數字典・安全基線與 CVE 報告', icon: 'book-open', desc: '11 項全平台可控參數即時篩選、安全基線控制與 Trivy CVE 清零摘要。' },
-      { id: 'project-structure', num: '8', short: '專案資料夾與開關指南', title: '8. 專案資料夾職責、使用方式與開關指南', icon: 'folder-tree', desc: '逐一解析 10 個資料夾與根目錄檔案之負責內容、操作方式與開啟／關閉開關。' }
+      { id: 'feature-manual', num: '2', short: '完整功能使用手冊（功能×原理）', title: '2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）', icon: 'book-marked', desc: '10 大核心功能模組深度手冊：涵蓋功能定位、底層運作原理、資料流路徑、完整步驟、參數對照與排錯。' },
+      { id: 'minimal-start', num: '3', short: '最小啟動方案 (Minimal Start)', title: '3. 所有最小啟動方案（Minimal Start）', icon: 'rocket', desc: '本機 Docker、單節點 K8s、Helm、Kustomize 與純內網離線最小啟動完整指令。' },
+      { id: 'k8s-architecture', num: '4', short: 'K8s 功能地圖與 Namespace 隔離', title: '4. K8s 功能地圖與 Namespace 隔離', icon: 'layers', desc: 'Helm 0 Cluster-Scoped 單一 Namespace 隔離保證與 17 項專案檔案對照表。' },
+      { id: 'operations', num: '5', short: '各環境操作與測試指令大全', title: '5. 各環境操作與測試指令大全', icon: 'terminal', desc: 'kubectl、ros2 隔離與橋接、Selkies (WebSocket SSH) 與 mig-podman 指令大全。' },
+      { id: 'verification', num: '6', short: '端對端功能驗證指南', title: '6. 端對端功能驗證（Verification）指南', icon: 'shield-check', desc: '互動式 7 大驗證關卡核對清單與一鍵自動化驗證指令。' },
+      { id: 'troubleshooting', num: '7', short: '實戰嘗試紀錄與排解大全', title: '7. 實戰嘗試紀錄與排解大全（10 大踩坑）', icon: 'wrench', desc: 'RTX 4070 Ti SUPER + Ubuntu 24.04 + K8s v1.31 實測 10 大問題與永久解法。' },
+      { id: 'reference', num: '8', short: '參數字典、安全與 CVE 報告', title: '8. 全平台可控參數字典・安全基線與 CVE 報告', icon: 'book-open', desc: '11 項全平台可控參數即時篩選、安全基線控制與 Trivy CVE 清零摘要。' },
+      { id: 'project-structure', num: '9', short: '專案資料夾與開關指南', title: '9. 專案資料夾職責、使用方式與開關指南', icon: 'folder-tree', desc: '逐一解析 10 個資料夾與根目錄檔案之負責內容、操作方式與開啟／關閉開關。' }
     ];
+
+    const FEATURE_MANUAL = Array.isArray(window.FEATURE_MANUAL_MODULES) ? window.FEATURE_MANUAL_MODULES : [];
+    const COMP_TO_MANUAL_ID = {
+      selkies: 'selkies-desktop',
+      ssh: 'rootless-ssh-ws',
+      fastdds: 'ros2-fastdds-isolation',
+      zenoh: 'ros-bridge-zenoh',
+      podman: 'mig-podman'
+    };
 
     const TOPO_NODES = {
       client: {
@@ -1295,6 +1307,10 @@ docker build -t fritingo/robot-infra:v5 .`,
       folderSearch: '',
       folderLayer: '全部',
       expandedFolders: new Set(['charts', 'k8s']),
+      manualCat: '全部',
+      manualSearch: '',
+      selectedManualId: 'selkies-desktop',
+      manualViewMode: 'single',
       searchOpen: false,
       globalQuery: ''
     };
@@ -1618,24 +1634,29 @@ docker build -t fritingo/robot-infra:v5 .`,
 
           <!-- Action Buttons -->
           <div class="mt-6 flex flex-wrap gap-3">
-            <button type="button" data-nav="minimal-start"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity"
+            <button type="button" data-nav="feature-manual"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap"
                     style="background-color: var(--accent);">
-              <i data-lucide="rocket" class="w-4 h-4"></i>
+              <i data-lucide="book-marked" class="w-4 h-4"></i>
+              <span>完整功能使用手冊（10 大模組）</span>
+            </button>
+            <button type="button" data-nav="minimal-start"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
+              <i data-lucide="rocket" class="w-4 h-4" style="color: var(--accent);"></i>
               <span>前往最小啟動方案</span>
             </button>
             <button type="button" data-nav="project-structure"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity">
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
               <i data-lucide="folder-tree" class="w-4 h-4" style="color: var(--indigo);"></i>
               <span>專案資料夾與開關指南</span>
             </button>
             <button type="button" data-nav="verification"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity">
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
               <i data-lucide="shield-check" class="w-4 h-4" style="color: var(--emerald);"></i>
               <span>端對端 7 大驗證關卡</span>
             </button>
             <a href="https://github.com/Fritingo/robot-infra" target="_blank" rel="noopener noreferrer"
-               class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity">
+               class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
               <i data-lucide="github" class="w-4 h-4"></i>
               <span>GitHub 原始碼</span>
             </a>
@@ -1721,6 +1742,14 @@ docker build -t fritingo/robot-infra:v5 .`,
                       <div class="text-xs" style="color: var(--text-muted);">${escapeHtml(c.role)}</div>
                     </div>
                   </div>
+                  ${COMP_TO_MANUAL_ID[c.id] ? `
+                    <button type="button" data-open-manual="${COMP_TO_MANUAL_ID[c.id]}"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+                            style="background-color: var(--accent-soft); color: var(--accent);">
+                      <span>閱讀完整原理與使用手冊</span>
+                      <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </button>
+                  ` : ''}
                 </div>
 
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1790,12 +1819,328 @@ docker build -t fritingo/robot-infra:v5 .`,
       `;
     }
 
+    function renderSingleManualModule(mod) {
+      return `
+        <article id="manual-module-${mod.id}" class="card p-6 sm:p-8 space-y-8">
+          <!-- Module Header -->
+          <header class="pb-6 border-b" style="border-color: var(--border-color);">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-medium mb-2" style="color: var(--text-muted);">
+              <span class="font-mono font-semibold" style="color: ${mod.color};">模組 ${escapeHtml(mod.num)}</span>
+              <span aria-hidden="true">·</span>
+              <span>${escapeHtml(mod.category)}</span>
+              <span aria-hidden="true">·</span>
+              <span>適用對象：${escapeHtml(mod.audience)}</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight" style="color: var(--text-primary);">
+              ${escapeHtml(mod.title)}
+            </h2>
+            <p class="mt-1.5 text-sm" style="color: var(--text-muted);">
+              ${escapeHtml(mod.subtitle)}
+            </p>
+            <p class="mt-4 text-sm sm:text-[15px] leading-relaxed" style="color: var(--text-secondary);">
+              ${escapeHtml(mod.overview)}
+            </p>
+          </header>
+
+          <!-- 1. Capabilities -->
+          <section>
+            <h3 class="text-sm font-bold mb-3 flex items-center gap-2" style="color: var(--text-primary);">
+              <span class="font-mono text-xs" style="color: var(--accent);">01.</span>
+              <span>核心功能與設計亮點</span>
+            </h3>
+            <ul class="space-y-2.5 text-sm leading-relaxed" style="color: var(--text-secondary);">
+              ${mod.capabilities.map(cap => `
+                <li class="flex items-start gap-2.5">
+                  <i data-lucide="check" class="w-4 h-4 shrink-0 mt-1" style="color: ${mod.color};"></i>
+                  <span>${escapeHtml(cap)}</span>
+                </li>
+              `).join('')}
+            </ul>
+          </section>
+
+          <!-- 2. Architecture Flow -->
+          <section class="pt-6 border-t" style="border-color: var(--border-color);">
+            <h3 class="text-sm font-bold mb-4 flex items-center gap-2" style="color: var(--text-primary);">
+              <span class="font-mono text-xs" style="color: var(--accent);">02.</span>
+              <span>系統資料流與控制路徑</span>
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+              ${mod.architectureFlow.map(step => `
+                <div class="rounded-xl p-4 border flex flex-col justify-between gap-2"
+                     style="background-color: var(--bg-subtle); border-color: var(--border-color);">
+                  <div>
+                    <div class="text-xs font-bold mb-1" style="color: ${mod.color};">${escapeHtml(step.stage)}</div>
+                    <div class="text-xs font-mono font-semibold break-words mb-2" style="color: var(--text-primary);">${escapeHtml(step.target)}</div>
+                  </div>
+                  <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(step.detail)}</p>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- 3. Underlying Technical Principles -->
+          <section class="pt-6 border-t" style="border-color: var(--border-color);">
+            <h3 class="text-sm font-bold mb-4 flex items-center gap-2" style="color: var(--text-primary);">
+              <span class="font-mono text-xs" style="color: var(--accent);">03.</span>
+              <span>底層運作原理深度解析</span>
+            </h3>
+            <div class="space-y-5">
+              ${mod.principles.map((p, idx) => `
+                <div class="${idx > 0 ? 'pt-5 border-t' : ''}" style="border-color: var(--border-color);">
+                  <h4 class="text-sm font-semibold mb-1.5" style="color: var(--text-primary);">
+                    ${idx + 1}. ${escapeHtml(p.heading)}
+                  </h4>
+                  <p class="text-sm leading-7" style="color: var(--text-secondary);">
+                    ${escapeHtml(p.body)}
+                  </p>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- 4. Step-by-Step Usage -->
+          <section class="pt-6 border-t" style="border-color: var(--border-color);">
+            <h3 class="text-sm font-bold mb-4 flex items-center gap-2" style="color: var(--text-primary);">
+              <span class="font-mono text-xs" style="color: var(--accent);">04.</span>
+              <span>完整操作步驟與實戰指令</span>
+            </h3>
+            <div class="space-y-6">
+              ${mod.usageSteps.map((st, idx) => `
+                <div>
+                  <h4 class="text-sm font-semibold mb-1.5" style="color: var(--text-primary);">${escapeHtml(st.stepTitle)}</h4>
+                  <p class="text-sm leading-relaxed mb-2" style="color: var(--text-secondary);">${escapeHtml(st.explain)}</p>
+                  ${renderCodeBlock(st.stepTitle, st.code, st.lang || 'bash', `manual_${mod.id}_step_${idx}`)}
+                </div>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- 5. Configuration Matrix -->
+          <section class="pt-6 border-t" style="border-color: var(--border-color);">
+            <h3 class="text-sm font-bold mb-4 flex items-center gap-2" style="color: var(--text-primary);">
+              <span class="font-mono text-xs" style="color: var(--accent);">05.</span>
+              <span>關鍵參數、設定檔與開關對照</span>
+            </h3>
+            <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+              <table class="data-table w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr>
+                    <th class="px-4 py-3 whitespace-nowrap">參數 / 積木 / 檔案（點選複製）</th>
+                    <th class="px-4 py-3 whitespace-nowrap">預設值</th>
+                    <th class="px-4 py-3 whitespace-nowrap">定義位置</th>
+                    <th class="px-4 py-3">作用與影響</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${mod.configs.map(cfg => `
+                    <tr>
+                      <td class="px-4 py-3 font-mono font-medium whitespace-nowrap">
+                        <button type="button" data-copy-literal="${escapeHtml(cfg.key)}"
+                                class="text-left hover:underline" title="點選複製參數名稱">
+                          <code>${escapeHtml(cfg.key)}</code>
+                        </button>
+                      </td>
+                      <td class="px-4 py-3 font-mono whitespace-nowrap" style="font-variant-numeric: tabular-nums;">${escapeHtml(cfg.def)}</td>
+                      <td class="px-4 py-3 font-mono text-xs whitespace-nowrap" style="color: var(--text-muted);">${escapeHtml(cfg.file)}</td>
+                      <td class="px-4 py-3" style="color: var(--text-secondary);">${escapeHtml(cfg.effect)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- 6. Gotchas & Diagnostics -->
+          <section class="pt-6 border-t" style="border-color: var(--border-color);">
+            <h3 class="text-sm font-bold mb-4 flex items-center gap-2" style="color: var(--text-primary);">
+              <span class="font-mono text-xs" style="color: var(--accent);">06.</span>
+              <span>實戰注意事項與快速排錯</span>
+            </h3>
+            <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+              <table class="data-table w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr>
+                    <th class="px-4 py-3 w-1/3">常見現象 / 報錯</th>
+                    <th class="px-4 py-3 w-1/3">底層根本原因</th>
+                    <th class="px-4 py-3 w-1/3">標準解法</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${mod.gotchas.map(g => `
+                    <tr>
+                      <td class="px-4 py-3 font-medium" style="color: var(--rose);">${escapeHtml(g.symptom)}</td>
+                      <td class="px-4 py-3" style="color: var(--text-secondary);">${escapeHtml(g.cause)}</td>
+                      <td class="px-4 py-3" style="color: var(--emerald);">${escapeHtml(g.fix)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </article>
+      `;
+    }
+
+    function renderFeatureManualPage() {
+      const categories = ['全部', '桌面與存取', 'ROS 2 通訊', '容器與模擬', 'GPU 與維運', '監控與資安'];
+      const q = state.manualSearch.trim().toLowerCase();
+
+      const filtered = FEATURE_MANUAL.filter(m => {
+        const catOk = state.manualCat === '全部' || m.category === state.manualCat;
+        if (!catOk) return false;
+        if (!q) return true;
+        const blob = [
+          m.num, m.title, m.subtitle, m.category, m.audience, m.overview,
+          ...m.capabilities,
+          ...m.architectureFlow.map(a => a.stage + ' ' + a.target + ' ' + a.detail),
+          ...m.principles.map(p => p.heading + ' ' + p.body),
+          ...m.usageSteps.map(u => u.stepTitle + ' ' + u.explain + ' ' + u.code),
+          ...m.configs.map(c => c.key + ' ' + c.def + ' ' + c.file + ' ' + c.effect),
+          ...m.gotchas.map(g => g.symptom + ' ' + g.cause + ' ' + g.fix)
+        ].join(' ').toLowerCase();
+        return blob.includes(q);
+      });
+
+      const activeMod = filtered.find(m => m.id === state.selectedManualId) || filtered[0] || null;
+      const activeIdx = activeMod ? filtered.findIndex(m => m.id === activeMod.id) : -1;
+      const prevMod = activeIdx > 0 ? filtered[activeIdx - 1] : null;
+      const nextMod = activeIdx >= 0 && activeIdx < filtered.length - 1 ? filtered[activeIdx + 1] : null;
+
+      return `
+        <!-- Manual Intro Header -->
+        <section class="card p-6 sm:p-8">
+          <div class="text-xs font-medium mb-1.5" style="color: var(--text-muted);">
+            <span style="color: var(--accent);">Chapter 02</span>
+            <span aria-hidden="true"> · </span>
+            <span>Complete Feature &amp; Principles Handbook</span>
+            <span aria-hidden="true"> · </span>
+            <span class="font-mono" style="font-variant-numeric: tabular-nums;">${FEATURE_MANUAL.length} 大核心功能模組</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">
+            2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）
+          </h1>
+          <p class="mt-3 text-sm sm:text-base leading-relaxed max-w-4xl" style="color: var(--text-secondary);">
+            本手冊完整拆解 Robot-Infra v5 的 10 大子系統。每個模組皆依循「<strong>功能定位 → 資料流路徑 → Linux / K8s / DDS 底層運作原理 → 步驟化操作指令 → 參數對照表 → 排錯速查</strong>」六大段落撰寫，所有細節皆直接對應專案原始腳本與設定檔，適合作為日常開發指南與維運教育訓練教材。
+          </p>
+
+          <!-- Filter Toolbar -->
+          <div class="mt-6 pt-5 border-t space-y-3" style="border-color: var(--border-color);">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-wrap gap-1.5">
+                ${categories.map(cat => `
+                  <button type="button" data-manual-cat="${cat}"
+                          class="chip-btn px-3 py-1.5 rounded-lg text-xs whitespace-nowrap ${state.manualCat === cat ? 'active' : ''}">
+                    ${escapeHtml(cat)}
+                  </button>
+                `).join('')}
+              </div>
+
+              <button id="toggleManualViewBtn" type="button"
+                      class="px-3.5 py-1.5 rounded-lg text-xs font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
+                ${state.manualViewMode === 'single' ? '切換為全部展開完整手冊（10 模組）' : '切換為單模組精讀視圖'}
+              </button>
+            </div>
+
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+              <input id="manualSearchInput" type="text" value="${escapeHtml(state.manualSearch)}"
+                     placeholder="即時搜尋功能模組、原理關鍵字、指令、參數或錯誤訊息（例如：fastdds、401、/proc、MIG、9108、Isaac）..."
+                     class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm surface-subtle focus:outline-none focus:ring-2"
+                     style="color: var(--text-primary);" />
+            </div>
+          </div>
+        </section>
+
+        <!-- 10-Module Quick Index Directory -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 class="text-sm font-bold" style="color: var(--text-primary);">
+              功能模組目錄索引
+              <span class="font-normal font-mono text-xs ml-2" style="color: var(--text-muted); font-variant-numeric: tabular-nums;">
+                顯示 ${filtered.length} / ${FEATURE_MANUAL.length} 個模組
+              </span>
+            </h2>
+            <span class="text-xs" style="color: var(--text-muted);">點選任一模組立即檢視完整原理與操作步驟</span>
+          </div>
+
+          ${filtered.length ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              ${filtered.map(m => {
+                const isSelected = state.manualViewMode === 'single' && activeMod && activeMod.id === m.id;
+                return `
+                  <button type="button" data-select-manual="${m.id}"
+                          class="w-full p-3.5 rounded-xl border text-left transition-colors flex items-start gap-3"
+                          style="border-color: ${isSelected ? 'var(--accent)' : 'var(--border-color)'}; background-color: ${isSelected ? 'var(--accent-soft)' : 'var(--bg-subtle)'};">
+                    <span class="font-mono text-xs font-bold pt-0.5 shrink-0" style="color: ${isSelected ? 'var(--accent)' : m.color}; font-variant-numeric: tabular-nums;">
+                      ${escapeHtml(m.num)}
+                    </span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm font-semibold truncate" style="color: var(--text-primary);">
+                        ${escapeHtml(m.title)}
+                      </div>
+                      <div class="text-xs mt-0.5 flex items-center gap-1.5 truncate" style="color: var(--text-muted);">
+                        <span>${escapeHtml(m.category)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span class="truncate">${escapeHtml(m.audience)}</span>
+                      </div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <div class="py-10 text-center text-sm" style="color: var(--text-muted);">
+              找不到符合「${escapeHtml(state.manualSearch)}」的功能模組，請嘗試其他關鍵字或清除篩選條件。
+            </div>
+          `}
+        </section>
+
+        <!-- Main Handbook Body -->
+        ${filtered.length ? `
+          <div id="manualContentRoot" class="mt-6 space-y-6">
+            ${state.manualViewMode === 'all'
+              ? filtered.map(m => renderSingleManualModule(m)).join('')
+              : (activeMod ? renderSingleManualModule(activeMod) : '')}
+          </div>
+
+          ${state.manualViewMode === 'single' && activeMod ? `
+            <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                ${prevMod ? `
+                  <button type="button" data-select-manual="${prevMod.id}"
+                          class="w-full card p-4 text-left hover:translate-y-[-1px] transition-transform flex items-center gap-3">
+                    <i data-lucide="arrow-left" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
+                    <div class="min-w-0">
+                      <div class="text-[11px]" style="color: var(--text-muted);">上一個功能模組</div>
+                      <div class="text-sm font-semibold truncate">${escapeHtml(prevMod.num + '. ' + prevMod.title)}</div>
+                    </div>
+                  </button>
+                ` : ''}
+              </div>
+              <div>
+                ${nextMod ? `
+                  <button type="button" data-select-manual="${nextMod.id}"
+                          class="w-full card p-4 text-right hover:translate-y-[-1px] transition-transform flex items-center justify-end gap-3">
+                    <div class="min-w-0">
+                      <div class="text-[11px]" style="color: var(--text-muted);">下一個功能模組</div>
+                      <div class="text-sm font-semibold truncate">${escapeHtml(nextMod.num + '. ' + nextMod.title)}</div>
+                    </div>
+                    <i data-lucide="arrow-right" class="w-4 h-4 shrink-0" style="color: var(--accent);"></i>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          ` : ''}
+        ` : ''}
+      `;
+    }
+
     function renderMinimalStartPage() {
       const activeBlocks = MINIMAL_COMMANDS[state.minimalTab] || MINIMAL_COMMANDS.docker;
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 02 · Quickstart</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">2. 所有最小啟動方案（Minimal Start）</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 03 · Quickstart</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">3. 所有最小啟動方案（Minimal Start）</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
             依你的環境選擇最適合的最小啟動方式：本機 Docker、單節點 kubeadm K8s、Helm Chart、Kustomize 或純內網離線環境。
           </p>
@@ -1872,8 +2217,8 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 03 · Kubernetes Architecture</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">3. K8s 各項功能與對應文件地圖 &amp; Helm Namespace 隔離保證</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 04 · Kubernetes Architecture</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">4. K8s 各項功能與對應文件地圖 &amp; Helm Namespace 隔離保證</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
             明確標示每一項 Kubernetes 功能對應的專案檔案，並驗證 <code>helm install</code> 影響範圍 100% 僅限指定 Namespace。
           </p>
@@ -1967,8 +2312,8 @@ docker build -t fritingo/robot-infra:v5 .`,
       const current = OPS_CONTENT[state.opsTab] || OPS_CONTENT.kubectl;
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 04 · Operations</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">4. 各環境操作與測試指令大全</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 05 · Operations</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">5. 各環境操作與測試指令大全</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
             涵蓋 <code>kubectl</code>、<code>ros2</code>、<code>Selkies</code>（含 WebSocket SSH 與 WebRTC UDP Mux 檢查）及 <code>Podman</code> 容器運行完整指令。
           </p>
@@ -2000,8 +2345,8 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 05 · End-to-End Verification</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">5. 端對端功能驗證（Verification）指南</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 06 · End-to-End Verification</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">6. 端對端功能驗證（Verification）指南</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
             逐項驗證 Helm Namespace 隔離、Ingress 443、GPU/CPU 混部、WebSocket SSH、ROS 2 隔離與 Podman 跨 Pod 互通。
           </p>
@@ -2086,8 +2431,8 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 06 · Lessons &amp; Troubleshooting</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">6. 實戰嘗試紀錄與排解大全（10 大真實踩坑與解法）</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 07 · Lessons &amp; Troubleshooting</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">7. 實戰嘗試紀錄與排解大全（10 大真實踩坑與解法）</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
             完整記錄在 RTX 4070 Ti SUPER + Ubuntu 24.04 + kubeadm K8s v1.31 單節點環境實際嘗試與驗證過的問題、根因與永久解法。
           </p>
@@ -2172,8 +2517,8 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 07 · Reference &amp; Security</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">7. 全平台可控參數字典・安全基線與 CVE 報告</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 08 · Reference &amp; Security</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">8. 全平台可控參數字典・安全基線與 CVE 報告</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
             支援即時篩選的核心環境變數與 Helm 參數、安全基線控制及 Trivy CVE 修補摘要。
           </p>
@@ -2291,8 +2636,8 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 08 · Repository Directory Guide</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">8. 專案資料夾職責、使用方式與開關指南</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 09 · Repository Directory Guide</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">9. 專案資料夾職責、使用方式與開關指南</h1>
           <p class="mt-2.5 text-sm sm:text-base leading-relaxed" style="color: var(--text-secondary);">
             完整盤點 <code>Fritingo/robot-infra</code>（<code>main</code> 分支）中全部 10 個資料夾與根目錄主要檔案的負責內容、包含檔案、實際操作方式以及對應的開啟／關閉開關。
           </p>
@@ -2468,9 +2813,16 @@ docker build -t fritingo/robot-infra:v5 .`,
       PARAMETERS.forEach(p => items.push({ type: '參數', title: `${p.name} = ${p.def}`, sub: p.desc, page: 'reference', paramQuery: p.name }));
       TROUBLESHOOTING.forEach(t => items.push({ type: '排解', title: t.title, sub: t.fix, page: 'troubleshooting', troubleId: t.id }));
       MINIMAL_PLANS.forEach(p => items.push({ type: '最小啟動', title: p.name, sub: `${p.prereq} · ${p.scene}`, page: 'minimal-start', minimalTab: p.id }));
-      OPS_TABS.forEach(t => items.push({ type: '操作指令', title: t.label, sub: '第 4 章日常維運與測試指令', page: 'operations', opsTab: t.id }));
+      OPS_TABS.forEach(t => items.push({ type: '操作指令', title: t.label, sub: '第 5 章日常維運與測試指令', page: 'operations', opsTab: t.id }));
       PROJECT_FOLDERS.forEach(f => items.push({ type: '專案資料夾', title: f.name + ' — ' + f.badge, sub: f.summary, page: 'project-structure', folderId: f.id }));
       CORE_COMPONENTS.forEach(c => items.push({ type: '核心元件', title: c.name, sub: c.principle, page: 'overview', compId: c.id }));
+      FEATURE_MANUAL.forEach(m => items.push({
+        type: '功能手冊',
+        title: `${m.num}. ${m.title}`,
+        sub: `${m.category} · ${m.overview} ${m.principles.map(p => p.heading).join(' ')}`,
+        page: 'feature-manual',
+        manualId: m.id
+      }));
       return items;
     }
 
@@ -2567,6 +2919,7 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       switch (state.activePage) {
         case 'overview': root.innerHTML = renderOverviewPage(); break;
+        case 'feature-manual': root.innerHTML = renderFeatureManualPage(); break;
         case 'minimal-start': root.innerHTML = renderMinimalStartPage(); break;
         case 'k8s-architecture': root.innerHTML = renderK8sPage(); break;
         case 'operations': root.innerHTML = renderOperationsPage(); break;
@@ -2805,6 +3158,38 @@ docker build -t fritingo/robot-infra:v5 .`,
         return;
       }
 
+      const manualCat = e.target.closest('[data-manual-cat]');
+      if (manualCat) {
+        state.manualCat = manualCat.dataset.manualCat;
+        renderApp();
+        return;
+      }
+
+      const manualSel = e.target.closest('[data-select-manual]');
+      if (manualSel) {
+        state.selectedManualId = manualSel.dataset.selectManual;
+        renderApp();
+        const target = document.getElementById('manual-module-' + state.selectedManualId) || document.getElementById('manualContentRoot');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+
+      const openManual = e.target.closest('[data-open-manual]');
+      if (openManual) {
+        state.manualCat = '全部';
+        state.manualSearch = '';
+        state.manualViewMode = 'single';
+        state.selectedManualId = openManual.dataset.openManual;
+        navigateTo('feature-manual');
+        return;
+      }
+
+      if (e.target.closest('#toggleManualViewBtn')) {
+        state.manualViewMode = state.manualViewMode === 'single' ? 'all' : 'single';
+        renderApp();
+        return;
+      }
+
       const searchItem = e.target.closest('[data-search-idx]');
       if (searchItem) {
         const box = document.getElementById('globalSearchResults');
@@ -2817,6 +3202,7 @@ docker build -t fritingo/robot-infra:v5 .`,
           if (hit.opsTab) state.opsTab = hit.opsTab;
           if (hit.folderId) { state.folderLayer = '全部'; state.folderSearch = ''; state.expandedFolders.add(hit.folderId); }
           if (hit.compId) { state.selectedComp = hit.compId; state.showAllComps = false; }
+          if (hit.manualId) { state.manualCat = '全部'; state.manualSearch = ''; state.manualViewMode = 'single'; state.selectedManualId = hit.manualId; }
           closeSearchModal();
           navigateTo(hit.page);
         }
@@ -2837,6 +3223,9 @@ docker build -t fritingo/robot-infra:v5 .`,
       } else if (e.target.id === 'folderSearchInput') {
         state.folderSearch = e.target.value;
         renderApp('folderSearchInput');
+      } else if (e.target.id === 'manualSearchInput') {
+        state.manualSearch = e.target.value;
+        renderApp('manualSearchInput');
       } else if (e.target.id === 'globalSearchInput') {
         state.globalQuery = e.target.value;
         renderGlobalSearchResults();
