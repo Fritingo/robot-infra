@@ -2,7 +2,15 @@
 {{- $name := include "selkies-user.name" . -}}
 {{- $authSecret := .Values.user.auth.existingSecretName | default (printf "%s-auth" $name) -}}
 {{- $mode := .Values.transport.mode | default "webrtc-udp-mux" -}}
-{{- $useAirGapRtc := and (eq $mode "webrtc-udp-mux") .Values.transport.airGappedNoExternalStun -}}
+{{- $flavor := include "selkies-user.flavor" . -}}
+{{- $encoder := include "selkies-user.encoder" . -}}
+{{- $useAirGapRtc := eq (include "selkies-user.useAirGapRtc" .) "true" -}}
+{{- if and (eq $flavor "egl") (eq $mode "websockets") -}}
+  {{- fail "transport.mode=websockets is not supported with egl flavor; use selkies flavor or switch transport.mode to webrtc-udp-mux / webrtc-coturn" -}}
+{{- end -}}
+{{- if and (eq $flavor "egl") (eq (.Values.ingress.routingMode | default "subdomain") "subfolder") -}}
+  {{- fail "ingress.routingMode=subfolder is not supported with egl flavor; use selkies flavor or switch ingress.routingMode to subdomain" -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -67,7 +75,7 @@ spec:
               containerPort: {{ .Values.ssh.sshdPort | default 2222 }}
               protocol: TCP
             {{- end }}
-            {{- if eq $mode "webrtc-udp-mux" }}
+            {{- if and (eq $flavor "selkies") (eq $mode "webrtc-udp-mux") }}
             - name: webrtc-udp
               containerPort: {{ .Values.transport.udpMuxPort | required "transport.udpMuxPort is required for webrtc-udp-mux mode" }}
               hostPort: {{ .Values.transport.udpMuxPort }}
@@ -88,16 +96,34 @@ spec:
           {{- if eq (.Values.ingress.routingMode | default "subdomain") "subfolder" -}}
             {{- $healthPath = printf "/%s/api/health" .Values.user.name -}}
           {{- end }}
+          {{- $probeType := .Values.selkies.probe.type | default "auto" -}}
+          {{- if eq $probeType "auto" -}}
+            {{- if eq $flavor "egl" -}}
+              {{- $probeType = "tcpSocket" -}}
+            {{- else -}}
+              {{- $probeType = "httpGet" -}}
+            {{- end -}}
+          {{- end }}
           readinessProbe:
+            {{- if eq $probeType "tcpSocket" }}
+            tcpSocket:
+              port: http-web
+            {{- else }}
             httpGet:
               path: {{ $healthPath | quote }}
               port: http-web
+            {{- end }}
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
+            {{- if eq $probeType "tcpSocket" }}
+            tcpSocket:
+              port: http-web
+            {{- else }}
             httpGet:
               path: {{ $healthPath | quote }}
               port: http-web
+            {{- end }}
             initialDelaySeconds: 20
             periodSeconds: 30
           lifecycle:
@@ -112,6 +138,21 @@ spec:
               value: {{ .Values.user.timezone | default "Asia/Taipei" | quote }}
 
             # --- 1. 每人獨立網頁與 Linux/SSH 帳密 ---
+            {{- if eq $flavor "egl" }}
+            - name: NGINX_PORT
+              value: {{ .Values.selkies.webPort | quote }}
+            - name: SELKIES_PORT
+              value: {{ .Values.selkies.eglInternalPort | default 8081 | quote }}
+            - name: SELKIES_METRICS_HTTP_PORT
+              value: {{ .Values.selkies.eglMetricsPort | default 9081 | quote }}
+            - name: BASIC_AUTH_USER
+              value: {{ .Values.user.auth.webUsername | default .Values.user.name | quote }}
+            - name: BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret }}
+                  key: WEB_PASSWORD
+            {{- else }}
             - name: SELKIES_PORT
               value: {{ .Values.selkies.webPort | quote }}
             - name: SELKIES_ENABLE_HTTPS
@@ -125,15 +166,20 @@ spec:
                 secretKeyRef:
                   name: {{ $authSecret }}
                   key: WEB_PASSWORD
+            - name: SELKIES_SESSION
+              value: {{ .Values.selkies.session | default "xfce" | quote }}
+            - name: SELKIES_WAYLAND
+              value: {{ .Values.selkies.wayland | default false | quote }}
+            {{- end }}
             - name: PASSWD
               valueFrom:
                 secretKeyRef:
                   name: {{ $authSecret }}
                   key: LINUX_PASSWORD
 
-            # --- 2. 編碼與畫質（Selkies v2.2.1 使用 h264enc 自動啟用 NVENC） ---
+            # --- 2. 編碼與畫質 ---
             - name: SELKIES_ENCODER
-              value: {{ .Values.selkies.encoder | quote }}
+              value: {{ $encoder | quote }}
             - name: SELKIES_FRAMERATE
               value: {{ .Values.selkies.framerate | quote }}
             - name: SELKIES_VIDEO_BITRATE
@@ -144,6 +190,7 @@ spec:
             {{- end }}
             - name: SELKIES_ENABLE_RESIZE
               value: {{ .Values.selkies.enableResize | quote }}
+            {{- if eq $flavor "selkies" }}
             - name: SELKIES_WEBRTC_PACER
               value: {{ .Values.selkies.webrtcPacer | quote }}
             {{- if and .Values.monitoring .Values.monitoring.enabled }}
@@ -154,8 +201,34 @@ spec:
             - name: SELKIES_SUBFOLDER
               value: {{ printf "/%s" .Values.user.name | quote }}
             {{- end }}
+            {{- end }}
 
-            # --- 3. 傳輸層設定（webrtc-udp-mux / webrtc-coturn / websockets） ---
+            # --- 3. 傳輸層設定（webrtc-udp-mux / webrtc-direct / webrtc-coturn / websockets） ---
+            {{- if eq $flavor "egl" }}
+            {{- if .Values.selkies.disableInternalTurn }}
+            - name: SELKIES_DISABLE_INTERNAL_TURN
+              value: "true"
+            {{- end }}
+            {{- if $useAirGapRtc }}
+            - name: SELKIES_RTC_CONFIG_JSON
+              value: "/etc/selkies/rtc-config.json"
+            {{- end }}
+            {{- if eq $mode "webrtc-coturn" }}
+            - name: SELKIES_TURN_HOST
+              value: {{ .Values.transport.coturn.host | quote }}
+            - name: SELKIES_TURN_PORT
+              value: {{ .Values.transport.coturn.port | quote }}
+            - name: SELKIES_TURN_PROTOCOL
+              value: {{ .Values.transport.coturn.protocol | quote }}
+            - name: SELKIES_TURN_TLS
+              value: {{ .Values.transport.coturn.tls | quote }}
+            - name: SELKIES_TURN_SHARED_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.transport.coturn.existingSecretName }}
+                  key: {{ .Values.transport.coturn.existingSecretKey }}
+            {{- end }}
+            {{- else }}
             {{- if eq $mode "websockets" }}
             - name: SELKIES_MODE
               value: "websockets"
@@ -187,6 +260,17 @@ spec:
             - name: SELKIES_RTC_CONFIG_JSON
               value: "/etc/selkies/rtc-config.json"
             {{- end }}
+            {{- else if eq $mode "webrtc-direct" }}
+            - name: SELKIES_MODE
+              value: "webrtc"
+            - name: SELKIES_ENABLE_DUAL_MODE
+              value: {{ .Values.transport.enableDualMode | quote }}
+            - name: SELKIES_WEBRTC_ICE_LITE
+              value: "false"
+            {{- if $useAirGapRtc }}
+            - name: SELKIES_RTC_CONFIG_JSON
+              value: "/etc/selkies/rtc-config.json"
+            {{- end }}
             {{- else if eq $mode "webrtc-coturn" }}
             - name: SELKIES_MODE
               value: "webrtc"
@@ -212,11 +296,25 @@ spec:
                   name: {{ .Values.transport.coturn.existingSecretName }}
                   key: {{ .Values.transport.coturn.existingSecretKey }}
             {{- end }}
+            {{- end }}
 
             # --- 4. GPU / Isaac Sim 離線路徑 / ROS 2 / Podman ---
             {{- if .Values.gpu.enabled }}
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "all"
+            {{- else }}
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: ""
+            - name: NVIDIA_DRIVER_VERSION
+              value: "none"
+            - name: LIBGL_ALWAYS_SOFTWARE
+              value: "1"
+            {{- if eq $flavor "selkies" }}
+            - name: SELKIES_USE_CPU
+              value: "true"
+            {{- end }}
             {{- end }}
             {{- if .Values.storage.sharedIsaacPvc.enabled }}
             - name: ISAAC_SIM_RO_DIR
@@ -326,8 +424,17 @@ spec:
               value: "selkies"
             - name: EXPORTER_PORT
               value: {{ .Values.monitoring.port | default 9108 | quote }}
+            {{- if eq $flavor "egl" }}
+            - name: SELKIES_METRICS_URL
+              value: "http://127.0.0.1:{{ .Values.selkies.eglMetricsPort | default 9081 }}/"
+            - name: SELKIES_STATUS_URL
+              value: ""
+            - name: NGINX_PORT
+              value: {{ .Values.selkies.webPort | quote }}
+            {{- else }}
             - name: SELKIES_PORT
               value: {{ .Values.selkies.webPort | quote }}
+            {{- end }}
             {{- if eq (.Values.ingress.routingMode | default "subdomain") "subfolder" }}
             - name: SELKIES_SUBFOLDER
               value: {{ printf "/%s" .Values.user.name | quote }}

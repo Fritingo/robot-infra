@@ -23,6 +23,7 @@ components:
   # - ../../components/monitoring
   # - ../../components/shared-isaac-sim
   # - ../../components/transport-websockets
+  # - ../../components/flavor-egl
 
 # 純內網私有 Registry 可在此直接覆寫映像來源：
 # images:

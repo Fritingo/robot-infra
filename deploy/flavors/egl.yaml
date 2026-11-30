@@ -1,0 +1,13 @@
+# ==============================================================================
+# robot-infra:egl 風味覆寫檔（EGL + GStreamer）
+# 用法：helm upgrade --install ... -f deploy/shared-defaults.yaml -f deploy/flavors/egl.yaml -f deploy/users/<user>.yaml
+# ==============================================================================
+
+image:
+  tag: "egl"
+
+selkies:
+  flavor: "egl"
+  encoder: "auto"
+  probe:
+    type: "auto"

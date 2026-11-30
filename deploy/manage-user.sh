@@ -73,7 +73,7 @@ cmd_create() {
     exit 1
   fi
 
-  local udp_port="" domain="" base_domain="selkies.local" mig="none" img_tag="v5" pin_pro6000="0" custom_image=""
+  local udp_port="" domain="" base_domain="selkies.local" mig="none" img_tag="selkies" flavor="selkies" pin_pro6000="0" custom_image=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --udp-port)    udp_port="$2"; shift 2 ;;
@@ -81,13 +81,22 @@ cmd_create() {
       --base-domain) base_domain="$2"; shift 2 ;;
       --mig)         mig="$2"; shift 2 ;;
       --image-tag)   img_tag="$2"; shift 2 ;;
+      --flavor)      flavor="$2"; shift 2 ;;
       --image)       custom_image="$2"; shift 2 ;;
       --pin-pro6000) pin_pro6000="1"; shift ;;
       *) echo "[ERROR] 未知參數: $1" >&2; exit 1 ;;
     esac
   done
 
-  if [[ -z "$udp_port" ]]; then
+  if [[ "$flavor" != "selkies" && "$flavor" != "egl" ]]; then
+    echo "[ERROR] 無效的 --flavor '${flavor}'（僅支援 selkies 或 egl）" >&2
+    exit 1
+  fi
+  if [[ "$flavor" == "egl" && "$img_tag" == "selkies" ]]; then
+    img_tag="egl"
+  fi
+
+  if [[ "$flavor" != "egl" && -z "$udp_port" ]]; then
     echo "[ERROR] 必須指定唯一的 --udp-port (如 50003)" >&2
     exit 1
   fi
@@ -99,7 +108,7 @@ cmd_create() {
   fi
 
   # 檢查既有使用者是否已佔用相同 UDP 埠
-  if grep -rn "value: \"${udp_port}\"" "${USERS_DIR}"/*/patch.yaml 2>/dev/null | grep -q .; then
+  if [[ -n "$udp_port" ]] && grep -rn "value: \"${udp_port}\"" "${USERS_DIR}"/*/patch.yaml 2>/dev/null | grep -q .; then
     echo "[ERROR] UDP Mux 埠 ${udp_port} 已被其他使用者佔用，請選擇唯一埠號！" >&2
     exit 1
   fi
@@ -130,8 +139,13 @@ EOF
   local img_line=""
   if [[ -n "$custom_image" ]]; then
     img_line="          image: ${custom_image}"
-  elif [[ "$img_tag" != "v4" ]]; then
+  elif [[ "$img_tag" != "selkies" ]]; then
     img_line="          image: docker.io/fritingo/robot-infra:${img_tag}"
+  fi
+
+  local auth_env_name="SELKIES_BASIC_AUTH_USER"
+  if [[ "$flavor" == "egl" ]]; then
+    auth_env_name="BASIC_AUTH_USER"
   fi
 
   cat <<EOF > "${target_dir}/patch.yaml"
@@ -146,16 +160,19 @@ spec:
         - name: selkies-desktop
 ${img_line:+${img_line}
 }          env:
-            - name: SELKIES_BASIC_AUTH_USER
-              value: "${user}"
+            - name: ${auth_env_name}
+              value: "${user}"${udp_port:+
             - name: SELKIES_WEBRTC_UDP_MUX_PORT
-              value: "${udp_port}"${domain:+
+              value: "${udp_port}"}${domain:+
             - name: ROS_DOMAIN_ID
               value: \"${domain}\"}
 ${res_block}
 EOF
 
   local comp_list=""
+  if [[ "$flavor" == "egl" ]]; then
+    comp_list+="  - ../../components/flavor-egl"$'\n'
+  fi
   if [[ "$mig" == "1g" ]]; then
     comp_list+="  - ../../components/gpu-mig-1g-24gb-gfx"$'\n'
   elif [[ "$mig" == "2g" ]]; then
@@ -208,6 +225,9 @@ secretGenerator:
 
 patches:
   - path: patch.yaml
+EOF
+  if [[ "$flavor" != "egl" ]]; then
+    cat <<EOF >> "${target_dir}/kustomization.yaml"
   # 注意：若啟用 components/transport-websockets，請一併註解下方 ports/3 UDP patch
   - target:
       kind: Deployment
@@ -219,6 +239,9 @@ patches:
       - op: replace
         path: /spec/template/spec/containers/0/ports/3/hostPort
         value: ${udp_port}
+EOF
+  fi
+  cat <<EOF >> "${target_dir}/kustomization.yaml"
   - target:
       kind: Ingress
       name: selkies-ingress

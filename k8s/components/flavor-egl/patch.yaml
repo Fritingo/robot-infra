@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: selkies
+spec:
+  template:
+    spec:
+      containers:
+        - name: selkies-desktop
+          image: docker.io/fritingo/robot-infra:egl
+          env:
+            - name: NGINX_PORT
+              value: "8080"
+            - name: SELKIES_PORT
+              value: "8081"
+            - name: SELKIES_METRICS_HTTP_PORT
+              value: "9081"
+            - name: SELKIES_ENCODER
+              value: "nvh264enc"
+            - name: SELKIES_DISABLE_INTERNAL_TURN
+              value: "true"
+            - name: BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: selkies-auth
+                  key: WEB_USERNAME
+                  optional: true
+            - name: BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: selkies-auth
+                  key: WEB_PASSWORD
+          readinessProbe:
+            tcpSocket:
+              port: http-web
+            httpGet: null
+          livenessProbe:
+            tcpSocket:
+              port: http-web
+            httpGet: null

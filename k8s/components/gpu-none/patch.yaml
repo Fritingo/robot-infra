@@ -18,6 +18,8 @@ spec:
               value: "none"
             - name: LIBGL_ALWAYS_SOFTWARE
               value: "1"
+            - name: SELKIES_USE_CPU
+              value: "true"
           resources:
             requests:
               nvidia.com/gpu: null

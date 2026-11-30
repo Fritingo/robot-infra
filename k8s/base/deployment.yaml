@@ -36,7 +36,7 @@ spec:
       containers:
         - name: selkies-desktop
           # 預設使用 Docker Hub 公開映像；純內網私有 Registry 可於使用者 kustomization.yaml 使用 images: 覆寫
-          image: docker.io/fritingo/robot-infra:v5
+          image: docker.io/fritingo/robot-infra:selkies
           imagePullPolicy: IfNotPresent
           securityContext:
             privileged: false

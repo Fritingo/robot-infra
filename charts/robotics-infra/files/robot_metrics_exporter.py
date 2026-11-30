@@ -34,7 +34,7 @@ LISTEN_PORT = int(os.environ.get("EXPORTER_PORT", "9108"))
 EXPORTER_MODE = os.environ.get("EXPORTER_MODE", "selkies").strip().lower()
 ROBOT_USER = os.environ.get("ROBOT_USER", "").strip()
 
-SELKIES_PORT = int(os.environ.get("SELKIES_PORT", "8080"))
+SELKIES_PORT = int(os.environ.get("NGINX_PORT") or os.environ.get("SELKIES_PORT", "8080"))
 SELKIES_SUBFOLDER = os.environ.get("SELKIES_SUBFOLDER", "").strip("/")
 _PREFIX = f"/{SELKIES_SUBFOLDER}" if SELKIES_SUBFOLDER else ""
 SELKIES_METRICS_URL = os.environ.get(
@@ -143,6 +143,8 @@ def _fetch_selkies_metrics() -> Tuple[bool, str, float]:
 
 
 def _fetch_selkies_status() -> Optional[dict]:
+    if not SELKIES_STATUS_URL:
+        return None
     status, body = _http_get(SELKIES_STATUS_URL)
     if status == 200 and body:
         try:

@@ -1,4 +1,4 @@
-{{- if and .Values.user.enabled (eq .Values.transport.mode "webrtc-udp-mux") .Values.transport.airGappedNoExternalStun }}
+{{- if and .Values.user.enabled (eq (include "selkies-user.useAirGapRtc" .) "true") }}
 # 純內網離線專用：明確給予空的 iceServers，防止 Selkies v2.2.1 回退至 stun.l.google.com / stun.cloudflare.com
 apiVersion: v1
 kind: ConfigMap
