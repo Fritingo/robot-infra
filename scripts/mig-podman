@@ -124,6 +124,7 @@ if [[ "${MIG_PODMAN_NO_GPU:-0}" != "1" ]]; then
     /usr/share/vulkan/icd.d/nvidia_icd.json
     /etc/vulkan/icd.d/nvidia_icd.json
     /usr/share/vulkan/implicit_layer.d/nvidia_layers.json
+    /etc/vulkan/implicit_layer.d/nvidia_layers.json
   )
   for extra in "${NV_EXTRAS[@]}"; do
     if [[ -e "$extra" ]]; then
@@ -162,9 +163,23 @@ if [[ "${MIG_PODMAN_NO_X11:-0}" != "1" ]]; then
     if [[ -d /tmp/.X11-unix ]]; then
       INJECT_ARGS+=(-v "/tmp/.X11-unix:/tmp/.X11-unix:rw")
     fi
-    if [[ -n "${XAUTHORITY:-}" && -f "${XAUTHORITY}" ]]; then
+    RESOLVED_XAUTH="${XAUTHORITY:-}"
+    if [[ -z "$RESOLVED_XAUTH" ]]; then
+      _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+      for _xauth_candidate in \
+        "${_xdg_dir}/Xauthority" \
+        "${_xdg_dir}"/selkies-*/Xauthority \
+        /tmp/selkies-*/Xauthority; do
+        if [[ -f "$_xauth_candidate" ]]; then
+          RESOLVED_XAUTH="$_xauth_candidate"
+          break
+        fi
+      done
+      unset _xdg_dir _xauth_candidate
+    fi
+    if [[ -n "$RESOLVED_XAUTH" && -f "$RESOLVED_XAUTH" ]]; then
       INJECT_ARGS+=(
-        -v "${XAUTHORITY}:/tmp/.mig-podman.xauth:ro"
+        -v "${RESOLVED_XAUTH}:/tmp/.mig-podman.xauth:ro"
         -e "XAUTHORITY=/tmp/.mig-podman.xauth"
       )
     fi

@@ -24,7 +24,7 @@ if [ -f /etc/ros/fastdds.xml ]; then
 fi
 
 export ZENOH_ROUTER_CHECK_ATTEMPTS="${ZENOH_ROUTER_CHECK_ATTEMPTS:-5}"
-export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-}"
+export ZENOH_CONFIG_OVERRIDE="${ZENOH_CONFIG_OVERRIDE:-transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456}"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 export MAKEFLAGS="${MAKEFLAGS:--j4}"
 
@@ -44,17 +44,15 @@ if [ -z "${DISPLAY:-}" ]; then
 fi
 
 if [ -z "${XAUTHORITY:-}" ]; then
-    _xdg_xauth="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}/Xauthority"
-    if [ -f "$_xdg_xauth" ]; then
-        export XAUTHORITY="$_xdg_xauth"
-    else
-        for _selkies_xauth in /tmp/selkies-*/Xauthority; do
-            if [ -f "$_selkies_xauth" ]; then
-                export XAUTHORITY="$_selkies_xauth"
-                break
-            fi
-        done
-        unset _selkies_xauth
-    fi
-    unset _xdg_xauth
+    _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+    for _xauth_candidate in \
+        "${_xdg_dir}/Xauthority" \
+        "${_xdg_dir}"/selkies-*/Xauthority \
+        /tmp/selkies-*/Xauthority; do
+        if [ -f "$_xauth_candidate" ]; then
+            export XAUTHORITY="$_xauth_candidate"
+            break
+        fi
+    done
+    unset _xdg_dir _xauth_candidate
 fi

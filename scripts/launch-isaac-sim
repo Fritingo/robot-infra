@@ -153,6 +153,21 @@ if [[ -z "${DISPLAY:-}" ]]; then
   done
 fi
 
+# 自動偵測 XAUTHORITY
+if [[ -z "${XAUTHORITY:-}" ]]; then
+  _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+  for _xauth_candidate in \
+    "${_xdg_dir}/Xauthority" \
+    "${_xdg_dir}"/selkies-*/Xauthority \
+    /tmp/selkies-*/Xauthority; do
+    if [[ -f "$_xauth_candidate" ]]; then
+      export XAUTHORITY="$_xauth_candidate"
+      break
+    fi
+  done
+  unset _xdg_dir _xauth_candidate
+fi
+
 # 強制鎖定 NVIDIA Vulkan ICD，防止誤選到軟體渲染 (llvmpipe / lvp_icd)
 if [[ -z "${VK_DRIVER_FILES:-}" && -z "${VK_ICD_FILENAMES:-}" ]]; then
   for icd in \
