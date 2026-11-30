@@ -534,6 +534,7 @@ launch-isaac-sim --python ~/ws/scripts/pick_place.py --num_envs 64
     ],
     gotchas: [
       { symptom: '啟動時報 [ERROR] Vulkan 未偵測到 NVIDIA 硬體渲染裝置', cause: 'Pod 分配到非 +gfx 純運算 MIG 切片，或未設定 NVIDIA_DRIVER_CAPABILITIES=all。', fix: '確認節點已套用 +gfx MIG Profile（1g.24gb+gfx / 2g.48gb+gfx）且 Deployment 已設 NVIDIA_DRIVER_CAPABILITIES=all。' },
+      { symptom: 'robot-infra:selkies 中 nvidia-smi 正常，但 Isaac Sim 6.2 / vulkaninfo 報 Driver Version: 0.00 | Graphics API: Vulkan 與 [Error] [omni.rtx] No device could be created（docker exec / SSH 執行 vulkaninfo 報 Authorization required）', cause: '純淨 ubuntu:24.04 缺少 NVIDIA Vulkan/EGL ICD 清單（/etc/vulkan/icd.d/nvidia_icd.json、/usr/share/glvnd/egl_vendor.d/10_nvidia.json、/etc/vulkan/implicit_layer.d/nvidia_layers.json），且 selkies session 將 Xauthority 置於 ${XDG_RUNTIME_DIR}/selkies-session-*/Xauthority。', fix: 'docker/Dockerfile.selkies 已內建 config/nvidia_icd.json、config/10_nvidia.json 與 config/nvidia_layers.json（僅放置於 /etc/vulkan/icd.d/ 以避免重複列舉 GPU），並由 config/99-robotics-env.sh、scripts/launch-isaac-sim 與 scripts/mig-podman 自動偵測 ${XDG_RUNTIME_DIR}/selkies-*/Xauthority。' },
       { symptom: '找不到 /opt/isaac-sim/isaac-sim.sh', cause: '尚未掛載共用唯讀 PVC。', fix: '於使用者 kustomization.yaml 啟用 components/shared-isaac-sim 並確認 ROX PVC 已 Bound。' }
     ]
   },
