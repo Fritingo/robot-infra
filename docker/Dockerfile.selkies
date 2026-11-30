@@ -190,6 +190,15 @@ COPY config/cyclonedds.xml /etc/ros/cyclonedds.xml
 COPY config/fastdds.xml /etc/ros/fastdds.xml
 RUN chmod 0644 /etc/ros/cyclonedds.xml /etc/ros/fastdds.xml
 
+RUN mkdir -p /etc/vulkan/icd.d /etc/vulkan/implicit_layer.d /usr/share/glvnd/egl_vendor.d
+COPY config/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json
+COPY config/nvidia_layers.json /etc/vulkan/implicit_layer.d/nvidia_layers.json
+COPY config/10_nvidia.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+RUN chmod 0644 /etc/vulkan/icd.d/nvidia_icd.json /etc/vulkan/implicit_layer.d/nvidia_layers.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json \
+    && test -s /etc/vulkan/icd.d/nvidia_icd.json \
+    && test -s /etc/vulkan/implicit_layer.d/nvidia_layers.json \
+    && test -s /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+
 # ==============================================================================
 # 6. 全域 Shell 環境初始化（掛載空白個人 PVC 依然自動載入）
 # ==============================================================================
