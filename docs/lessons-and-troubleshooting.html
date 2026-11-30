@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>實戰嘗試紀錄與排解大全 — Robot-Infra v5</title>
+  <title>實戰嘗試紀錄與排解大全 — Robot-Infra Dual-Flavor</title>
   <link rel="stylesheet" href="assets/style.css" />
 </head>
 <body>
@@ -11,7 +11,7 @@
     <a class="brand" href="index.html">
       <div class="brand-logo">R5</div>
       <div>
-        <div class="brand-title">Robot-Infra v5</div>
+        <div class="brand-title">Robot-Infra</div>
         <div class="brand-sub">多頁式技術與操作手冊</div>
       </div>
     </a>
@@ -38,6 +38,22 @@
 
     <section>
       <details open>
+        <summary>★ Dual-Flavor 重構修復 1：<code>v5</code> Keyup 無限連擊（Infinite-Repeat）Bug</summary>
+        <div class="details-body"><strong>根因：</strong>早期 <code>v5</code> 將官方 Selkies v2.2.1 <code>.deb</code> 直接疊加在 <code>nvidia-egl-desktop:24.04</code>（KDE + <code>fcitx</code> + <code>selkies_joystick_interposer.so</code>）上，導致兩套輸入注入機制衝突。<br/><strong>解法：</strong>拆分為兩個純淨映像：<code>fritingo/robot-infra:egl</code>（原生 <code>nvidia-egl-desktop:24.04</code> KDE + <code>selkies-gstreamer</code> + <code>nginx</code>）與 <code>fritingo/robot-infra:selkies</code>（純淨 <code>ubuntu:24.04</code> + XFCE + 官方 Selkies v2.2.1 <code>.deb</code>）。</div>
+      </details>
+      <details open>
+        <summary>★ Dual-Flavor 重構修復 2：Legacy Docker Builder 0-byte Heredoc 陷阱</summary>
+        <div class="details-body"><strong>根因：</strong>未使用 BuildKit 時，<code>COPY &lt;&lt;EOF</code> heredoc 語法會建立 <strong>0-byte 空檔案</strong>，導致啟動腳本或設定檔無聲失效。<br/><strong>解法：</strong>所有建置指令強制加上 <code>DOCKER_BUILDKIT=1</code>（例如 <code>DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.egl -t fritingo/robot-infra:egl .</code>）。</div>
+      </details>
+      <details open>
+        <summary>★ Dual-Flavor 重構修復 3：<code>egl</code> 映像 Port 8080/8081 碰撞與 401 Probe 失敗</summary>
+        <div class="details-body"><strong>根因：</strong><code>egl</code> 映像前端由 <code>nginx</code> 監聽 <code>NGINX_PORT=8080</code>，內部 <code>selkies-gstreamer</code> 監聽 <code>SELKIES_PORT=8081</code>；若誤設為同埠會發生碰撞，且啟用 Basic Auth 時 HTTP Probe 對 <code>nginx</code> 會回傳 <code>401</code>。<br/><strong>解法：</strong>Helm <code>selkies.flavor: "auto"</code> / <code>"egl"</code> 與 Kustomize <code>components/flavor-egl</code> 自動設定 <code>NGINX_PORT=8080</code>、<code>SELKIES_PORT=8081</code> 並切換至 TCP Socket Probe。</div>
+      </details>
+      <details open>
+        <summary>★ Dual-Flavor 重構修復 4：<code>egl</code> 離線環境 <code>cuda_nvrtc</code> 中止與多餘內部 <code>turnserver</code></summary>
+        <div class="details-body"><strong>根因：</strong>純內網離線環境下，<code>egl</code> 基底映像預設會啟動內部 <code>turnserver</code> 或觸發 <code>cuda_nvrtc</code> 相關異常。<br/><strong>解法：</strong>於 <code>docker/Dockerfile.egl</code> 與部署預設參數中停用內部 <code>turnserver</code> 並修正離線環境變數。</div>
+      </details>
+      <details>
         <summary>1. Helm <code>NetworkPolicy</code> 報 <code>ipBlock.except: must be a strict subset of cidr</code></summary>
         <div class="details-body"><strong>根因：</strong>將 <code>10.244.0.0/16</code> 與 <code>169.254.169.254/32</code> 無條件塞入所有 <code>allowedEgressCidrs</code>（如 <code>172.16.0.0/12</code>）。<br/><strong>解法：</strong>於 <code>_helpers.tpl</code> 新增 <code>cidrIsStrictSubset</code> 過濾，且 <code>networkPolicy.enabled</code> 預設改為 <code>false</code>。</div>
       </details>

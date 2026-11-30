@@ -1,6 +1,6 @@
 // =============================================================================
-// Robot-Infra v5 — 完整功能使用手冊資料集（功能 × 底層原理 × 操作步驟 × 參數 × 排錯）
-// 100% 對應實際程式碼庫（Dockerfile, scripts/, config/, supervisor/, charts/, k8s/, deploy/, monitoring/）
+// Robot-Infra Dual-Flavor (egl & selkies) — 完整功能使用手冊資料集（功能 × 底層原理 × 操作步驟 × 參數 × 排錯）
+// 100% 對應實際程式碼庫（docker/Dockerfile.{egl,selkies}, scripts/, config/, supervisor/, charts/, k8s/, deploy/, monitoring/）
 // =============================================================================
 window.FEATURE_MANUAL_MODULES = [
   {
@@ -658,7 +658,9 @@ MIG_PROFILE=all-2g.48gb.gfx ./deploy/gpu-operator/apply-pro6000-mig-safe.sh --ap
         explain: '一行指令建立完整目錄、隨機強密碼與對應 MIG / PRO 6000 積木設定，不影響任何線上成員。',
         lang: 'bash',
         code: `# 建立新開發者 bob（分配唯一 UDP 埠 50003、1g.24gb+gfx MIG 與 PRO 6000 鎖定）
-./deploy/manage-user.sh create bob --udp-port 50003 --mig 1g --pin-pro6000
+./deploy/manage-user.sh create bob --flavor selkies --udp-port 50003 --mig 1g --pin-pro6000
+# 若需完整 VirtualGL/EGL KDE 桌面：
+# ./deploy/manage-user.sh create bob --flavor egl --udp-port 50003 --mig 1g --pin-pro6000
 
 # 檢視產生的隨機帳密（限管理員留存交付，切勿推上公開 Git）
 cat k8s/users/bob/auth.env`
