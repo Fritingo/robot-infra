@@ -188,36 +188,36 @@ ssh -p 2222 ubuntu@localhost`
   },
 
   {
-    id: 'ros2-fastdds-isolation',
+    id: 'ros2-zenoh-isolation',
     num: '03',
     category: 'ROS 2 通訊',
     icon: 'shield',
     color: 'var(--emerald)',
-    title: 'ROS 2 Jazzy + Fast DDS 全 Domain 統一本機鎖定隔離',
-    subtitle: '統一 ROS_DOMAIN_ID=0・同 Pod 與內層容器零設定直通・跨 Pod 100% 物理隔離',
+    title: 'ROS 2 Jazzy + 統一 Zenoh (rmw_zenoh_cpp) 零組播隔離',
+    subtitle: '零組播隔離（無須改 NetworkPolicy）・雙容器 Pod Sidecar・mig-podman Overlay 自動注入',
     audience: '開發者 · 系統架構師',
     overview:
-      '解決多使用者共享同一 K8s 叢集或單一 GPU 節點時，ROS 2 節點彼此互相干擾、廣播風暴拖垮 CNI 網路，以及開發者必須背誦不同 ROS_DOMAIN_ID 的三大痛點。全體 Pod 統一使用 ROS_DOMAIN_ID=0 與標準 Fast DDS，內層 mig-podman 容器開箱直通，跨 Pod 則在未授權前 100% 物理隔離。',
+      '捨棄 Fast DDS / CycloneDDS 多播探索，全面採用統一 Zenoh（rmw_zenoh_cpp）架構。每個使用者 Pod 由 selkies-desktop 與獨立 zenoh-router Sidecar（512Mi、readOnlyRootFilesystem、無 /dev/shm）組成，透過 tcp/127.0.0.1:7447 通訊，對 K8s CNI 產生 0 pps 廣播外洩，並原生相容 L7 Ingress WSS 與 Podman 隔離。',
     capabilities: [
-      '全體統一 ROS_DOMAIN_ID=0：開發者與官方 ROS 2 教學範例、docker.io/library/ros:jazzy-ros-base 映像檔完全一致，無須修改任何 launch 檔或手動記 Domain ID。',
-      '物理封鎖 eth0 多播外洩：透過 config/fastdds.xml 從 RTPS 傳輸層徹底禁用內建多播介面，對 K8s Flannel / Calico / Cilium CNI 產生 0 pps 廣播雜訊。',
-      '零複製共享記憶體加速（SHM）：同 Pod 內原生行程與 --ipc=host 的內層 mig-podman 容器間可走 Shared Memory 傳輸大型點雲與影像 Topic（預設 /dev/shm 8Gi）。',
-      '內建編譯防搶核保護：預設 CMAKE_BUILD_PARALLEL_LEVEL=4 與 MAKEFLAGS=-j4，避免單人 colcon build 吃滿整機核心導致同卡其他開發者桌面掉幀。'
+      '零組播隔離（Zero-Multicast）：完全不依賴 UDP Multicast，無須修改 K8s NetworkPolicy 即可在同節點多 Pod 間達到 100% 物理隔離。',
+      'L7 Ingress WSS 原生相容：zenohd 原生支援 WebSocket，可直接走單一 Ingress 443（wss://<user>.selkies.local/zenoh）跨 Pod 連線。',
+      'Podman 隔離與記憶體安全：mig-podman 自動注入 Jazzy rmw_zenoh_cpp Overlay（/opt/robot-infra/zenoh-overlay/jazzy）、私有 IPC（--shm-size=2g，可設 MIG_PODMAN_SHARE_IPC=1 切換）與 oom_score_adj / nice / --ulimit 護欄。',
+      'Egress 影像降採樣：中央 zenoh-hub 與 ros-bridge --image-hz 預設 3 Hz 降採樣，防止高頻影像塞爆跨 Pod 頻寬。'
     ],
     architectureFlow: [
-      { stage: '1. Shell 自動初始化', target: '/etc/profile.d/99-robotics-env.sh', detail: '自動載入 /opt/ros/jazzy/setup.bash 並設定 RMW_IMPLEMENTATION=rmw_fastrtps_cpp 與 FASTDDS_DEFAULT_PROFILES_FILE' },
-      { stage: '2. Fast DDS 設定檔', target: '/etc/ros/fastdds.xml', detail: 'useBuiltinTransports=false，僅註冊 local_udp_v4 (127.0.0.1) 與 local_shm (SHM)' },
-      { stage: '3. 同 Pod 內外層互通', target: '外層 Pod ↔ mig-podman 內層容器', detail: '因共享 Pod lo (127.0.0.1) 與 /dev/shm，且 mig-podman 自動唯讀掛載 /etc/ros/fastdds.xml，零設定雙向互通' },
-      { stage: '4. 跨 Pod 物理邊界', target: 'eth0 (Pod CNI 介面)', detail: '未列入 interfaceWhiteList，所有 SPDP 探索封包完全不出 eth0，dio 與 alice 彼此不可見' }
+      { stage: '1. Shell 自動初始化', target: '/etc/profile.d/99-robotics-env.sh', detail: '自動載入 /opt/ros/jazzy/setup.bash 並設定 RMW_IMPLEMENTATION=rmw_zenoh_cpp 與 ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5' },
+      { stage: '2. Pod Sidecar Router', target: 'zenoh-router (config/zenoh-router-pod.json5)', detail: '獨立 Sidecar 容器（512Mi、readOnlyRootFilesystem、無 /dev/shm），僅監聽 127.0.0.1:7447，禁用多播偵測' },
+      { stage: '3. 同 Pod 內外層互通', target: '外層 Pod ↔ mig-podman 內層容器', detail: 'mig-podman 自動注入 /opt/robot-infra/zenoh-overlay/jazzy 與 /etc/ros/zenoh-session.json5，透過 127.0.0.1:7447 零設定互通' },
+      { stage: '4. 跨 Pod 物理邊界', target: 'eth0 (Pod CNI 介面)', detail: '無任何 UDP Multicast 封包流出 eth0，dio 與 alice 彼此不可見，跨 Pod 須經 ros-bridge 與 zenoh-hub' }
     ],
     principles: [
       {
-        heading: '為何僅設 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST 還不夠？',
-        body: '在單節點 Flannel 或同子網 L2 網路上，多個 Pod 共享同一個網橋；部分 ROS 2 套件、內層第三方容器或舊版節點可能未讀取 Jazzy 專屬的 ROS_AUTOMATIC_DISCOVERY_RANGE 變數而退回 SUBNET 多播。v5 直接在底層 RTPS Profile（config/fastdds.xml）設定 <useBuiltinTransports>false</useBuiltinTransports>，並只允許 <address>127.0.0.1</address> 與 <type>SHM</type>，在傳輸層形成硬性物理隔離。'
+        heading: 'Fast DDS vs Cyclone DDS vs Zenoh 決策理由',
+        body: 'Fast DDS 與 Cyclone DDS 預設依賴 UDP Multicast 進行節點探索，在單節點 Flannel 或同子網 L2 網路上極易發生跨 Pod 串擾，且難以直接穿透 L7 Ingress WebSocket。改用統一 Zenoh（rmw_zenoh_cpp）後，所有通訊收斂至 tcp/127.0.0.1:7447，無須修改 K8s NetworkPolicy 即可實現零組播隔離，同時原生支援 L7 Ingress WSS 與中央 Hub Egress 影像降採樣。'
       },
       {
-        heading: 'Fast DDS vs CycloneDDS 與官方映像相容性考量',
-        body: '官方 docker.io/library/ros:jazzy-ros-base 預設安裝並啟用 Fast DDS（rmw_fastrtps_cpp）。v5 將預設 RMW 統一為 rmw_fastrtps_cpp，讓開發者拉取任何標準 ROS 2 映像檔直接執行即可與外層桌面的 RViz2、MoveIt 2 無縫互通；同時容器仍保留 rmw_cyclonedds_cpp 與 /etc/ros/cyclonedds.xml（綁定 lo + 顯式 Unicast Peer 127.0.0.1）供特殊套件或 zenoh-bridge-ros2dds 隨時選用。'
+        heading: 'mig-podman 自動 Overlay 注入與私有 IPC',
+        body: '官方 docker.io/library/ros:jazzy-ros-base 預設未含 rmw_zenoh_cpp。mig-podman 會自動唯讀掛載 /opt/robot-infra/zenoh-overlay/jazzy 與 /etc/ros/zenoh-session.json5，讓標準映像開箱即用 rmw_zenoh_cpp；同時預設使用私有 IPC（--shm-size=2g，可用 MIG_PODMAN_SHARE_IPC=1 切回 --ipc=host）並套用 oom_score_adj / nice / --ulimit 保護桌面。'
       },
       {
         heading: '全域 /etc/profile.d 掛載空白 PVC 不失效原理',
@@ -226,50 +226,45 @@ ssh -p 2222 ubuntu@localhost`
     ],
     usageSteps: [
       {
-        stepTitle: '步驟 1：檢查 ROS 2 環境與本機隔離設定',
-        explain: '在桌面終端機或 SSH 連線內確認 RMW、Domain 與 Fast DDS 設定檔已自動生效。',
+        stepTitle: '步驟 1：檢查 ROS 2 Zenoh 環境與 Sidecar 連線',
+        explain: '在桌面終端機或 SSH 連線內確認 RMW_IMPLEMENTATION=rmw_zenoh_cpp 與 ZENOH_SESSION_CONFIG_URI 已自動生效。',
         lang: 'bash',
         code: `echo "ROS_DISTRO=$ROS_DISTRO"
 echo "ROS_DOMAIN_ID=$ROS_DOMAIN_ID"
 echo "RMW_IMPLEMENTATION=$RMW_IMPLEMENTATION"
-echo "ROS_AUTOMATIC_DISCOVERY_RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE"
-echo "FASTDDS_DEFAULT_PROFILES_FILE=$FASTDDS_DEFAULT_PROFILES_FILE"
-cat /etc/ros/fastdds.xml`
+echo "ZENOH_SESSION_CONFIG_URI=$ZENOH_SESSION_CONFIG_URI"
+cat /etc/ros/zenoh-session.json5`
       },
       {
         stepTitle: '步驟 2：驗證同 Pod 外層與 mig-podman 內層容器零設定互通',
-        explain: '在外層 Pod 發布測試 Topic，於內層標準 ros:jazzy-ros-base 容器內直接訂閱，驗證不需任何額外參數即可互通。',
+        explain: '在外層 Pod 發布測試 Topic，於內層標準 ros:jazzy-ros-base 容器內直接訂閱，驗證 mig-podman 自動注入的 Zenoh Overlay 可無縫互通。',
         lang: 'bash',
         code: `# 終端機 1（外層 Pod）：發布私有 Topic
 ros2 topic pub /private/ping std_msgs/msg/String "{data: 'hello-from-pod'}" -r 1
 
 # 終端機 2（同 Pod 內層 mig-podman 容器）：直接訂閱
-mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
+mig-podman run --rm docker.io/library/ros:jazzy-ros-base \\
   bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic echo /private/ping --once'`
       },
       {
-        stepTitle: '步驟 3：驗證跨 Pod 物理隔離與選用 CycloneDDS / 調整編譯平行數',
-        explain: '在另一位使用者（alice）的 Pod 內執行 ros2 topic list 應完全看不到 /private/ping。若特定情境需切換 CycloneDDS 或臨時提高 colcon 編譯核心數，可於命令列直接覆寫。',
+        stepTitle: '步驟 3：驗證跨 Pod 零組播隔離與調整編譯平行數',
+        explain: '在另一位使用者（alice）的 Pod 內執行 ros2 topic list 應完全看不到 /private/ping。',
         lang: 'bash',
         code: `# 在 alice Pod 內驗證：完全看不到 dio 的 /private/ping（回傳空）
-ros2 topic list | grep private || echo "PASS: 跨 Pod 100% 物理隔離"
-
-# 若專案需要臨時改用 CycloneDDS（同樣鎖定 lo 127.0.0.1）
-RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ros2 topic list
+ros2 topic list | grep private || echo "PASS: 跨 Pod 100% 零組播隔離"
 
 # 臨時覆寫防搶核預設值加速編譯（預設為 4）
 CMAKE_BUILD_PARALLEL_LEVEL=8 colcon build --symlink-install`
       }
     ],
     configs: [
-      { key: 'RMW_IMPLEMENTATION', def: 'rmw_fastrtps_cpp', file: '/etc/profile.d/99-robotics-env.sh', effect: '預設 Fast DDS，與官方 ros:jazzy 映像檔原生互通；可覆寫為 rmw_cyclonedds_cpp 或 rmw_zenoh_cpp。' },
-      { key: 'FASTDDS_DEFAULT_PROFILES_FILE', def: '/etc/ros/fastdds.xml', file: 'config/fastdds.xml', effect: '停用內建多播，僅白名單放行 127.0.0.1 UDPv4 與 SHM。' },
-      { key: 'CYCLONEDDS_URI', def: 'file:///etc/ros/cyclonedds.xml', file: 'config/cyclonedds.xml', effect: 'CycloneDDS 與 zenoh-bridge-ros2dds 專用本機設定，綁定 lo 並顯式指定 Peer 127.0.0.1。' },
+      { key: 'RMW_IMPLEMENTATION', def: 'rmw_zenoh_cpp', file: '/etc/profile.d/99-robotics-env.sh', effect: '預設統一 Zenoh，零組播隔離且原生支援 L7 Ingress WSS。' },
+      { key: 'ZENOH_SESSION_CONFIG_URI', def: '/etc/ros/zenoh-session.json5', file: 'config/zenoh-session.json5', effect: 'Pod 內 ROS 2 Node 專用設定，直連本機 zenoh-router Sidecar（tcp/127.0.0.1:7447）。' },
+      { key: 'ZENOH_ROUTER_CONFIG_URI', def: '/etc/ros/zenoh-router-pod.json5', file: 'config/zenoh-router-pod.json5', effect: 'Pod 內 zenoh-router Sidecar 設定，禁用多播偵測。' },
       { key: 'CMAKE_BUILD_PARALLEL_LEVEL / MAKEFLAGS', def: '4 / -j4', file: '/etc/profile.d/99-robotics-env.sh', effect: '防止單人編譯大型 ROS 工作區吃滿整台節點核心，保護同卡桌面流暢度。' }
     ],
     gotchas: [
-      { symptom: '影像或點雲 Topic 在高頻傳輸時出現記憶體錯誤或卡頓', cause: 'Fast DDS SHM 預設寫入 /dev/shm，容器若未配置足夠 shm 空間（Docker 預設僅 64MB）會迅速爆滿。', fix: '本機 Docker 必加 --shm-size=4g；K8s 基底已配置 8Gi memory emptyDir 掛載於 /dev/shm。' },
-      { symptom: '內層自行啟動的原生 podman run 容器無法與外層互通', cause: '未使用 mig-podman，導致內層容器擁有獨立 network/ipc namespace 且未掛載 /etc/ros/fastdds.xml。', fix: '統一改用 mig-podman run，會自動注入 --network=host、--ipc=host 與 fastdds.xml。' }
+      { symptom: '內層自行啟動的原生 podman run 容器無法與外層互通', cause: '未使用 mig-podman，導致內層容器缺少 /opt/robot-infra/zenoh-overlay/jazzy 與 /etc/ros/zenoh-session.json5。', fix: '統一改用 mig-podman run，會自動注入 Zenoh Overlay、私有 IPC (--shm-size=2g) 與資源護欄。' }
     ]
   },
 
@@ -279,22 +274,22 @@ CMAKE_BUILD_PARALLEL_LEVEL=8 colcon build --symlink-install`
     category: 'ROS 2 通訊',
     icon: 'radio',
     color: 'var(--amber)',
-    title: '跨 Pod / 跨實體機 ros-bridge 與雙層安全卡控 Zenoh Hub',
-    subtitle: '強制 HTTP Basic Auth (401 攔截) + --allow 正規白名單・支援 Hub 星狀與 P2P 雙拓撲',
+    title: '純 Zenoh 跨 Pod / 跨實體機 ros-bridge 與中央 zenoh-hub',
+    subtitle: '強制 HTTP Basic Auth (401) + --allow 白名單 + --image-hz 3 Hz 降採樣・L7 Ingress WSS',
     audience: '開發者 · 維運工程師',
     overview:
-      '當兩位開發者需要協同測試多機器人演算法，或需要將 K8s 內的模擬器與實驗室實體機器人 / 外部筆電連線時，不應破壞 Pod 預設的網路隔離。ros-bridge 基於 Eclipse Zenoh（zenoh-bridge-ros2dds v1.10.2）建立受控橋接通道，以「強制 Basic Auth 驗證」加「Topic 正規白名單」雙層鎖定，只放行你明確允許的 Topic。',
+      '在統一 Zenoh（rmw_zenoh_cpp）架構下，ros-bridge 進化為純 Zenoh CLI，無須 zenoh-bridge-ros2dds 轉譯。透過單一 Ingress 443（L7 WSS）或中央 zenoh-hub（ACL 含 @ros2_lv/0/** Liveliness Token、3 Hz 影像降採樣），實現受控跨 Pod 與跨實體機器人互通。',
     capabilities: [
-      '三種操作模式：hub（多人星狀共用中繼，免查 K8s Service）、serve + connect（雙人點對點經個人 Ingress 443）、跨實體機連線（實驗室機器人直接連 wss://<user>.selkies.local/zenoh）。',
-      '雙層安全防護：第一層由 zenoh-ws-auth-proxy.py 在 WebSocket 升級前強制檢查 Basic Auth（未授權回 401）；第二層由 --allow 正則白名單嚴格過濾可跨 Pod 的 Topic / Service / Action。',
-      '零額外憑證管理：個人 /zenoh 端點自動複用既有 SELKIES_BASIC_AUTH_USER + WEB_PASSWORD，無須額外建置 Ingress htpasswd Secret。',
-      '共用 Zenoh Hub 佔用 0 GPU（NVIDIA_VISIBLE_DEVICES=void），且採 RollingUpdate (maxSurge: 1, maxUnavailable: 0) 零中斷更新。'
+      '純 Zenoh CLI 指令：支援 hub、connect、serve、status、stop，並提供 --allow 正規白名單與 --image-hz 影像降採樣參數。',
+      '中央 zenoh-hub：採用 config/zenoh-hub.json5，內建 ACL（含 @ros2_lv/0/** 讓 ROS 2 Graph 探索正常運作）、3 Hz 影像降採樣與 L7 Ingress WSS。',
+      '雙層安全防護：zenoh-ws-auth-proxy.py (:7448) 在 WebSocket 升級前強制檢查 Basic Auth（未授權回 401）；--allow 嚴格過濾可跨 Pod 的 Topic。',
+      '共用 zenoh-hub 佔用 0 GPU（NVIDIA_VISIBLE_DEVICES=void），且採 RollingUpdate (maxSurge: 1, maxUnavailable: 0) 零中斷更新。'
     ],
     architectureFlow: [
-      { stage: '1. 本地 DDS 攔截', target: 'zenoh-bridge-ros2dds (client)', detail: '於本地 lo 監聽並依動態生成的 bridge.json5 僅放行符合 --allow 正則的 Topic' },
-      { stage: '2. 認證 WebSocket 隧道', target: 'websocat (127.0.0.1:7449 → ws/wss:7448)', detail: '透過環境變數 WEBSOCAT_BASIC_AUTH 傳遞帳密（不進命令列，ps aux 看不到密碼）' },
+      { stage: '1. Pod 內 Zenoh Router', target: 'zenoh-router Sidecar (:7447)', detail: '獨立 Sidecar 容器（512Mi、readOnlyRootFilesystem、無 /dev/shm），負責本機 ROS 2 節點路由' },
+      { stage: '2. 認證 WebSocket 隧道', target: 'ros-bridge (hub / connect / serve)', detail: '透過環境變數傳遞帳密，支援 --allow 白名單與 --image-hz 降採樣' },
       { stage: '3. 入口強制驗證', target: 'zenoh-ws-auth-proxy.py (:7448)', detail: '以 hmac.compare_digest 常數時間比對 Authorization Header，未通過立即回 401 並關閉連線' },
-      { stage: '4. Hub / Peer 轉發', target: '127.0.0.1:17448 → 127.0.0.1:7447', detail: '驗證通過才升級 WebSocket 並導向本機鎖定的 Zenoh Router，轉發至其他已授權 Pod' }
+      { stage: '4. 中央 zenoh-hub 轉發', target: 'config/zenoh-hub.json5', detail: '驗證通過後經 L7 Ingress WSS 轉發，套用 ACL (@ros2_lv/0/**) 與 3 Hz 影像降採樣' }
     ],
     principles: [
       {

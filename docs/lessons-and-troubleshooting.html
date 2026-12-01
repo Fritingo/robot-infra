@@ -92,7 +92,7 @@
       </details>
       <details>
         <summary>7. ROS 2 所有 Domain 被打通，跨 Pod 未開 Zenoh 卻互相看到 Topic</summary>
-        <div class="details-body"><strong>根因：</strong>單節點 Flannel 上所有 Pod 同處一個 L2 網段，Fast DDS 預設會送 <code>SUBNET</code> 多播。<br/><strong>解法：</strong>v5 新增 <code>config/fastdds.xml</code> 硬鎖 <code>127.0.0.1</code> + <code>SHM</code>，物理封鎖 <code>eth0</code>，跨 Pod 強制只走經 Basic Auth + <code>--allow</code> 卡控的 Zenoh。</div>
+        <div class="details-body"><strong>根因：</strong>傳統 Fast DDS / CycloneDDS 在單節點 Flannel 上預設會送 <code>SUBNET</code> 多播。<br/><strong>解法：</strong>已全面改用統一 Zenoh（<code>rmw_zenoh_cpp</code>）搭配 <code>config/zenoh-session.json5</code> 與 <code>config/zenoh-router-pod.json5</code>，完全零組播（無須改 NetworkPolicy），跨 Pod 強制只走經 Basic Auth + <code>--allow</code> + <code>--image-hz</code> 卡控的純 Zenoh <code>ros-bridge</code>。</div>
       </details>
       <details>
         <summary>8. WebRTC UDP Mux (50001) 從本機瀏覽器連不通或重建撞埠</summary>

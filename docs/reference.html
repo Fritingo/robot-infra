@@ -50,7 +50,9 @@
             <tr><td><code>ROS_DOMAIN_ID</code></td><td><code>0</code></td><td>全體統一為 0，Pod 間靠 Fast DDS <code>127.0.0.1</code> 隔離。</td></tr>
             <tr><td><code>RMW_IMPLEMENTATION</code></td><td><code>rmw_fastrtps_cpp</code></td><td>預設 Fast DDS，與官方 <code>ros:jazzy-ros-base</code> 原生互通。</td></tr>
             <tr><td><code>ROS_AUTOMATIC_DISCOVERY_RANGE</code></td><td><code>LOCALHOST</code></td><td>限制 ROS 2 探索僅限本機 <code>lo</code>。</td></tr>
-            <tr><td><code>FASTDDS_DEFAULT_PROFILES_FILE</code></td><td><code>/etc/ros/fastdds.xml</code></td><td>硬鎖 UDPv4 僅限 <code>127.0.0.1</code> + SHM，物理封鎖 <code>eth0</code> 多播。</td></tr>
+            <tr><td><code>RMW_IMPLEMENTATION</code></td><td><code>rmw_zenoh_cpp</code></td><td>預設統一 Zenoh，零組播隔離且原生支援 L7 Ingress WSS。</td></tr>
+            <tr><td><code>ZENOH_SESSION_CONFIG_URI</code></td><td><code>/etc/ros/zenoh-session.json5</code></td><td>Pod 內 ROS 2 Node 使用的 Zenoh Session 設定（直連 <code>127.0.0.1:7447</code>）。</td></tr>
+            <tr><td><code>ZENOH_ROUTER_CONFIG_URI</code></td><td><code>/etc/ros/zenoh-router-pod.json5</code></td><td>Pod 內 <code>zenoh-router</code> Sidecar 設定（禁用多播偵測）。</td></tr>
             <tr><td><code>ROS_BRIDGE_HUB_ENDPOINT</code></td><td><code>ws://robotics-infra-zenoh-hub:7448</code></td><td>指向同 Namespace 認證 Zenoh Hub 代理。</td></tr>
             <tr><td><code>SELKIES_MODE</code></td><td><code>webrtc</code></td><td>可選 <code>webrtc</code> 或 <code>websockets</code>（<code>SELKIES_ENABLE_DUAL_MODE=true</code>）。</td></tr>
             <tr><td><code>SELKIES_WEBRTC_UDP_MUX_PORT</code></td><td><code>50001</code></td><td>每位使用者唯一 UDP Mux 埠（須與 <code>hostPort</code> 一致）。</td></tr>

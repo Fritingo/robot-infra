@@ -82,7 +82,7 @@ ros2 topic list
 #    (alice) ros2 topic list  # 看不到 /isolated_test
 
 # 3. 【授權跨 Pod 互通】在 dio 與 alice 啟動具 Basic Auth + 白名單卡控的 Zenoh Hub 橋接
-ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
+ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*' --image-hz 3
 ros-bridge status
 
 # 4. 雙向收發（僅 /shared/.* 可穿透，/private/* 絕對留在本 Pod）
@@ -132,7 +132,7 @@ cat /proc/net/udp | grep -i C351   # 50001 的十六進位為 C351
       <div class="tab-panel" data-panel="op-podman">
         <div class="callout">
           <strong>無特權 Podman 參數：</strong>
-          <code>mig-podman</code> 自動注入 <code>--network=host</code>、<code>--ipc=host</code>、<code>--pid=host --cgroups=no-conmon</code>（解決 K8s 非特權 <code>/proc</code> 遮罩報 <code>mount proc: Operation not permitted</code>）與 GPU 裝置/驅動掛載。
+          <code>mig-podman</code> 自動注入 <code>--network=host</code>、私有 IPC（<code>--shm-size=2g</code>，可設 <code>MIG_PODMAN_SHARE_IPC=1</code> 切回 <code>--ipc=host</code>）、Jazzy <code>rmw_zenoh_cpp</code> Overlay（<code>/opt/robot-infra/zenoh-overlay/jazzy</code>）、<code>oom_score_adj</code> / <code>nice</code> / <code>--ulimit</code> 護欄、<code>--pid=host --cgroups=no-conmon</code> 與 GPU 裝置/驅動掛載。
         </div>
         <div class="code-block">
           <div class="code-header"><span>mig-podman GPU 與 ROS 2 同 Domain ID=0 運行指令</span><button class="copy-btn">複製</button></div>
