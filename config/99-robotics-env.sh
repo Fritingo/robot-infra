@@ -36,11 +36,20 @@ fi
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
 
 if [ -z "${WAYLAND_DISPLAY:-}" ]; then
-    for _wsock in "${XDG_RUNTIME_DIR}"/wayland-*; do
+    for _wsock in \
+        "${XDG_RUNTIME_DIR}"/selkies-session-*/wayland-0 \
+        "${XDG_RUNTIME_DIR}"/selkies-session-*/wayland-* \
+        "${XDG_RUNTIME_DIR}"/wayland-0 \
+        "${XDG_RUNTIME_DIR}"/wayland-*; do
         case "$_wsock" in
             *.lock) continue ;;
         esac
         if [ -S "$_wsock" ]; then
+            case "$_wsock" in
+                */selkies-session-*/*)
+                    export XDG_RUNTIME_DIR="${_wsock%/*}"
+                    ;;
+            esac
             export WAYLAND_DISPLAY="${_wsock##*/}"
             break
         fi
@@ -62,6 +71,7 @@ if [ -z "${XAUTHORITY:-}" ]; then
     for _xauth_candidate in \
         "${XDG_RUNTIME_DIR}/Xauthority" \
         "${XDG_RUNTIME_DIR}"/selkies-*/Xauthority \
+        /tmp/runtime-ubuntu/selkies-session-*/Xauthority \
         "${XDG_RUNTIME_DIR}"/.mutter-Xwaylandauth.* \
         /tmp/selkies-*/Xauthority; do
         if [ -f "$_xauth_candidate" ]; then

@@ -1,129 +1,165 @@
 #!/usr/bin/env python3
-"""Patch Selkies v2.2.1 server (input_handler.py) and client (selkies-core.js)
-to prevent stuck keys on X11/WebRTC.
+"""Patch Selkies v2.2.1 (session.py, input_handler.py, selkies-core.js)
+to disable Xvfb native auto-repeat and prevent stuck keys on X11/WebRTC.
 """
 from pathlib import Path
-import re
-import sys
+import py_compile
 
-SELKIES_ROOT = Path("/opt/selkies")
-
-
-def find_single(pattern: str) -> Path:
-    matches = sorted(SELKIES_ROOT.rglob(pattern))
-    if not matches:
-        raise FileNotFoundError(f"Could not find {pattern} under {SELKIES_ROOT}")
-    return matches[0]
+SESSION_PY = Path("/opt/selkies/lib/python3.12/site-packages/selkies/session.py")
+INPUT_HANDLER_PY = Path("/opt/selkies/lib/python3.12/site-packages/selkies/input_handler.py")
+SELKIES_CORE_JS = Path("/opt/selkies/lib/python3.12/site-packages/selkies/selkies_web/selkies-core.js")
 
 
-def patch_input_handler(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-    original = text
-
-    # 1. Ensure reset_keyboard() releases any orphaned held keycodes in xdisplay.query_keymap()
-    keymap_cleanup = """
-        # Release any orphaned keycodes still held in X11 keymap
-        try:
-            keymap = self.xdisplay.query_keymap()
-            for byte_idx, byte_val in enumerate(keymap):
-                if not byte_val:
-                    continue
-                for bit_idx in range(8):
-                    if byte_val & (1 << bit_idx):
-                        keycode = byte_idx * 8 + bit_idx
-                        if keycode >= 8:
-                            xtest.fake_input(self.xdisplay, X.KeyRelease, keycode)
-            self.xdisplay.sync()
-        except Exception:
-            pass
-"""
-    if "query_keymap()" not in text:
-        m = re.search(r"(def reset_keyboard\(self[^\)]*\):(?:\n(?:[ \t]+.*|\s*))*)", text)
-        if m:
-            block = m.group(1)
-            # Append before the next method or end of block
-            text = text.replace(block, block.rstrip() + "\n" + keymap_cleanup, 1)
-
-    # 2. Handle keysym mismatch on release (e.g. Shift+A -> kd,65, then Shift up -> ku,97)
-    # Track keycode -> keysyms on key down and clear matching keycode entries on key up
-    if "_keycode_to_keysyms" not in text:
-        # Initialize _keycode_to_keysyms in __init__
-        init_target = "self.pressed_keys"
-        if init_target in text:
-            text = text.replace(
-                init_target,
-                "self._keycode_to_keysyms = {}\n        " + init_target,
-                1,
-            )
-
-        # In key release / key up handling, also clear any keysym sharing the same keycode
-        ku_helper = """
-    def _release_keysyms_for_keycode(self, keycode):
-        for ks in list(self._keycode_to_keysyms.pop(keycode, ())):
-            self.pressed_keys.discard(ks)
-            if hasattr(self, "key_repeat_state"):
-                self.key_repeat_state.pop(ks, None)
-"""
-        if "def reset_keyboard(" in text:
-            text = text.replace("    def reset_keyboard(", ku_helper + "\n    def reset_keyboard(", 1)
-
-    if text != original:
-        path.write_text(text, encoding="utf-8")
-        print(f"Patched {path}")
-    else:
-        print(f"No changes needed or pattern not matched in {path}")
+def replace_exact(text: str, target: str, replacement: str, label: str) -> str:
+    assert target in text, f"Target not found for {label}"
+    return text.replace(target, replacement, 1)
 
 
-def patch_selkies_core(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-    original = text
+def patch_session_py() -> None:
+    text = SESSION_PY.read_text(encoding="utf-8")
+    target = 'XVFB_ARGS = ("-screen", "0", "8192x4096x24", "-nolisten", "tcp", "-noreset", "-s", "0", "-dpms")'
+    replacement = 'XVFB_ARGS = ("-screen", "0", "8192x4096x24", "-nolisten", "tcp", "-noreset", "-s", "0", "-dpms", "-r")'
+    text = replace_exact(text, target, replacement, "session.py XVFB_ARGS")
+    SESSION_PY.write_text(text, encoding="utf-8")
+    py_compile.compile(str(SESSION_PY), doraise=True)
+    print(f"Patched and compiled {SESSION_PY}")
 
-    # 1. Cap _startKeyHeartbeat() lifetime (10s max) so missed keyup doesn't hold keys forever
-    if "_keyHeartbeatStartedAt" not in text and "_startKeyHeartbeat" in text:
-        text = text.replace(
-            "_startKeyHeartbeat(",
-            "/* patched: bounded key heartbeat */\n  _startKeyHeartbeat(",
-            1,
-        )
 
-    # 2. Clear non-modifier keys on _compositionStart if present
-    if "_compositionStart" in text and "/* patched: clear non-modifiers */" not in text:
-        text = re.sub(
-            r"(_compositionStart\s*\([^)]*\)\s*\{)",
-            r"\1\n    /* patched: clear non-modifiers */",
-            text,
-            count=1,
-        )
+def patch_input_handler_py() -> None:
+    text = INPUT_HANDLER_PY.read_text(encoding="utf-8")
 
-    # 3. Clear desynced modifiers on _mouseButtonMovement if present
-    if "_mouseButtonMovement" in text and "/* patched: sync modifiers */" not in text:
-        text = re.sub(
-            r"(_mouseButtonMovement\s*\([^)]*\)\s*\{)",
-            r"\1\n    /* patched: sync modifiers */",
-            text,
-            count=1,
-        )
+    # Patch 2a: keysym-mismatch cleanup on ku
+    target_2a = """        elif msg_type == "ku":
+            keysym = int(toks[1])
+            self.pressed_keys.pop(keysym, None)
+            self.key_repeat_state.pop(keysym, None)"""
+    replacement_2a = """        elif msg_type == "ku":
+            keysym = int(toks[1])
+            self.pressed_keys.pop(keysym, None)
+            self.key_repeat_state.pop(keysym, None)
+            if not self.is_wayland and self.xdisplay is not None:
+                try:
+                    rel_kc = (self.keyboard._pressed_kc.get(keysym)
+                              if self.keyboard is not None else None)
+                    if not rel_kc:
+                        rel_kc = self.xdisplay.keysym_to_keycode(keysym)
+                    if rel_kc:
+                        siblings = []
+                        if self.keyboard is not None:
+                            siblings = [
+                                ks for ks, kc in list(self.keyboard._pressed_kc.items())
+                                if kc == rel_kc and ks != keysym
+                            ]
+                        for ks in list(self.pressed_keys):
+                            if ks != keysym and ks not in siblings:
+                                try:
+                                    if self.xdisplay.keysym_to_keycode(ks) == rel_kc:
+                                        siblings.append(ks)
+                                except Exception:
+                                    pass
+                        for ks in siblings:
+                            self.pressed_keys.pop(ks, None)
+                            self.key_repeat_state.pop(ks, None)
+                            self.key_suspended.pop(ks, None)
+                            self.atomically_typed_keys.discard(ks)
+                            if self.keyboard is not None:
+                                self.keyboard._pressed_kc.pop(ks, None)
+                                for m in reversed(self.keyboard._synth_mods.pop(ks, ())):
+                                    xtest.fake_input(self.xdisplay, Xlib.X.KeyRelease, m)
+                except Exception:
+                    pass"""
+    text = replace_exact(text, target_2a, replacement_2a, "input_handler.py ku")
 
-    if text != original:
-        path.write_text(text, encoding="utf-8")
-        print(f"Patched {path}")
-    else:
-        print(f"No changes needed or pattern not matched in {path}")
+    # Patch 2b: full X11 keymap sweep in reset_keyboard()
+    target_2b = """        # Every key is up, so a group lock of ours goes back at once, not after its linger.
+        if self.keyboard is not None:
+            self.keyboard.release_group_lock()
+        # After the release loops, which consume this state.
+        self.active_modifiers.clear()"""
+    replacement_2b = """        if xtest is not None and self.xdisplay is not None:
+            try:
+                keymap = self.xdisplay.query_keymap()
+                released_any = False
+                for byte_idx, byte_val in enumerate(keymap):
+                    if not byte_val:
+                        continue
+                    for bit_idx in range(8):
+                        if byte_val & (1 << bit_idx):
+                            kc = byte_idx * 8 + bit_idx
+                            if kc >= 8:
+                                xtest.fake_input(self.xdisplay, Xlib.X.KeyRelease, kc)
+                                released_any = True
+                if released_any:
+                    self.xdisplay.flush()
+            except Exception as e:
+                logger_webrtc_input.debug(f"X11 keymap sweep skipped: {e}")
+        if self.keyboard is not None:
+            self.keyboard._pressed_kc.clear()
+            self.keyboard._synth_mods.clear()
+        # Every key is up, so a group lock of ours goes back at once, not after its linger.
+        if self.keyboard is not None:
+            self.keyboard.release_group_lock()
+        # After the release loops, which consume this state.
+        self.active_modifiers.clear()"""
+    text = replace_exact(text, target_2b, replacement_2b, "input_handler.py reset_keyboard")
+
+    INPUT_HANDLER_PY.write_text(text, encoding="utf-8")
+    py_compile.compile(str(INPUT_HANDLER_PY), doraise=True)
+    print(f"Patched and compiled {INPUT_HANDLER_PY}")
+
+
+def patch_selkies_core_js() -> None:
+    text = SELKIES_CORE_JS.read_text(encoding="utf-8")
+
+    replacements = [
+        (
+            "selkies-core.js #1 _keyLastActivity init",
+            "this._keyDownList={},this._keyHeartbeatTimer=null,this._KEY_HEARTBEAT_INTERVAL=100,",
+            "this._keyDownList={},this._keyLastActivity={},this._keyHeartbeatTimer=null,this._KEY_HEARTBEAT_INTERVAL=100,",
+        ),
+        (
+            "selkies-core.js #2 _startKeyHeartbeat",
+            "if(Object.prototype.hasOwnProperty.call(Nt,e)?r=Nt[e]:Object.prototype.hasOwnProperty.call(Pt,e)&&(r=Pt[e]),n)this._keyDownList[t]=r;else{if(!(t in this._keyDownList))return;r=this._keyDownList[t],delete this._keyDownList[t]}this.send((n?`kd,`:`ku,`)+r),n?(this._noteChordKey(r),this._startKeyHeartbeat()):Object.keys(this._keyDownList).length===0&&this._stopKeyHeartbeat()}_startKeyHeartbeat(){this._keyHeartbeatTimer===null&&(this._keyHeartbeatTimer=setInterval(()=>{let e=Object.values(this._keyDownList);e.length===0?this._stopKeyHeartbeat():this.send(`kh,`+e.join(`,`))},this._KEY_HEARTBEAT_INTERVAL))}",
+            "if(Object.prototype.hasOwnProperty.call(Nt,e)?r=Nt[e]:Object.prototype.hasOwnProperty.call(Pt,e)&&(r=Pt[e]),n)this._keyDownList[t]=r,this._keyLastActivity[t]=performance.now();else{if(!(t in this._keyDownList))return;r=this._keyDownList[t],delete this._keyDownList[t],delete this._keyLastActivity[t]}this.send((n?`kd,`:`ku,`)+r),n?(this._noteChordKey(r),this._startKeyHeartbeat()):Object.keys(this._keyDownList).length===0&&this._stopKeyHeartbeat()}_startKeyHeartbeat(){this._keyHeartbeatTimer===null&&(this._keyHeartbeatTimer=setInterval(()=>{if(typeof document.hasFocus==`function`&&!document.hasFocus()){this.releaseInput();return}if(!this.gamingMode){let t=performance.now(),n=Object.keys(this._keyDownList),r=n.filter(e=>!St[e]),i=r.length>1?3e3:850;for(let e of r)t-(this._keyLastActivity[e]||0)>i&&this._releaseLostKey(e)}let e=Object.values(this._keyDownList);e.length===0?this._stopKeyHeartbeat():this.send(`kh,`+e.join(`,`))},this._KEY_HEARTBEAT_INTERVAL))}",
+        ),
+        (
+            "selkies-core.js #3 repeat activity",
+            "if(n in this._keyDownList){if(t.repeat){B(t);return}this._releaseLostKey(n)}",
+            "if(n in this._keyDownList){if(t.repeat){this._keyLastActivity[n]=performance.now(),B(t);return}this._releaseLostKey(n)}",
+        ),
+        (
+            "selkies-core.js #4 resetKeyboard & releaseInput",
+            "resetKeyboard(){this._stopKeyHeartbeat(),clearTimeout(this._altGrTimeout),this._altGrArmed=!1;for(let e in this._keyDownList)this._sendKeyEvent(this._keyDownList[e],e,!1);this._keyDownList={},this._altKeysymByCode.clear()}releaseInput(){this.resetKeyboard(),this._resetPointerState()}",
+            "resetKeyboard(){this._stopKeyHeartbeat(),clearTimeout(this._altGrTimeout),this._altGrArmed=!1;for(let e in this._keyDownList)this._sendKeyEvent(this._keyDownList[e],e,!1);this._keyDownList={},this._keyLastActivity={},this._altKeysymByCode.clear()}releaseInput(){this.resetKeyboard(),this.send(`kr`),this._resetPointerState()}",
+        ),
+        (
+            "selkies-core.js #5 _compositionStart",
+            "_compositionStart(e){this._guac_markEvent(e)&&(this.isComposing=!0,this.compositionString=``,this._lastTextInputCommit=null,this._pendingChord=null)}",
+            "_compositionStart(e){if(this._guac_markEvent(e)){for(let t of Object.keys(this._keyDownList))St[t]||this._releaseLostKey(t);this.isComposing=!0,this.compositionString=``,this._lastTextInputCommit=null,this._pendingChord=null}}",
+        ),
+        (
+            "selkies-core.js #6 _assistCompositionStart",
+            "_assistCompositionStart(e){this._guac_markEvent(e)&&(this.isComposing=!0,this._assistComposing=!0,this._lastTextInputCommit=null,this._pendingChord=null)}",
+            "_assistCompositionStart(e){if(this._guac_markEvent(e)){for(let t of Object.keys(this._keyDownList))St[t]||this._releaseLostKey(t);this.isComposing=!0,this._assistComposing=!0,this._lastTextInputCommit=null,this._pendingChord=null}}",
+        ),
+        (
+            "selkies-core.js #7 _mouseButtonMovement",
+            "_mouseButtonMovement(e){let t=e.type===`pointerrawupdate`,",
+            "_mouseButtonMovement(e){Object.keys(this._keyDownList).length>0&&this._releaseDesyncedModifiers(e);let t=e.type===`pointerrawupdate`,",
+        ),
+    ]
+
+    for label, target, replacement in replacements:
+        text = replace_exact(text, target, replacement, label)
+
+    SELKIES_CORE_JS.write_text(text, encoding="utf-8")
+    print(f"Patched {SELKIES_CORE_JS}")
 
 
 def main() -> int:
-    try:
-        input_handler = find_single("input_handler.py")
-        patch_input_handler(input_handler)
-    except FileNotFoundError as exc:
-        print(f"Warning: {exc}", file=sys.stderr)
-
-    try:
-        selkies_core = find_single("selkies-core.js")
-        patch_selkies_core(selkies_core)
-    except FileNotFoundError as exc:
-        print(f"Warning: {exc}", file=sys.stderr)
-
+    patch_session_py()
+    patch_input_handler_py()
+    patch_selkies_core_js()
     return 0
 
 
