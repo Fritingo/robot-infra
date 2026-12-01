@@ -78,6 +78,7 @@ def patch_input_handler_py() -> None:
         self.active_modifiers.clear()"""
     replacement_2b = """        if xtest is not None and self.xdisplay is not None:
             try:
+                self.xdisplay.change_keyboard_control(auto_repeat_mode=Xlib.X.AutoRepeatModeOff)
                 keymap = self.xdisplay.query_keymap()
                 released_any = False
                 for byte_idx, byte_val in enumerate(keymap):
@@ -91,6 +92,8 @@ def patch_input_handler_py() -> None:
                                 released_any = True
                 if released_any:
                     self.xdisplay.flush()
+                else:
+                    self.xdisplay.flush()
             except Exception as e:
                 logger_webrtc_input.debug(f"X11 keymap sweep skipped: {e}")
         if self.keyboard is not None:
@@ -102,6 +105,19 @@ def patch_input_handler_py() -> None:
         # After the release loops, which consume this state.
         self.active_modifiers.clear()"""
     text = replace_exact(text, target_2b, replacement_2b, "input_handler.py reset_keyboard")
+
+    # Patch 2c: force X11 auto-repeat off in _load_server_autorepeat_rate()
+    target_2c = """        except Exception as e:
+            logger_webrtc_input.debug(f"Could not read server autorepeat rate (using defaults): {e}")"""
+    replacement_2c = """        except Exception as e:
+            logger_webrtc_input.debug(f"Could not read server autorepeat rate (using defaults): {e}")
+        if self.xdisplay is not None and Xlib is not None:
+            try:
+                self.xdisplay.change_keyboard_control(auto_repeat_mode=Xlib.X.AutoRepeatModeOff)
+                self.xdisplay.flush()
+            except Exception:
+                pass"""
+    text = replace_exact(text, target_2c, replacement_2c, "input_handler.py _load_server_autorepeat_rate")
 
     INPUT_HANDLER_PY.write_text(text, encoding="utf-8")
     py_compile.compile(str(INPUT_HANDLER_PY), doraise=True)
