@@ -27,7 +27,8 @@ cat selkies-v6_* | base64 -d > robot-infra-selkies-v6.tar
 sha256sum robot-infra-selkies-v6.tar
 docker load -i robot-infra-selkies-v6.tar
 ```
-<!-- CHUNK_MANIFEST_PLACEHOLDER -->
+- `fritingo/robot-infra:selkies-v6_00..02`（共 3 個分塊，完整 tar SHA256：`ae58ac79ee23939f8c693b8961c10ff9dedf0e1144521f2643baec8431e9a1d6`）
+- `fritingo/robot-infra:egl-v6_00..07`（共 8 個分塊，完整 tar SHA256：`3738b360361d109b2dc754f7d36b1bac5c24423f25830c942e6ad386bfdf2f8b`）
 
 ---
 
