@@ -870,5 +870,170 @@ ls -ld /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share/containers /tm
       { symptom: '啟用 seccomp-podman-localhost 後 Pod 卡在 CreateContainerError', cause: '目標節點尚未放置 /var/lib/kubelet/seccomp/profiles/podman-rootless.json。', fix: '先將 JSON 檔分發至所有 PRO 6000 節點後再重新建立 Pod。' },
       { symptom: '啟用 NetworkPolicy 後 ros-bridge 連不上外部 Ingress 或私有 Registry', cause: 'podCidr 或 allowedEgressCidrs 未對應實際企業網段。', fix: '於 Helm values 確認 networkPolicy.podCidr 與 allowedEgressCidrs 包含私有 Harbor / Git / 辦公網段。' }
     ]
+  },
+
+  {
+    id: 'image-compat-verification',
+    num: '11',
+    category: '驗證與測試',
+    icon: 'flask-conical',
+    color: 'var(--emerald)',
+    title: '多版本映像檔兩階段驗證方法與底層概念（:egl vs :selkies）',
+    subtitle: '等價 K8s 本機沙盒 7 項煙霧測試・Helm 契約對齊・Podman 三層核心鎖・BuildKit / SSH 環境防呆',
+    audience: '平台維運工程師 · 映像建置維護者 · QA',
+    overview:
+      '當平台維護多個桌面基礎映像變體（例如基於 NVIDIA EGL Desktop + nginx 的 fritingo/robot-infra:egl，與基於乾淨 Ubuntu 24.04 + Selkies v2.2.1 的 fritingo/robot-infra:selkies）時，在推上 Kubernetes 叢集前必須先通過「兩階段相容性驗證」：階段一於本機刻意以等價 K8s 安全限縮與空白 PVC 執行 7 項煙霧測試，提早暴露權限、/proc 掛載、建置產物與 SSH 環境問題；階段二再驗證 Helm 模板變數、健康探針與 Ingress 端對端路由。',
+    capabilities: [
+      '映像介面契約核對：逐一確認 8080 串流、Basic Auth 變數（BASIC_AUTH_* vs SELKIES_BASIC_AUTH_*）、2222 / 2223 / 7448 埠號與 GPU Vulkan/OpenGL 渲染路徑。',
+      '等價 K8s 安全沙盒復現：本機 docker run 主動套用 --cap-drop=ALL、6 項必要 Capability、客製 Seccomp Profile、AppArmor / systempaths 與空白 /home/ubuntu 掛載，避免「本機特權能跑、上 K8s 就爆」。',
+      '系統化 7 項本機煙霧測試：涵蓋啟動穩定性、supervisord 與 4 埠監聽、8080 認證與鍵盤 xev 無卡鍵、GPU/VirtualGL、非互動式 SSH 與 WebSocket 2223、ROS 2 Jazzy + Zenoh 7448、Rootless Podman 與 mig-podman。',
+      '底層因果鏈整理：釐清 Rootless Podman 三層核心鎖、Legacy Docker Builder 吞掉 heredoc 產出 0-byte 檔，以及非互動式 SSH 跳過 /etc/bash.bashrc 的完整原理與永久防呆。',
+      '精準區分正常現象與真故障：明確紀錄 vglrun glxinfo -B、zenohd STOPPED 與 no subuid ranges found 等預期行為，避免驗證人員誤判。'
+    ],
+    architectureFlow: [
+      { stage: '1. 建置與契約檢查', target: 'DOCKER_BUILDKIT=1 + 介面矩陣', detail: '確認 docker-buildx 已啟用且關鍵腳本非 0 bytes，核對 :egl 與 :selkies 的認證變數與埠號契約' },
+      { stage: '2. 階段一：本機等價 K8s 沙盒', target: '空白 PVC + 6 Caps + Seccomp（7 項測試）', detail: '逐項驗證 supervisord、8080/2222/2223/7448、xev 鍵盤、Vulkan/VirtualGL、SSH/WS、ROS 2/Zenoh 與 Podman' },
+      { stage: '3. 階段二：Helm 與 K8s 銜接', target: 'helm template + Probe + securityContext', detail: '補齊 :egl 的 BASIC_AUTH_* 映射、對齊 AppArmor/procMount，並檢查 tcpSocket/httpGet 探針不撞 401' },
+      { stage: '4. Ingress 端對端驗收', target: 'HTTPS /・/ssh・/zenoh + Isaac Sim / ros-bridge', detail: '驗證經 Ingress-NGINX 的桌面串流、WebSocket SSH、授權跨 Pod 橋接與 3D 模擬器啟動' }
+    ],
+    principles: [
+      {
+        heading: '概念一：:egl 與 :selkies 的介面契約差異（Basic Auth、埠號隔離與 OpenGL/Vulkan 路徑）',
+        body: '兩個映像在 2222 (sshd)、2223 (ssh-ws)、7448 (zenoh-ws) 與 /api/health (免認證 200) 完全對齊，但有三個架構差異由 Helm charts/selkies-user v1.2.0 的 selkies.flavor: "auto" 自動橋接：(1) 8080 入口與 Basic Auth：:selkies 由 /usr/bin/selkies 直接監聽 8080 並讀取 SELKIES_BASIC_AUTH_*；:egl 則預設隔離 NGINX_PORT=8080（讀取 BASIC_AUTH_*，對 / 維持 401、對 /health 與 /api/health 免認證回 200）與內部 SELKIES_PORT=8081（SELKIES_METRICS_HTTP_PORT=9081），並透過 scripts/patch-egl-entrypoint.py 支援 SELKIES_DISABLE_INTERNAL_TURN=true 與無 GPU 自動降級 x264enc。(2) 鍵盤輸入：若 v5 出現 keyup 卡鍵（按一下無限重複），可透過 --flavor egl 切換至原生 KDE + selkies-gstreamer 徹底解決。(3) Vulkan 與 OpenGL 路徑：:selkies 基於乾淨 ubuntu:24.04，必須內建 NVIDIA Vulkan/EGL ICD（nvidia_icd.json、10_nvidia.json、nvidia_layers.json）與 selkies-*/Xauthority 自動偵測，Isaac Sim 6.2 才能枚舉 RTX GPU；:egl 的 OpenGL 加速則於 :20 經由 vglrun（VirtualGL）轉發至 NVIDIA。'
+      },
+      {
+        heading: '概念二：Rootless Podman 巢狀執行的「三層核心鎖」因果鏈',
+        body: '在容器內執行非特權 Rootless Podman 會依序撞上三層 Linux 核心安全限制，必須看懂因果順序才能正確解鎖：\n【第一層鎖・AppArmor 阻擋 MS_BIND】Ubuntu 24.04 預設套用 docker-default AppArmor Profile，即使 Seccomp 已放行 mount，仍會在掛載 overlay 時報 mount .../overlay, flags: 0x1000: permission denied（0x1000 即 Linux MS_BIND）。解法是加上 --security-opt apparmor=unconfined（K8s 對應 securityContext.appArmorProfile.type: Unconfined）。\n【第二層鎖・/proc 子掛載阻擋新建 procfs】Linux 核心規定只要 /proc 底下存在任何子掛載，非特權 UserNS 就禁止執行 mount proc。就算透過 --security-opt systempaths=unconfined（K8s 對應 procMount: Unmasked）移除預設 masked paths，只要容器掛載了 GPU（--gpus all），NVIDIA Container Toolkit 仍會掛入 /proc/driver/nvidia (tmpfs) 與 /proc/driver/nvidia/gpus/...，導致 Podman 仍報 crun: mount \'proc\' to \'proc\': Operation not permitted。\n【第三層鎖・--pid=host 與 cgroups=disabled 互斥】若直接對 podman run 加 --pid=host，因 config/containers.conf 設為 cgroups = "disabled"，Podman 會強制要求私有 PID Namespace 以回收孤兒行程，直接拒絕並報 containers not creating Cgroups must create a private PID namespace: invalid argument。\n【兩條正確解方】解方 A（保留 cgroups="disabled" 與私有 PID NS）：改用 -v /proc:/proc 以 bind-mount 掛入外層 /proc（或寫入 containers.conf 的 volumes = ["/proc:/proc"]），既繞過新建 procfs 又不碰觸 Cgroups 衝突（切勿在 cgroups="disabled" 時設 pidns="host"）。解方 B（mig-podman 採用的自動偵測模式）：同時指定 --pid=host --cgroups=no-conmon。'
+      },
+      {
+        heading: '概念三：Legacy Docker Builder 靜默吞掉 Heredoc 導致 0-byte 檔案（已實體檔案化根治）',
+        body: 'Ubuntu 24.04 透過 apt 安裝的 docker.io 預設不含 docker-buildx，執行 docker build 時會自動退回舊版 legacy builder（DOCKER_BUILDKIT=0）。Legacy builder 不支援 BuildKit heredoc 語法，遇到 Dockerfile 的 RUN cat <<\'EOF\' > /etc/profile.d/99-robotics-env.sh 時不會報語法錯，卻直接寫出 0 bytes 空檔，進而造成容器內找不到 ros2 指令。目前專案已將 /etc/profile.d/99-robotics-env.sh 與非 Root supervisord.conf 抽離為實體檔案（config/99-robotics-env.sh、supervisor/supervisord-nonroot.conf），並以 scripts/patch-supervisord.py 與 scripts/patch-egl-entrypoint.py 取代 Dockerfile 內建 heredoc；建置時仍建議安裝 docker-buildx 並帶 DOCKER_BUILDKIT=1。'
+      },
+      {
+        heading: '概念四：非互動式 SSH、inotify 耗盡與 Isaac Sim 6.2 Vulkan ICD 缺失根因',
+        body: '除了非互動式 SSH 遺失環境變數（透過 _ROBOTICS_ENV_LOADED + BASH_ENV=/etc/profile.d/99-robotics-env.sh + /etc/environment 雙寫根治）外，實測另揭露兩個多租戶與模擬關鍵根因：(1) 多租戶節點 fs.inotify.max_user_instances 耗盡時，Selkies 內建 watchdog.observers 會拋 OSError: [Errno 24] inotify instance limit reached 導致桌面閃退；現已於 docker/Dockerfile.selkies 修補為自動回退 PollingObserver，並於 supervisor/supervisord-nonroot.conf 補齊 supervisor.rpcinterface_factory。(2) 乾淨 ubuntu:24.04 的 :selkies 雖有 nvidia-smi，但若缺少 /etc/vulkan/icd.d/nvidia_icd.json、/usr/share/glvnd/egl_vendor.d/10_nvidia.json 與 /etc/vulkan/implicit_layer.d/nvidia_layers.json，Isaac Sim 6.2 會報 Driver Version: 0.00 與 [omni.rtx] No device could be created；補齊 3 個 ICD 檔並讓 XAUTHORITY 自動偵測 ${XDG_RUNTIME_DIR}/selkies-*/Xauthority 後（完全不改 Isaac Sim 本體），RTX Viewport 即正常啟動。'
+      },
+      {
+        heading: '概念五：辨識三個「正常現象（非錯誤）」避免測試誤判',
+        body: '實測中常有三個容易被誤認為故障的正常現象：(1) 在 :egl 的 DISPLAY=:20 直接執行 glxinfo -B 看到 Mesa / llvmpipe：因為 :egl 的 OpenGL 加速需透過 VirtualGL 轉發，請改以 DISPLAY=:20 vglrun glxinfo -B 驗證 NVIDIA renderer；(2) supervisorctl status 顯示 zenohd STOPPED：因為 supervisor/zenohd.conf 刻意設為 autostart=false，由使用者執行 ros-bridge 時按需啟動；(3) podman info 印出 WARN[0000] "/" is not a shared mount 或 no subuid ranges found：前者為容器內掛載傳播預期提示，後者為刻意採用的 Single-UID Rootless Podman 模式（無需亦不建議回填 /etc/subuid）。'
+      }
+    ],
+    usageSteps: [
+      {
+        stepTitle: '階段一（1/3）：以「等價 K8s 安全參數 + 空白 PVC」啟動待測映像',
+        explain: '切換 TAG=egl 或 TAG=selkies 即可對兩版映像執行完全一致的沙盒驗證；刻意掛載空目錄模擬 K8s 首次掛載空白 PVC。',
+        lang: 'bash',
+        code: `# 0. 建置期防呆（若自行重編映像，務必啟用 BuildKit）
+# sudo apt-get install -y docker-buildx
+# DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.egl -t fritingo/robot-infra:egl .
+# DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.selkies -t fritingo/robot-infra:selkies .
+
+TAG=egl   # 換成 selkies 即可對另一版本執行完全相同的測試
+mkdir -p /tmp/test-pvc-\${TAG}
+
+docker run -d --name verify-\${TAG} --gpus all --shm-size=4g \\
+  -p 18080:8080 -p 12222:2222 -p 12223:2223 -p 17448:7448 \\
+  -v /tmp/test-pvc-\${TAG}:/home/ubuntu \\
+  -e PASSWD=testpass \\
+  -e BASIC_AUTH_USER=dio -e BASIC_AUTH_PASSWORD=testpass \\
+  -e SELKIES_BASIC_AUTH_USER=dio -e SELKIES_BASIC_AUTH_PASSWORD=testpass \\
+  -e SELKIES_DISABLE_INTERNAL_TURN=true \\
+  -e ZENOH_WS_AUTH_USER=ros-hub -e ZENOH_WS_AUTH_PASSWORD=testzenoh \\
+  -e ROS_DOMAIN_ID=0 -e RMW_IMPLEMENTATION=rmw_fastrtps_cpp \\
+  --cap-drop=ALL \\
+  --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \\
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \\
+  --security-opt seccomp=$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json \\
+  --security-opt apparmor=unconfined \\
+  --security-opt systempaths=unconfined \\
+  --device /dev/net/tun --device /dev/fuse \\
+  fritingo/robot-infra:\${TAG}
+
+# 測試 1：等待 15 秒確認容器穩定 Up（未 CrashLoop）
+sleep 15 && docker ps --filter name=verify-\${TAG}`
+      },
+      {
+        stepTitle: '階段一（2/3）：驗證 supervisord、4 埠監聽、8080 認證/健康檢查與 GPU / 鍵盤',
+        explain: '確認 init-perms 正常結束、/api/health 免認證回 200、/ 無帳密回 401 / 帶帳密回 200，並以 Vulkan + VirtualGL 驗證 GPU。',
+        lang: 'bash',
+        code: `# 測試 2：supervisord 狀態（init-perms EXITED、核心服務 RUNNING、zenohd STOPPED 屬正常）與埠號檢查
+docker exec verify-\${TAG} supervisorctl status
+docker exec verify-\${TAG} ss -tlnp | grep -E ':(8080|8081|9081|2222|2223|7448)\\b'
+
+# 測試 3：8080 健康檢查與 Basic Auth（/api/health=200、/ 無帳密=401、帶帳密=200）
+curl -s -o /dev/null -w "/api/health=%{http_code}\\n" http://127.0.0.1:18080/api/health
+curl -s -o /dev/null -w "/ no-auth=%{http_code}\\n" http://127.0.0.1:18080/
+curl -s -o /dev/null -w "/ with-auth=%{http_code}\\n" -u dio:testpass http://127.0.0.1:18080/
+# 另於瀏覽器開啟 http://127.0.0.1:18080/，在桌面終端執行：
+# DISPLAY=:20 xev -event keyboard   # 確認每個按鍵皆為成對 KeyPress + KeyRelease、無重複卡鍵
+
+# 測試 4：GPU 與顯示環境（確認 Vulkan ICD 列出實體 RTX，:egl OpenGL 經 vglrun）
+docker exec verify-\${TAG} nvidia-smi --query-gpu=name,driver_version --format=csv
+docker exec verify-\${TAG} bash -lc 'vulkaninfo --summary 2>/dev/null | grep -E "deviceName|driverName" | head -n 6'
+docker exec verify-\${TAG} bash -lc 'DISPLAY=:20 vglrun glxinfo -B 2>/dev/null | grep -E "OpenGL vendor|OpenGL renderer"'`
+      },
+      {
+        stepTitle: '階段一（3/3）：驗證非互動式 SSH/WS、ROS 2 Jazzy、Zenoh 401 與 Rootless Podman',
+        explain: '確認空白 PVC 下非互動式 SSH 仍能載入 ROS_DISTRO / DISPLAY，且 Rootless Podman 以 -v /proc:/proc 通過巢狀測試。',
+        lang: 'bash',
+        code: `# 測試 5：非 Root OpenSSH (2222) + 非互動式環境載入 + WebSocket SSH (2223)
+sshpass -p testpass ssh -o StrictHostKeyChecking=no -p 12222 ubuntu@127.0.0.1 \\
+  'id && echo "ROS=$ROS_DISTRO RMW=$RMW_IMPLEMENTATION DISPLAY=$DISPLAY" && which ros2'
+sshpass -p testpass ssh -o StrictHostKeyChecking=no \\
+  -o ProxyCommand="websocat -b ws://127.0.0.1:12223/" ubuntu@localhost 'echo WS_SSH_OK'
+
+# 測試 6：ROS 2 Jazzy 本機通訊 + 7448 Zenoh Auth Proxy (401) + 橋接工具
+docker exec verify-\${TAG} bash -lc '
+  (ros2 topic pub -r 2 --times 8 /verify_ping std_msgs/msg/String "{data: ok}" >/dev/null 2>&1 &)
+  timeout 6 ros2 topic echo /verify_ping --once
+'
+curl -s -o /dev/null -w "zenoh-no-auth=%{http_code}\\n" http://127.0.0.1:17448/
+docker exec verify-\${TAG} which ros-bridge zenoh-bridge-ros2dds
+
+# 測試 7：Rootless Podman（搭配 -v /proc:/proc 繞過 NVIDIA /proc/driver/nvidia 子掛載鎖）與 mig-podman
+docker exec verify-\${TAG} podman info --format '{{.Store.GraphDriverName}} / {{.Host.Security.Rootless}}'
+docker exec verify-\${TAG} podman run --rm -v /proc:/proc docker.io/library/alpine:3.20 echo PODMAN_OK
+docker exec verify-\${TAG} test -x /usr/local/bin/mig-podman && echo MIG_PODMAN_OK
+
+# 測試完畢清理
+docker rm -f verify-\${TAG} && rm -rf /tmp/test-pvc-\${TAG}`
+      },
+      {
+        stepTitle: '階段二：Helm Chart v1.2.0 雙版本部署（--flavor egl|selkies）與模板檢核',
+        explain: 'charts/selkies-user v1.2.0 支援 selkies.flavor: "auto"、自動埠號隔離、自動 Probe 與 GPU 降級，可直接切換 egl 與 selkies。',
+        lang: 'bash',
+        code: `# 1. 一鍵切換部署（Selkies 預設版 vs EGL 防卡鍵版）
+./deploy/deploy.sh dio --flavor selkies
+./deploy/deploy.sh dio --flavor egl
+
+# 2. 或以 Helm 直接指定 flavor values 檔並以 helm template 檢核渲染結果
+helm template selkies-dio ./charts/selkies-user -n robotics \\
+  -f deploy/shared-defaults.yaml -f deploy/flavors/egl.yaml -f deploy/users/dio.yaml \\
+  | grep -E -A2 'NGINX_PORT|SELKIES_PORT|BASIC_AUTH_|SELKIES_DISABLE_INTERNAL_TURN|livenessProbe|readinessProbe'
+
+# 3. 驗證 0 Cluster-Scoped 隔離與 Ingress 端對端連線
+./deploy/verify-helm-namespace-scope.sh
+# - 瀏覽器開 https://dio.selkies.local/ 驗證桌面串流與 xev 無卡鍵
+# - ssh -o ProxyCommand="websocat --binary --exit-on-eof -k wss://dio.selkies.local/ssh" ubuntu@dio.selkies.local
+# - 桌面內驗證 launch-isaac-sim（RTX Viewport）與 ros-bridge 跨 Pod 橋接`
+      }
+    ],
+    configs: [
+      { key: 'selkies.flavor / encoder / probe.type', def: '"auto" / "auto" / "auto"', file: 'charts/selkies-user/values.yaml (v1.2.0)', effect: '依 image.tag 自動切換 egl 或 selkies（egl 用 tcpSocket + NGINX 8080/8081；selkies 用 httpGet /api/health）。' },
+      { key: 'NGINX_PORT / SELKIES_PORT / METRICS', def: '8080 / 8081 / 9081 (:egl)', file: 'docker/Dockerfile.egl', effect: '隔離 nginx 入口與內部 selkies-gstreamer，並讓 /health 與 /api/health 免認證回 200（/ 維持 401）。' },
+      { key: 'nvidia_icd.json / 10_nvidia.json / nvidia_layers.json', def: '內建於 :selkies', file: 'config/ + docker/Dockerfile.selkies', effect: '補齊乾淨 ubuntu:24.04 缺少的 NVIDIA Vulkan/EGL ICD，讓 Isaac Sim 6.2 正確枚舉 RTX GPU。' },
+      { key: 'XAUTHORITY (selkies-*/Xauthority)', def: '自動偵測', file: 'config/99-robotics-env.sh / launch-isaac-sim', effect: '修正 docker exec / SSH 執行 vulkaninfo 與 GUI 工具出現 Authorization required 的問題。' },
+      { key: 'apparmor=unconfined / volumes = ["/proc:/proc"]', def: 'Ubuntu 24.04 + GPU 必配', file: 'k8s/components/apparmor-unconfined/ + containers.conf', effect: '同時解鎖 AppArmor MS_BIND (0x1000) 與 NVIDIA /proc/driver/nvidia 子掛載鎖。' },
+      { key: 'BASH_ENV + /etc/environment', def: '/etc/profile.d/99-robotics-env.sh', file: 'config/99-robotics-env.sh', effect: '實體檔案化徹底消除 0-byte heredoc 風險，並確保非互動式 SSH 載入 ROS 2 與 DISPLAY。' }
+    ],
+    gotchas: [
+      { symptom: 'robot-infra:selkies 啟動閃退報 OSError: [Errno 24] inotify instance limit reached', cause: '多租戶節點 fs.inotify.max_user_instances 耗盡，watchdog.observers 建立 InotifyObserver 失敗。', fix: '新版 Dockerfile.selkies 已修補 watchdog 自動回退 PollingObserver，並補齊 supervisord-nonroot.conf 的 rpcinterface_factory。' },
+      { symptom: 'robot-infra:selkies 開 Isaac Sim 6.2 報 Driver Version: 0.00 與 [omni.rtx] No device could be created', cause: '乾淨 ubuntu:24.04 缺少 NVIDIA Vulkan/EGL ICD JSON 檔，且 XAUTHORITY 漏掉 selkies-session-*/Xauthority。', fix: '新版已安裝 config/nvidia_icd.json、10_nvidia.json、nvidia_layers.json 並更新 XAUTHORITY 自動偵測（不修改 Isaac Sim）。' },
+      { symptom: 'podman run 報 mount .../overlay, flags: 0x1000: permission denied', cause: 'Ubuntu 24.04 的 docker-default AppArmor 擋住容器內 MS_BIND (0x1000)，即使 Seccomp 已放行。', fix: '本機加 --security-opt apparmor=unconfined；K8s 套用 components/apparmor-unconfined（appArmorProfile.type: Unconfined）。' },
+      { symptom: 'podman run 報 crun: mount \'proc\' to \'proc\': Operation not permitted 或 --pid=host Cgroups 衝突', cause: '--gpus all 會掛入 /proc/driver/nvidia 子掛載阻擋 mount proc，且 --pid=host 與 cgroups="disabled" 互斥。', fix: '保留 cgroups="disabled" 時用 -v /proc:/proc；或改用 mig-podman（--pid=host --cgroups=no-conmon）。' },
+      { symptom: '非互動式 SSH (ssh ... \'cmd\') 印不出 ROS_DISTRO / DISPLAY 或環境檔變 0 bytes', cause: 'Legacy builder 吞掉 heredoc，且 sshd 清空 ENV + /etc/bash.bashrc [ -z "$PS1" ] && return 提前跳出。', fix: '已改用實體檔 config/99-robotics-env.sh（含 _ROBOTICS_ENV_LOADED），並將 BASH_ENV 與 ROS PATH 雙寫 /etc/environment 與 Dockerfile ENV。' }
+    ]
   }
 ];
+
+
