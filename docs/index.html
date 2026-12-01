@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Robot-Infra Dual-Flavor (egl &amp; selkies) — 完整功能使用手冊與技術架構指南</title>
-  <meta name="description" content="Robot-Infra 雙映像架構（robot-infra:egl 與 robot-infra:selkies）多使用者 GPU/CPU 機器人開發平台完整功能使用手冊：從功能定位、底層原理、資料流到實戰操作指令與排錯全收錄。" />
+  <title>Robot-Infra v6 Dual-Flavor (selkies-v6 &amp; egl-v6) — 完整功能使用手冊與技術架構指南</title>
+  <meta name="description" content="Robot-Infra v6 雙映像架構（fritingo/robot-infra:selkies-v6 與 egl-v6）多使用者 GPU/CPU 機器人開發平台完整技術手冊：涵蓋 10 大章節、12 大模組、Blender 4.5.17 + MCP 2.4.1、Wayland 防卡鍵、Fast DDS 隔離與離線 Base64 分塊還原。" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="assets/manual-data.js"></script>
@@ -365,8 +365,8 @@
       </button>
       <div class="flex items-center gap-2">
         <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg font-bold text-xs text-white"
-              style="background: linear-gradient(135deg, #0284c7, #6366f1);">R5</span>
-        <span class="font-bold text-sm tracking-tight">Robot-Infra</span>
+              style="background: linear-gradient(135deg, #0284c7, #6366f1);">R6</span>
+        <span class="font-bold text-sm tracking-tight">Robot-Infra v6</span>
       </div>
     </div>
     <div class="flex items-center gap-2">
@@ -392,10 +392,10 @@
       <div class="p-5 border-b flex items-center justify-between" style="border-color: var(--border-color);">
         <button type="button" data-nav="overview" class="flex items-center gap-3 text-left group">
           <div class="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-white text-sm shadow-md"
-               style="background: linear-gradient(135deg, #0ea5e9, #6366f1);">R5</div>
+               style="background: linear-gradient(135deg, #0ea5e9, #6366f1);">R6</div>
           <div>
-            <div class="font-bold text-base leading-tight group-hover:opacity-85 transition-opacity">Robot-Infra</div>
-            <div class="text-xs mt-0.5" style="color: var(--text-muted);">技術架構與操作手冊</div>
+            <div class="font-bold text-base leading-tight group-hover:opacity-85 transition-opacity">Robot-Infra v6</div>
+            <div class="text-xs mt-0.5" style="color: var(--text-muted);">Dual-Flavor 技術架構與手冊</div>
           </div>
         </button>
         <button id="closeSidebarBtn" type="button" aria-label="關閉選單"
@@ -421,7 +421,7 @@
       <!-- Navigation List -->
       <nav class="flex-1 overflow-y-auto px-3 py-2 space-y-1" aria-label="文件章節導覽">
         <div class="px-2.5 pt-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider" style="color: var(--text-muted);">
-          文件導覽（8 章）
+          文件導覽（10 章）
         </div>
         <div id="sidebarNavList" class="space-y-1"></div>
       </nav>
@@ -442,7 +442,7 @@
           </a>
         </div>
         <div class="flex items-center justify-between text-[11px] px-1" style="color: var(--text-muted);">
-          <span>fritingo/robot-infra:v5</span>
+          <span class="font-mono">selkies-v6 / egl-v6</span>
           <span class="inline-flex items-center gap-1" style="color: var(--emerald);">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             0 Cluster-Scoped
@@ -465,7 +465,7 @@
         <footer class="mt-10 pt-6 border-t flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
                 style="border-color: var(--border-color); color: var(--text-muted);">
           <div>
-            Robot-Infra Dual-Flavor 技術與操作手冊 · robot-infra:egl &amp; robot-infra:selkies · Ubuntu 24.04 · ROS 2 Jazzy
+            Robot-Infra v6 Dual-Flavor 技術與操作手冊 · selkies-v6 &amp; egl-v6 · Ubuntu 24.04 · ROS 2 Jazzy · Blender 4.5.17 + MCP 2.4.1
           </div>
           <div class="flex items-center gap-4">
             <a href="https://github.com/Fritingo/robot-infra" target="_blank" rel="noopener noreferrer"
@@ -492,7 +492,7 @@
       <div id="globalSearchResults" class="max-h-96 overflow-y-auto p-2 space-y-1"></div>
       <div class="px-4 py-2.5 border-t flex items-center justify-between text-[11px]"
            style="border-color: var(--border-color); color: var(--text-muted);">
-        <span>支援跨 9 章節、11 大功能模組、10 個專案資料夾、17 項 K8s 模組、11 項參數與 17 大排解紀錄即時檢索</span>
+        <span>支援跨 10 章節、12 大功能模組、11 個資料夾、18 項 K8s 模組、19 項參數與 18 大排解紀錄即時檢索</span>
         <span>點擊結果直接跳轉</span>
       </div>
     </div>
@@ -508,19 +508,20 @@
 
   <script>
     // =========================================================================
-    // Grounded Data Store (100% faithful to Fritngo/robot-infra v5 docs)
+    // Grounded Data Store (Single Source of Truth reconciled with README.md v6)
     // =========================================================================
 
     const CHAPTERS = [
-      { id: 'overview', num: '1', short: '系統總架構與元件功能', title: '1. 系統總架構與元件功能', icon: 'cpu', desc: '互動式資料流拓撲圖、5 大核心元件定位與雙版本（:egl / :selkies）亮點。' },
-      { id: 'feature-manual', num: '2', short: '完整功能使用手冊（功能×原理）', title: '2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）', icon: 'book-marked', desc: '11 大核心功能模組深度手冊：涵蓋功能定位、底層運作原理、映像驗證方法、完整步驟、參數對照與排錯。' },
-      { id: 'minimal-start', num: '3', short: '最小啟動方案 (Minimal Start)', title: '3. 所有最小啟動方案（Minimal Start）', icon: 'rocket', desc: '本機 Docker、單節點 K8s、Helm、Kustomize 與純內網離線最小啟動完整指令。' },
-      { id: 'k8s-architecture', num: '4', short: 'K8s 功能地圖與 Namespace 隔離', title: '4. K8s 功能地圖與 Namespace 隔離', icon: 'layers', desc: 'Helm 0 Cluster-Scoped 單一 Namespace 隔離保證與 17 項專案檔案對照表。' },
-      { id: 'operations', num: '5', short: '各環境操作與測試指令大全', title: '5. 各環境操作與測試指令大全', icon: 'terminal', desc: 'kubectl、ros2 隔離與橋接、Selkies (WebSocket SSH) 與 mig-podman 指令大全。' },
-      { id: 'verification', num: '6', short: '端對端功能驗證指南', title: '6. 端對端功能驗證（Verification）指南', icon: 'shield-check', desc: '互動式 7 大驗證關卡、:egl vs :selkies 兩階段映像驗證規範與底層概念整理。' },
-      { id: 'troubleshooting', num: '7', short: '實戰嘗試紀錄與排解大全', title: '7. 實戰嘗試紀錄與排解大全（17 大踩坑）', icon: 'wrench', desc: 'RTX 4070 Ti SUPER + Ubuntu 24.04 + K8s v1.31 與雙版本映像實測 17 大問題與永久解法。' },
-      { id: 'reference', num: '8', short: '參數字典、安全與 CVE 報告', title: '8. 全平台可控參數字典・安全基線與 CVE 報告', icon: 'book-open', desc: '11 項全平台可控參數即時篩選、安全基線控制與 Trivy CVE 清零摘要。' },
-      { id: 'project-structure', num: '9', short: '專案資料夾與開關指南', title: '9. 專案資料夾職責、使用方式與開關指南', icon: 'folder-tree', desc: '逐一解析 10 個資料夾與根目錄檔案之負責內容、操作方式與開啟／關閉開關。' }
+      { id: 'overview', num: '1', short: '系統總架構與雙版本選型', title: '1. 系統總架構、雙映像選型與核心元件', icon: 'cpu', desc: '互動式資料流拓撲圖、selkies-v6 vs egl-v6 選型對照、5 大核心元件與 v6 重點升級。' },
+      { id: 'feature-manual', num: '2', short: '完整功能使用手冊（功能×原理）', title: '2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）', icon: 'book-marked', desc: '12 大核心功能模組深度手冊：涵蓋功能定位、底層原理、Blender+MCP、雙映像驗證與排錯。' },
+      { id: 'minimal-start', num: '3', short: '最小啟動方案 (Minimal Start)', title: '3. 所有最小啟動方案（Minimal Start）', icon: 'rocket', desc: '本機 Docker（含 Wayland / EGL）、單節點 K8s、Helm、Kustomize 與離線 Base64 分塊還原。' },
+      { id: 'k8s-architecture', num: '4', short: 'K8s 功能地圖與 Namespace 隔離', title: '4. K8s 功能地圖、Namespace 隔離與生產檢核', icon: 'layers', desc: 'Helm 0 Cluster-Scoped 單一 Namespace 隔離保證、18 項模組地圖與上線前 6 項檢核清單。' },
+      { id: 'operations', num: '5', short: '各環境操作與測試指令大全', title: '5. 各環境操作與測試指令大全', icon: 'terminal', desc: 'kubectl、ros2 隔離與橋接、Selkies（WebSocket SSH / Wayland）、mig-podman 與離線打包。' },
+      { id: 'verification', num: '6', short: '端對端功能驗證指南', title: '6. 端對端功能驗證（Verification）指南', icon: 'shield-check', desc: '互動式 7 大驗證關卡、selkies-v6 vs egl-v6 兩階段映像驗證規範與 4 大核心概念。' },
+      { id: 'blender-mcp', num: '7', short: 'Blender + MCP × Isaac Sim × ROS 2', title: '7. Blender 4.5.17 + MCP 2.4.1 × Isaac Sim × ROS 2 指南', icon: 'sparkles', desc: 'v6 預裝工具鏈、blender-mcp-launch、AI Agent 場景生成、OpenUSD/URDF 匯入與離線分塊還原。' },
+      { id: 'troubleshooting', num: '8', short: '實戰嘗試紀錄與排解大全', title: '8. 實戰嘗試紀錄與排解大全（18 大真實踩坑）', icon: 'wrench', desc: 'RTX 4070 Ti SUPER + Ubuntu 24.04 + K8s v1.31 與 v6 雙版本實測 18 大問題與永久解法。' },
+      { id: 'reference', num: '9', short: '參數字典、安全與 CVE 報告', title: '9. 全平台可控參數字典・安全基線與 CVE 報告', icon: 'book-open', desc: '19 項全平台可控參數即時篩選（含 Wayland 與 Blender MCP）、安全基線與 Trivy CVE 清零。' },
+      { id: 'project-structure', num: '10', short: '專案資料夾與開關指南', title: '10. 專案資料夾職責、使用方式與開關指南', icon: 'folder-tree', desc: '逐一解析全部 11 個資料夾（含 docker/）與根目錄檔案之職責、操作與開啟／關閉開關。' }
     ];
 
     const FEATURE_MANUAL = Array.isArray(window.FEATURE_MANUAL_MODULES) ? window.FEATURE_MANUAL_MODULES : [];
@@ -595,18 +596,18 @@
         id: 'selkies',
         icon: 'monitor',
         color: 'var(--accent)',
-        name: 'Selkies v2.2.1 桌面',
-        role: '瀏覽器低延遲遠端桌面（WebRTC / WebSockets 雙模）',
-        v5: '支援 GPU NVENC 與純 CPU 軟體渲染；init-perms.sh 自動修正 PVC .local 權限。',
-        principle: '透過 supervisord（desktop.conf、selkies.conf）啟動 X11 (:20) / XFCE4 桌面與 Selkies 串流服務 (:8080)。具 GPU 時採用 NVENC 硬體編碼與 EGL 渲染；套用純 CPU 模式（gpu-none 或 LIBGL_ALWAYS_SOFTWARE=1）時自動切換為 Mesa llvmpipe 軟體渲染。啟動前由 init-perms.sh 遞迴修正 Kubelet 掛載第二 PVC 導致的 .local / .local/share / .local/state 權限。',
-        howToUse: '瀏覽器開啟 https://<user>.selkies.local（本機 Docker 為 http://localhost:8080），輸入 SELKIES_BASIC_AUTH_USER 與密碼即可操作遠端桌面；可於容器內檢查服務與健康端點。',
+        name: 'Selkies v2.2.1 / EGL 雙映像桌面',
+        role: '瀏覽器低延遲遠端桌面（WebRTC / WebSockets 雙模、X11 + Wayland）',
+        v5: 'v6 雙版本（selkies-v6 / egl-v6）、SELKIES_WAYLAND=true (labwc) 與 3 層鍵盤防卡鍵保護。',
+        principle: '透過 supervisord（desktop.conf、selkies.conf）啟動 X11 (:20) / XFCE4 或 Wayland labwc + xwayland（SELKIES_WAYLAND=true）桌面與 Selkies 串流服務 (:8080)；egl-v6 則以 nginx (:8080) 反代 selkies-gstreamer (:8081) 搭配 KDE + VirtualGL。v6 實作 3 層防卡鍵（Xvfb -r、input_handler.py、selkies-core.js blur 釋放）並由 init-perms.sh 自動修正第二 PVC 的 .local 權限。',
+        howToUse: '瀏覽器開啟 https://<user>.selkies.local（本機 Docker 為 http://localhost:8080），輸入 Basic Auth 帳密即可操作遠端桌面；可於容器內檢查服務、健康端點與防卡鍵狀態。',
         cmd: `supervisorctl status
 curl -fsS http://127.0.0.1:8080/api/health && echo ""
 cat /proc/net/udp | grep -i C351   # 確認 50001 (0xC351) UDP Mux 埠`,
         keyConfigs: [
           { key: 'SELKIES_MODE / SELKIES_ENABLE_DUAL_MODE', note: '可選 webrtc 或 websockets（預設雙模 true，純 TCP 環境可套用 transport-websockets）' },
-          { key: 'SELKIES_WEBRTC_UDP_MUX_PORT=50001', note: '每位使用者須分配唯一 UDP Mux 埠，且須與 Pod hostPort 一致' },
-          { key: 'airGapRtcConfig.enabled=true', note: '預設啟用離線 RTC ConfigMap，禁止連外網 STUN；測試 WebRTC 建議從區網另台主機避免 hairpin' }
+          { key: 'SELKIES_WAYLAND=true / SELKIES_SESSION=labwc', note: 'v6 選配 Wayland labwc + xwayland 桌面，搭配 3 層防卡鍵保護' },
+          { key: 'NGINX_PORT=8080 / SELKIES_PORT=8081 (:egl-v6)', note: 'egl-v6 隔離 nginx 與內部串流埠；charts/selkies-user v1.2.0 支援 selkies.flavor: auto' }
         ]
       },
       {
@@ -690,27 +691,53 @@ mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
     const MINIMAL_COMMANDS = {
       docker: [
         {
-          title: 'GPU 版最小啟動（Linux Bash）',
+          title: 'GPU 版最小啟動（selkies-v6 預設 X11 + XFCE4）',
           lang: 'bash',
-          code: `docker rm -f selkies-v5 2>/dev/null || true
-docker run -d --name selkies-v5 \\
+          code: `docker rm -f selkies-v6 2>/dev/null || true
+docker run -d --name selkies-v6 \\
   --gpus all --shm-size=4g \\
   --cap-drop=ALL \\
   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \\
   --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \\
   --security-opt seccomp="$(pwd)/charts/robotics-infra/files/podman-rootless-seccomp.json" \\
+  --security-opt apparmor=unconfined \\
   --device /dev/net/tun:/dev/net/tun \\
   -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \\
   -e PASSWD="TestPassword123!" \\
   -e SELKIES_BASIC_AUTH_USER="dio" \\
   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \\
   -e SELKIES_MODE="websockets" \\
-  fritingo/robot-infra:v5`
+  fritingo/robot-infra:selkies-v6`
         },
         {
-          title: '純 CPU 版最小啟動（免 GPU）',
+          title: 'Wayland labwc 選配模式（selkies-v6 + SELKIES_WAYLAND=true）',
           lang: 'bash',
-          code: `docker run -d --name selkies-cpu-v5 --shm-size=4g \\
+          code: `docker run -d --name selkies-wayland-v6 \\
+  --gpus all --shm-size=4g \\
+  -p 8080:8080 -p 2223:2223 \\
+  -e PASSWD="TestPassword123!" \\
+  -e SELKIES_BASIC_AUTH_USER="dio" \\
+  -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \\
+  -e SELKIES_WAYLAND="true" \\
+  -e SELKIES_MODE="websockets" \\
+  fritingo/robot-infra:selkies-v6`
+        },
+        {
+          title: 'EGL / KDE / VirtualGL 版（egl-v6）',
+          lang: 'bash',
+          code: `docker run -d --name egl-v6 \\
+  --gpus all --shm-size=4g \\
+  -p 8080:8080 -p 2222:2222 -p 2223:2223 -p 7448:7448 \\
+  -e PASSWD="TestPassword123!" \\
+  -e BASIC_AUTH_USER="dio" \\
+  -e BASIC_AUTH_PASSWORD="TestPassword123!" \\
+  -e SELKIES_DISABLE_INTERNAL_TURN="true" \\
+  fritingo/robot-infra:egl-v6`
+        },
+        {
+          title: '純 CPU 版最小啟動（免 GPU，自動降級軟體渲染）',
+          lang: 'bash',
+          code: `docker run -d --name selkies-cpu-v6 --shm-size=4g \\
   -p 8080:8080 -p 2223:2223 \\
   -e PASSWD="TestPassword123!" \\
   -e SELKIES_BASIC_AUTH_USER="alice" \\
@@ -719,7 +746,7 @@ docker run -d --name selkies-v5 \\
   -e NVIDIA_VISIBLE_DEVICES="void" \\
   -e NVIDIA_DRIVER_VERSION="none" \\
   -e LIBGL_ALWAYS_SOFTWARE="1" \\
-  fritingo/robot-infra:v5`
+  fritingo/robot-infra:selkies-v6`
         },
         {
           title: 'Docker Compose 含 Prometheus + Grafana 監控',
@@ -770,21 +797,27 @@ echo "192.168.1.108 dio.selkies.local alice.selkies.local" | sudo tee -a /etc/ho
       ],
       helm: [
         {
-          title: 'Helm 最小啟動（所有資源嚴格鎖定於 -n robotics）',
+          title: 'Helm 最小啟動（所有資源嚴格鎖定於 -n robotics，支援 --flavor 切換）',
           lang: 'bash',
           code: `# 1. 部署基礎設施層 (含認證版共用 Zenoh Hub)
 helm upgrade --install robotics-infra ./charts/robotics-infra \\
   -n robotics --create-namespace \\
   --set rosZenohHub.enabled=true
 
-# 2. 部署單一使用者 (Helm 版)
+# 2. 部署單一使用者 (charts/selkies-user v1.2.0 支援 selkies.flavor: auto|selkies|egl)
+./deploy/deploy.sh dio --flavor selkies
+# 或切換為 KDE + EGL + VirtualGL 版本：
+./deploy/deploy.sh dio --flavor egl
+
+# 或直接執行 helm upgrade --install：
 helm upgrade --install selkies-dio ./charts/selkies-user \\
-  -n robotics -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml`
+  -n robotics -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml \\
+  --set image.tag=selkies-v6`
         }
       ],
       kustomize: [
         {
-          title: 'Kustomize 最小啟動（GPU dio + 純 CPU alice 共存）',
+          title: 'Kustomize 最小啟動（GPU dio + 純 CPU alice 共存，可插拔 flavor-egl）',
           lang: 'bash',
           code: `# 1. 先部署基礎設施 (同上)
 helm upgrade --install robotics-infra ./charts/robotics-infra \\
@@ -794,22 +827,43 @@ helm upgrade --install robotics-infra ./charts/robotics-infra \\
 kubectl apply -k k8s/users/dio
 kubectl apply -k k8s/users/alice
 
+# (選配) 若需將特定使用者切換為 egl-v6，於 kustomization.yaml 加入 ../../components/flavor-egl
 # (備案) 若叢集無 Ingress Controller，可於 kustomization.yaml 啟用 ../../components/service-nodeport`
         }
       ],
       airgap: [
         {
-          title: '純內網離線（Air-Gapped）映像覆寫與匯入',
+          title: '方式 1 / 2：私有 Registry 覆寫與 containerd 離線匯入',
           lang: 'bash',
           code: `# 方式 1：於 k8s/users/<user>/kustomization.yaml 使用原生 images: 覆寫為私有 Registry
 # images:
 #   - name: docker.io/fritingo/robot-infra
 #     newName: registry.local/robotics/robot-infra
-#     newTag: v5
+#     newTag: selkies-v6
 
 # 方式 2：無 Registry 時直接打包匯入節點 containerd
-docker save fritingo/robot-infra:v5 -o robot-infra-v5.tar
-sudo ctr -n k8s.io images import robot-infra-v5.tar`
+docker save fritingo/robot-infra:selkies-v6 -o robot-infra-selkies-v6.tar
+sudo ctr -n k8s.io images import robot-infra-selkies-v6.tar`
+        },
+        {
+          title: '方式 3（v6 新增）：Base64 分塊映像拉取、SHA256 校驗與離線還原',
+          lang: 'bash',
+          code: `# 適用單檔有大小限制之受限內網（selkies-v6: 00..02；egl-v6: 00..07）
+# 範例：還原 fritingo/robot-infra:selkies-v6（3 塊，每塊 800M）
+mkdir -p b64_restore && cd b64_restore
+for i in 00 01 02; do
+  docker pull fritingo/robot-infra:selkies-v6_\${i}
+  cid=$(docker create fritingo/robot-infra:selkies-v6_\${i})
+  docker cp "\${cid}:/opt/data/selkies_v6_\${i}.b64" .
+  docker rm "\${cid}"
+done
+cat selkies_v6_*.b64 | base64 -d > selkies-v6.tar
+echo "ae58ac79ee23939f8c693b8961c10ff9dedf0e1144521f2643baec8431e9a1d6  selkies-v6.tar" | sha256sum -c -
+docker load -i selkies-v6.tar
+
+# egl-v6 對應 8 塊（00..07），完整 tar SHA256：
+# 3738b360361d109b2dc754f7d36b1bac5c24423f25830c942e6ad386bfdf2f8b
+# 自行重切與推送工具：./scripts/split-push-b64.sh`
         }
       ]
     };
@@ -825,13 +879,14 @@ sudo ctr -n k8s.io images import robot-infra-v5.tar`
       { module: 'Kustomize 共用基底', files: 'k8s/base/{deployment,pvc,service,ingress}.yaml', scope: '指定 Namespace', desc: '通用 nvidia.com/gpu: 1 + gpu.capability/rtx-gfx' },
       { module: 'AppArmor 放行 UserNS', files: 'k8s/components/apparmor-unconfined/', scope: '單一使用者 Pod', desc: 'Ubuntu 24.04 必開（dio、alice 已啟用）' },
       { module: '跨 Pod ROS 2 Hub 注入', files: 'k8s/components/cross-pod-ros/', scope: '單一使用者 Pod', desc: '注入 ws://robotics-infra-zenoh-hub:7448' },
+      { module: 'EGL / KDE 版本切換積木', files: 'k8s/components/flavor-egl/', scope: '單一使用者 Pod', desc: '切換至 egl-v6（NGINX_PORT=8080 / SELKIES_PORT=8081 / tcpSocket 探針）' },
       { module: '純 CPU 模式（無 GPU）', files: 'k8s/components/gpu-none/', scope: '單一使用者 Pod', desc: '移除 GPU 與 gfx 標籤，啟用軟體渲染' },
       { module: 'RTX PRO 6000 MIG 切片', files: 'k8s/components/gpu-mig-1g-24gb-gfx/, k8s/components/gpu-mig-2g-48gb-gfx/', scope: '單一使用者 Pod', desc: '切換為 1g.24gb.gfx 或 2g.48gb.gfx' },
       { module: 'PRO 6000 節點鎖定', files: 'k8s/components/node-pin-pro6000/', scope: '單一使用者 Pod', desc: '多卡混部排除 H200/H100/A100/B300' },
       { module: '動態 NodePort 備案', files: 'k8s/components/service-nodeport/', scope: '單一使用者 Svc', desc: '無 Ingress 環境測試用' },
       { module: '客製 Seccomp / TUN / 監控', files: 'k8s/components/seccomp-podman-localhost/, k8s/components/smarter-device-tun/, k8s/components/monitoring/', scope: '單一使用者 Pod', desc: '依生產資安與監控需求按需啟用' },
       { module: '純 TCP WebSockets / Isaac', files: 'k8s/components/transport-websockets/, k8s/components/shared-isaac-sim/', scope: '單一使用者 Pod', desc: '封鎖 UDP 或掛載唯讀 Isaac Sim 6.2' },
-      { module: '使用者生命週期 CLI', files: 'deploy/manage-user.sh, deploy/verify-helm-namespace-scope.sh', scope: '本機維運腳本', desc: 'preflight / create / apply / hibernate / wake' }
+      { module: '使用者生命週期 CLI', files: 'deploy/manage-user.sh, deploy/deploy.sh, deploy/verify-helm-namespace-scope.sh', scope: '本機維運腳本', desc: 'preflight / create / apply / hibernate / wake 與 --flavor 切換' }
     ];
 
     const OPS_TABS = [
@@ -862,12 +917,13 @@ kubectl exec -it -n robotics "$DIO_POD" -- bash
 kubectl logs -n robotics "$DIO_POD" --tail=50
 kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_" | sort
 
-# 4. 單人零中斷生命週期管理
+# 4. 單人零中斷生命週期管理與雙版本部署
 ./deploy/manage-user.sh preflight
 ./deploy/manage-user.sh create bob --udp-port 50003
 ./deploy/manage-user.sh apply bob
 ./deploy/manage-user.sh hibernate bob
-./deploy/manage-user.sh wake bob`
+./deploy/manage-user.sh wake bob
+./deploy/deploy.sh dio --flavor selkies   # 或 --flavor egl`
           }
         ]
       },
@@ -958,8 +1014,13 @@ mig-podman run --rm docker.io/library/ros:jazzy-ros-base \\
 mig-podman run --rm docker.io/library/ros:jazzy-ros-base \\
   bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic pub -r 2 --times 12 /shared/from_podman std_msgs/msg/String "{data: \\"hello from podman\\"}"'
 
-# (註) v4 舊映像請手動加 --pid=host --cgroups=no-conmon；v5 映像已內建自動偵測。
-# (註) 不可使用 --device ://nvidia.com (非法語法)，請一律使用 mig-podman。`
+# (註) v5/v6 映像已內建自動偵測，不需手動補 --pid=host --cgroups=no-conmon。
+# (註) 不可使用 --device ://nvidia.com (非法語法)，請一律使用 mig-podman。
+
+# 4. 容器內啟動 Blender 4.5.17 + MCP 2.4.1（v6 預裝）
+blender-mcp-launch --port 9876
+# 或以獨立 MCP Server stdio 啟動：
+blender-mcp-launch --mcp-server`
           }
         ]
       }
@@ -1265,9 +1326,16 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
       {
         id: 17,
         cat: '網路與 Ingress',
-        title: '17. v5 鍵盤 keyup 卡鍵（無限輸入）與切換 :egl 雙版本 Helm 部署對齊',
-        cause: '部分瀏覽器/鍵盤組合下單一版本易出現 keyup 遺失；而切換至原生 KDE + selkies-gstreamer 的 :egl 時，nginx (:8080) 與內部 selkies-gstreamer (:8081) 埠號、內部 turnserver 及無 GPU 降級行為與 :selkies 不同。',
+        title: '17. 切換 :egl-v6 雙版本時，8080/8081 埠號、內部 TURN 與無 GPU 降級對齊',
+        cause: '原生 KDE + selkies-gstreamer 的 :egl-v6 以 nginx (:8080) 反代內部 selkies-gstreamer (:8081)，其健康探針、內部 turnserver 與無 GPU 編碼器行為與 :selkies-v6 不同。',
         fix: 'docker/Dockerfile.egl 與 scripts/patch-egl-entrypoint.py 預設隔離 NGINX_PORT=8080 / SELKIES_PORT=8081、免認證 /api/health 回 200、支援 SELKIES_DISABLE_INTERNAL_TURN=true 與無 GPU 自動降級 x264enc；charts/selkies-user v1.2.0 新增 selkies.flavor: "auto" 與 ./deploy/deploy.sh <user> --flavor egl|selkies。'
+      },
+      {
+        id: 18,
+        cat: '網路與 Ingress',
+        title: '18. 瀏覽器鍵盤 keyup 遺失造成無限重複輸入（卡鍵）與 Wayland 桌面切換',
+        cause: '跨瀏覽器切換視窗、IME 拼音輸入或高延遲網路下若遺失單次 keyup 事件，X11 autorepeat 會持續送出重複按鍵。',
+        fix: 'v6 透過 scripts/patch-selkies-input.py 實作 3 層防卡鍵保護：(1) Xvfb -r 關閉伺服器端 autorepeat；(2) input_handler.py 追蹤 keysym/keymap 並提供即時釋放；(3) selkies-core.js 於 window blur / visibilitychange / IME 狀態強制清空殘留按鍵；另可設定 SELKIES_WAYLAND=true 切換至 Wayland labwc + xwayland。'
       }
     ];
 
@@ -1276,13 +1344,21 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
       { name: 'RMW_IMPLEMENTATION', def: 'rmw_fastrtps_cpp', cat: 'ROS 2 & DDS', desc: '預設 Fast DDS，與官方 ros:jazzy-ros-base 原生互通。' },
       { name: 'ROS_AUTOMATIC_DISCOVERY_RANGE', def: 'LOCALHOST', cat: 'ROS 2 & DDS', desc: '限制 ROS 2 探索僅限本機 lo。' },
       { name: 'FASTDDS_DEFAULT_PROFILES_FILE', def: '/etc/ros/fastdds.xml', cat: 'ROS 2 & DDS', desc: '硬鎖 UDPv4 僅限 127.0.0.1 + SHM，物理封鎖 eth0 多播。' },
+      { name: 'CYCLONEDDS_URI', def: 'file:///etc/ros/cyclonedds.xml', cat: 'ROS 2 & DDS', desc: '相容設定與 zenoh-bridge-ros2dds 參考之 loopback 設定檔。' },
       { name: 'ROS_BRIDGE_HUB_ENDPOINT', def: 'ws://robotics-infra-zenoh-hub:7448', cat: 'Zenoh Hub', desc: '指向同 Namespace 認證 Zenoh Hub 代理。' },
-      { name: 'SELKIES_MODE', def: 'webrtc', cat: 'Selkies', desc: '可選 webrtc 或 websockets（SELKIES_ENABLE_DUAL_MODE=true）。' },
-      { name: 'SELKIES_WEBRTC_UDP_MUX_PORT', def: '50001', cat: 'Selkies', desc: '每位使用者唯一 UDP Mux 埠（須與 hostPort 一致）。' },
-      { name: 'networkPolicy.enabled', def: 'false', cat: 'K8s & GPU', desc: '選配租戶隔離 NetworkPolicy（Calico/Cilium 可開 true）。' },
       { name: 'rosZenohHub.enabled', def: 'false', cat: 'Zenoh Hub', desc: '啟用叢集共用跨 Pod Zenoh Hub（佔 0 GPU）。' },
       { name: 'rosZenohHub.auth.enabled', def: 'true', cat: 'Zenoh Hub', desc: '關閉裸 7447，強制 :7448 Basic Auth 驗證。' },
-      { name: 'gpu.resourceName', def: 'nvidia.com/gpu', cat: 'K8s & GPU', desc: '通用整卡；RTX PRO 6000 MIG 可改為 nvidia.com/mig-1g.24gb.gfx。' }
+      { name: 'SELKIES_MODE', def: 'webrtc', cat: 'Selkies', desc: '可選 webrtc 或 websockets（SELKIES_ENABLE_DUAL_MODE=true）。' },
+      { name: 'SELKIES_WEBRTC_UDP_MUX_PORT', def: '50001', cat: 'Selkies', desc: '每位使用者唯一 UDP Mux 埠（須與 hostPort 一致）。' },
+      { name: 'SELKIES_WAYLAND', def: 'false', cat: 'Selkies', desc: '設為 true 時啟動 Wayland labwc + xwayland 桌面（selkies-v6）。' },
+      { name: 'SELKIES_SESSION', def: 'xfce', cat: 'Selkies', desc: '桌面階段類型，啟用 Wayland 時改為 labwc。' },
+      { name: 'NGINX_PORT / SELKIES_PORT', def: '8080 / 8081', cat: 'Selkies', desc: 'egl-v6 隔離 nginx 對外 8080 與內部 selkies-gstreamer 8081。' },
+      { name: 'BASIC_AUTH_USER / PASSWORD', def: '(Secret 注入)', cat: 'Selkies', desc: 'egl-v6 nginx Basic Auth（selkies-v6 對應 SELKIES_BASIC_AUTH_*）。' },
+      { name: 'SELKIES_DISABLE_INTERNAL_TURN', def: 'true', cat: 'Selkies', desc: 'egl-v6 關閉容器內建 turnserver，改走叢集統一網路策略。' },
+      { name: 'selkies.flavor', def: 'auto', cat: 'K8s & GPU', desc: 'charts/selkies-user v1.2.0 依 image.tag 自動判斷 selkies 或 egl。' },
+      { name: 'networkPolicy.enabled', def: 'false', cat: 'K8s & GPU', desc: '選配租戶隔離 NetworkPolicy（Calico/Cilium 可開 true）。' },
+      { name: 'gpu.resourceName', def: 'nvidia.com/gpu', cat: 'K8s & GPU', desc: '通用整卡；RTX PRO 6000 MIG 可改為 nvidia.com/mig-1g.24gb.gfx。' },
+      { name: 'BLENDER_MCP_PORT', def: '9876', cat: 'Blender & MCP', desc: 'Blender 4.5.17 內建 mcp-for-blender 2.4.1 本機 TCP Socket 埠。' }
     ];
 
     const SECURITY_METRICS = [
@@ -1294,25 +1370,45 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
 
     const PROJECT_FOLDERS = [
       {
+        id: 'docker',
+        name: 'docker/',
+        layer: '容器映像建置',
+        icon: 'box',
+        color: 'var(--accent)',
+        badge: 'v6 雙版本 Dockerfile 定義',
+        summary: '統一維護 v6 雙版本容器映像建置定義（selkies-v6 輕量高效版與 egl-v6 KDE + VirtualGL 版），皆內建 ROS 2 Jazzy、MoveIt 2、Blender 4.5.17 + MCP 2.4.1 與 3 層防卡鍵保護。',
+        files: [
+          'docker/Dockerfile.selkies：selkies-v6（ubuntu:24.04 + XFCE4 / Wayland labwc + Selkies v2.2.1 + NVIDIA Vulkan/EGL ICD + Blender 4.5.17 + MCP 2.4.1）',
+          'docker/Dockerfile.egl：egl-v6（nvidia-egl-desktop:24.04 KDE + selkies-gstreamer + VirtualGL + nginx 8080/8081 隔離 + Blender 4.5.17 + MCP 2.4.1）'
+        ],
+        howToUse: '務必啟用 DOCKER_BUILDKIT=1 執行 docker build（避免 legacy builder 吞掉 heredoc），或拉取已推送之 fritingo/robot-infra:selkies-v6 / egl-v6。',
+        exampleCmd: `DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.selkies -t fritingo/robot-infra:selkies-v6 .
+DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.egl -t fritingo/robot-infra:egl-v6 .`,
+        toggles: [
+          { key: 'Dockerfile.selkies vs Dockerfile.egl', def: '雙版本共存', how: '依工作負載選擇輕量全能 selkies-v6 或 KDE + VirtualGL egl-v6' },
+          { key: 'DOCKER_BUILDKIT=1', def: '必須啟用', how: '確保 BuildKit 執行，避免 0-byte 99-robotics-env.sh 問題' }
+        ]
+      },
+      {
         id: 'charts',
         name: 'charts/',
         layer: 'K8s 部署與維運',
         icon: 'package',
         color: 'var(--accent)',
         badge: '3 個 Helm Charts · 0 Cluster-Scoped',
-        summary: 'Kubernetes 基礎設施層與全 Helm 版工作區部署模板，所有資源嚴格鎖定於單一指定 Namespace。',
+        summary: 'Kubernetes 基礎設施層與全 Helm 版工作區部署模板（selkies-user v1.2.0 支援 selkies.flavor: auto），所有資源嚴格鎖定於單一指定 Namespace。',
         files: [
           'robotics-infra/：Chart.yaml、values.yaml、files/（grafana-dashboard-robot-infra-v3.json、podman-rootless-seccomp.json、robot_metrics_exporter.py）、templates/（rtc-configmap、limitrange、resourcequota、networkpolicy、zenoh-hub-*、monitoring-*、coturn-*）',
-          'selkies-user/：Chart.yaml、values.yaml、templates/（deployment、ingress、pvc、rtc-configmap、service、user-secret）',
+          'selkies-user/（v1.2.0）：Chart.yaml、values.yaml、templates/（deployment、ingress、pvc、rtc-configmap、service、user-secret），支援 selkies.flavor: auto|selkies|egl',
           'coturn-infra/：Chart.yaml、values.yaml、templates/（coturn-configmap、coturn-deployment、turn-secret）'
         ],
         howToUse: '透過 helm upgrade --install 搭配對應 values.yaml 或 --set 參數部署至指定 Namespace（例如 -n robotics）；部署前可用 deploy/verify-helm-namespace-scope.sh 稽核隔離範圍。',
         exampleCmd: `# 部署基礎設施層並開啟認證 Zenoh Hub
-helm upgrade --install robotics-infra ./charts/robotics-infra \
+helm upgrade --install robotics-infra ./charts/robotics-infra \\
   -n robotics --create-namespace --set rosZenohHub.enabled=true
 
-# 部署單一使用者工作區（全 Helm 版）
-helm upgrade --install selkies-dio ./charts/selkies-user \
+# 部署單一使用者工作區（全 Helm 版，支援 --set image.tag=selkies-v6 或 egl-v6）
+helm upgrade --install selkies-dio ./charts/selkies-user \\
   -n robotics -f deploy/shared-defaults.yaml -f deploy/users/dio.yaml`,
         toggles: [
           { key: 'robotics-infra: airGapRtcConfig.enabled', def: 'true', how: '開啟／關閉離線 RTC ConfigMap（禁止連外網 STUN）' },
@@ -1320,10 +1416,10 @@ helm upgrade --install selkies-dio ./charts/selkies-user \
           { key: 'robotics-infra: limitRange.enabled / resourceQuota.enabled', def: 'true / false', how: '控制 Namespace 預設資源上下限與總配額' },
           { key: 'robotics-infra: rosZenohHub.enabled / auth.enabled', def: 'false / true', how: '啟用 0 GPU 共用 Zenoh Hub，並強制 :7448 Basic Auth' },
           { key: 'robotics-infra: coturn.enabled / monitoring.serviceMonitor.enabled', def: 'false / false', how: '按需開啟內建 Coturn 中繼或 Prometheus Operator CR' },
+          { key: 'selkies-user: selkies.flavor', def: 'auto', how: '自動依 image.tag 切換 selkies / egl 埠號、Basic Auth 與探針' },
           { key: 'selkies-user: user.enabled', def: 'true', how: '設為 false 可停用／休眠該使用者 Pod（保留 PVC）' },
           { key: 'selkies-user: transport.mode', def: 'webrtc-udp-mux', how: '可切換 webrtc-udp-mux / webrtc-coturn / websockets' },
-          { key: 'selkies-user: ssh.enabled / rosBridge.enabled / gpu.enabled / podman.enabled / monitoring.enabled', def: 'true / true / true / false / false', how: '個別開關單一使用者的 SSH、ROS 橋接、GPU、Podman 與監控' },
-          { key: 'selkies-user: storage.personalPvc / sharedIsaacPvc / sharedIsaacAssetsPvc', def: 'true / false / false', how: '控制個人工作區 PVC 與唯讀共用 Isaac Sim PVC 掛載' }
+          { key: 'selkies-user: ssh.enabled / rosBridge.enabled / gpu.enabled / podman.enabled / monitoring.enabled', def: 'true / true / true / false / false', how: '個別開關單一使用者的 SSH、ROS 橋接、GPU、Podman 與監控' }
         ]
       },
       {
@@ -1332,11 +1428,11 @@ helm upgrade --install selkies-dio ./charts/selkies-user \
         layer: 'K8s 部署與維運',
         icon: 'layers',
         color: 'var(--indigo)',
-        badge: '免 Helm · 12 個可插拔 Kustomize 積木',
-        summary: '純 kubectl apply -k 的使用者層與共用地基部署定義，透過 base/ 搭配 12 個 components/ 積木自由拼裝功能。',
+        badge: '免 Helm · 13 個可插拔 Kustomize 積木',
+        summary: '純 kubectl apply -k 的使用者層與共用地基部署定義，透過 base/ 搭配 13 個 components/ 積木（含 flavor-egl）自由拼裝功能。',
         files: [
           'base/：共用核心 Deployment、PVC、Service、Ingress 基底（預設 nvidia.com/gpu: 1 + gpu.capability/rtx-gfx）',
-          'components/（12 個可插拔積木）：apparmor-unconfined、cross-pod-ros、gpu-mig-1g-24gb-gfx、gpu-mig-2g-48gb-gfx、gpu-none、monitoring、node-pin-pro6000、seccomp-podman-localhost、service-nodeport、shared-isaac-sim、smarter-device-tun、transport-websockets',
+          'components/（13 個可插拔積木）：apparmor-unconfined、cross-pod-ros、flavor-egl、gpu-mig-1g-24gb-gfx、gpu-mig-2g-48gb-gfx、gpu-none、monitoring、node-pin-pro6000、seccomp-podman-localhost、service-nodeport、shared-isaac-sim、smarter-device-tun、transport-websockets',
           'users/（各使用者專屬 overlay，如 dio、alice）、shared/、coturn/'
         ],
         howToUse: '編輯 k8s/users/<user>/kustomization.yaml 組合所需 components，先用 kubectl kustomize 預覽輸出，再執行 kubectl apply -k 套用。',
@@ -1346,9 +1442,9 @@ kubectl apply -k k8s/users/dio
 kubectl apply -k k8s/users/alice`,
         toggles: [
           { key: 'components: 加入／移除 ../../components/<積木名>', def: '依使用者配置', how: '在 k8s/users/<user>/kustomization.yaml 增刪積木即可即時開啟或關閉對應功能' },
+          { key: 'flavor-egl', def: '未掛載（預設 selkies）', how: '加入 ../../components/flavor-egl 即切換為 egl-v6（8080/8081 + tcpSocket 探針）' },
           { key: 'gpu-none vs gpu-mig-1g-24gb-gfx / 2g-48gb-gfx', def: '整卡 GPU', how: '切換純 CPU 軟體渲染或 RTX PRO 6000 MIG 切片' },
-          { key: 'cross-pod-ros / apparmor-unconfined / transport-websockets', def: '按需啟用', how: '分別控制 Zenoh 跨 Pod 注入、Ubuntu 24.04 UserNS 放行與純 TCP WebSockets 模式' },
-          { key: 'service-nodeport / monitoring / shared-isaac-sim', def: '按需啟用', how: '無 Ingress 備案、開啟 Prometheus 指標或掛載唯讀共用 Isaac Sim PVC' }
+          { key: 'cross-pod-ros / apparmor-unconfined / transport-websockets', def: '按需啟用', how: '分別控制 Zenoh 跨 Pod 注入、Ubuntu 24.04 UserNS 放行與純 TCP WebSockets 模式' }
         ]
       },
       {
@@ -1357,23 +1453,24 @@ kubectl apply -k k8s/users/alice`,
         layer: 'K8s 部署與維運',
         icon: 'terminal',
         color: 'var(--emerald)',
-        badge: '使用者生命週期 CLI 與稽核工具',
-        summary: '集中放置維運自動化腳本、Helm 共用預設值、使用者 YAML 與 NVIDIA RTX PRO 6000 MIG 安全切分工具。',
+        badge: '使用者生命週期 CLI 與雙版本部署',
+        summary: '集中放置維運自動化腳本、雙版本 Flavor 覆寫檔、Helm 共用預設值、使用者 YAML 與 NVIDIA RTX PRO 6000 MIG 安全切分工具。',
         files: [
           'manage-user.sh：單人零中斷生命週期管理 CLI（preflight / create / apply / hibernate / wake / status）',
+          'deploy.sh：支援 ./deploy/deploy.sh <user> --flavor selkies|egl 快速切換雙映像部署',
+          'flavors/：selkies.yaml、egl.yaml（雙版本 Helm 覆寫值）',
           'verify-helm-namespace-scope.sh：一鍵稽核 3 個 Helm Chart 是否為 0 Cluster-Scoped',
-          'deploy.sh、shared-defaults.yaml、users/（alice.yaml、dio.yaml）',
-          'gpu-operator/：apply-pro6000-mig-safe.sh、custom-mig-parted-config.yaml'
+          'shared-defaults.yaml、users/（alice.yaml、dio.yaml）、gpu-operator/（apply-pro6000-mig-safe.sh、custom-mig-parted-config.yaml）'
         ],
-        howToUse: '於宿主機或維運端直接執行 manage-user.sh 管理個別開發者工作區，或執行 verify-helm-namespace-scope.sh 驗證 Helm 隔離性。',
+        howToUse: '於宿主機或維運端執行 manage-user.sh 管理生命週期，或以 deploy.sh --flavor 切換映像版本，並用 verify-helm-namespace-scope.sh 驗證隔離性。',
         exampleCmd: `./deploy/manage-user.sh preflight
-./deploy/manage-user.sh create bob --udp-port 50003 --domain 13
-./deploy/manage-user.sh apply bob --dry-run
+./deploy/manage-user.sh create bob --udp-port 50003
+./deploy/deploy.sh bob --flavor selkies
 ./deploy/manage-user.sh hibernate bob   # replicas=0 釋放 GPU 並保留 PVC
 ./deploy/manage-user.sh wake bob        # 喚醒工作區`,
         toggles: [
-          { key: 'manage-user.sh hibernate <user> / wake <user>', def: '運行中', how: '透過 replicas=0 / 1 切換工作區休眠（釋放 GPU/MIG 切片但保留 PVC）與喚醒' },
-          { key: '--dry-run / --allow-demo-password / --mig 1g.24gb', def: 'CLI 旗標', how: '於 create / apply 階段控制預檢試跑、測試密碼放行與 MIG 切片規格' }
+          { key: 'deploy.sh <user> --flavor selkies|egl', def: 'selkies', how: '快速切換使用者部署的映像與探針配置' },
+          { key: 'manage-user.sh hibernate <user> / wake <user>', def: '運行中', how: '透過 replicas=0 / 1 切換工作區休眠（釋放 GPU/MIG 切片但保留 PVC）與喚醒' }
         ]
       },
       {
@@ -1382,21 +1479,22 @@ kubectl apply -k k8s/users/alice`,
         layer: '容器內設定與服務',
         icon: 'settings',
         color: 'var(--amber)',
-        badge: '7 個系統與 DDS 設定檔',
-        summary: '存放容器內 ROS 2 DDS 隔離設定、Rootless Podman 引擎設定與 XFCE4 桌面視窗設定。',
+        badge: '系統環境、DDS、Podman 與 Wayland 設定',
+        summary: '存放四入口環境變數檔、ROS 2 DDS 隔離設定、Rootless Podman 引擎設定、XFCE4 與 Wayland labwc 桌面組態。',
         files: [
-          'fastdds.xml：V5 預設 Fast DDS 設定，硬鎖 UDPv4 127.0.0.1 + SHM，物理封鎖 eth0 多播',
-          'cyclonedds.xml：CycloneDDS 設定檔（保留供相容切換）',
+          '99-robotics-env.sh：整合四種 Shell 入口（含非互動式 SSH BASH_ENV）與 selkies-*/Xauthority 自動偵測',
+          'fastdds.xml：預設 Fast DDS 設定，硬鎖 UDPv4 127.0.0.1 + SHM，物理封鎖 eth0 多播',
+          'cyclonedds.xml：CycloneDDS 設定檔（保留供相容與 zenoh-bridge-ros2dds 參考）',
           'containers.conf、storage.conf、registries.conf：Rootless Podman overlay、ignore_chown_errors 與內網 Registry 設定',
-          'xfwm4.conf、xfwm4.xml：XFCE4 視窗管理員預設組態'
+          'xfwm4.conf、xfwm4.xml、labwc/：XFCE4 與 Wayland labwc 視窗管理員組態'
         ],
-        howToUse: '由 Dockerfile 建置階段複製至映像對應路徑（如 /etc/ros/fastdds.xml）；執行期可透過環境變數或 K8s ConfigMap 掛載覆寫。',
-        exampleCmd: `# 檢查容器內生效的 Fast DDS 隔離設定路徑
-echo "$RMW_IMPLEMENTATION | $FASTDDS_DEFAULT_PROFILES_FILE"
+        howToUse: '由 Dockerfile 建置階段複製至映像對應路徑（如 /etc/ros/fastdds.xml、/etc/profile.d/99-robotics-env.sh）；執行期可透過環境變數或 ConfigMap 覆寫。',
+        exampleCmd: `# 檢查容器內生效的 Fast DDS 隔離設定與環境變數
+echo "$RMW_IMPLEMENTATION | $FASTDDS_DEFAULT_PROFILES_FILE | $BASH_ENV"
 cat /etc/ros/fastdds.xml`,
         toggles: [
           { key: 'FASTDDS_DEFAULT_PROFILES_FILE', def: '/etc/ros/fastdds.xml', how: '指向 fastdds.xml 即啟用本機 127.0.0.1 隔離；可透過掛載自訂 XML 覆寫' },
-          { key: 'RMW_IMPLEMENTATION', def: 'rmw_fastrtps_cpp', how: '預設使用 Fast DDS，若需切換可改為其他 RMW 實作' },
+          { key: 'SELKIES_WAYLAND=true', def: 'false (XFCE4)', how: '啟用 config/labwc/ Wayland 視窗管理員組態' },
           { key: 'registries.conf', def: '映像內建', how: '可覆寫短名稱搜尋與私有 Harbor / Registry 鏡像規則' }
         ]
       },
@@ -1406,25 +1504,24 @@ cat /etc/ros/fastdds.xml`,
         layer: '容器內設定與服務',
         icon: 'file-code',
         color: 'var(--accent)',
-        badge: '8 個啟動與內建工具腳本',
-        summary: '負責容器啟動初始化、權限自動修復、Selkies／SSHD／Zenoh 認證代理啟動，以及容器內開發者可直接呼叫的 CLI 工具。',
+        badge: '14 個啟動、防卡鍵、Blender MCP 與離線工具腳本',
+        summary: '負責容器啟動初始化、權限修復、3 層鍵盤防卡鍵修補、EGL 入口修補、Blender 4.5.17 + MCP 2.4.1 安裝啟動、Base64 離線分塊打包以及內建開發者 CLI 工具。',
         files: [
-          'entrypoint.sh：建立 /run/sshd、/tmp/.X11-unix、/tmp/runtime-ubuntu，依 PASSWD 設定 ubuntu 密碼並移交 supervisord',
-          'init-perms.sh：自動遞迴修正掛載第二 PVC 導致的 .local / .local/share / .local/state 權限問題',
-          'start-selkies.sh、start-sshd.sh、zenoh-ws-auth-proxy.py：串流桌面、Rootless OpenSSH 與 Zenoh Basic Auth 代理啟動腳本',
+          'entrypoint.sh、init-perms.sh、start-desktop.sh、start-selkies.sh、start-sshd.sh、zenoh-ws-auth-proxy.py：容器初始化與核心背景服務啟動',
+          'patch-selkies-input.py、patch-egl-entrypoint.py：3 層鍵盤防卡鍵修補與 egl-v6 8080/8081/無 GPU 降級修補',
+          'install-blender-mcp.sh、blender-mcp-launch：v6 預裝 Node.js 22.23.5 + Blender 4.5.17 + mcp-for-blender 2.4.1 與一鍵啟動器',
+          'split-push-b64.sh：將大型映像 tar 切分為 800M Base64 busybox 映像並推送至 Docker Hub',
           'mig-podman、ros-bridge、launch-isaac-sim：開發者於容器終端機直接使用的核心工具'
         ],
-        howToUse: '由 Dockerfile 打包並透過 supervisord 自動執行；開發者可在容器內直接呼叫 mig-podman、ros-bridge 與 launch-isaac-sim。',
-        exampleCmd: `# 容器內啟動跨 Pod 授權橋接與檢視狀態
+        howToUse: '由 Dockerfile 打包並透過 supervisord 自動執行；開發者可在容器內直接呼叫 mig-podman、ros-bridge、launch-isaac-sim 與 blender-mcp-launch。',
+        exampleCmd: `# 容器內啟動跨 Pod 授權橋接、無特權 Podman 與 Blender MCP
 ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
-ros-bridge status
-
-# 容器內無特權執行官方 ROS 2 映像並直通 GPU
-mig-podman run --rm docker.io/library/ros:jazzy-ros-base nvidia-smi`,
+mig-podman run --rm docker.io/library/ros:jazzy-ros-base nvidia-smi
+blender-mcp-launch --port 9876`,
         toggles: [
-          { key: 'PASSWD（entrypoint.sh）', def: '由 Secret 注入', how: '有設定時自動更新容器內 ubuntu 帳號密碼' },
+          { key: 'SELKIES_WAYLAND=true（start-desktop.sh）', def: 'false', how: '由啟動腳本切換 X11 XFCE4 與 Wayland labwc + xwayland' },
           { key: 'ros-bridge hub / stop', def: '預設未開啟跨 Pod 橋接', how: '手動執行 ros-bridge hub 搭配 --allow 開啟跨 Pod 白名單互通，未開即完全隔離' },
-          { key: 'SELKIES_MODE / SELKIES_ENABLE_DUAL_MODE', def: 'webrtc / true', how: '由 start-selkies.sh 讀取，切換 WebRTC 或純 WebSockets 傳輸模式' }
+          { key: 'blender-mcp-launch [--port 9876 | --mcp-server]', def: '9876', how: '控制 Blender MCP Socket 埠或獨立 stdio MCP Server 模式' }
         ]
       },
       {
@@ -1433,21 +1530,22 @@ mig-podman run --rm docker.io/library/ros:jazzy-ros-base nvidia-smi`,
         layer: '容器內設定與服務',
         icon: 'activity',
         color: 'var(--indigo)',
-        badge: '7 項背景服務託管設定',
-        summary: '定義容器內所有常駐背景行程，由 entrypoint.sh 啟動 supervisord 統一監控、重啟與收集日誌。',
+        badge: '背景服務託管與非 Root RPC 設定',
+        summary: '定義容器內所有常駐背景行程，由 entrypoint.sh 啟動 supervisord 統一監控、重啟與收集日誌（含修正後的 supervisord-nonroot.conf）。',
         files: [
+          'supervisord-nonroot.conf：修正 rpcinterface_factory 之非 Root 主組態',
           'init-perms.conf：啟動前先執行 PVC 權限修正',
-          'desktop.conf、selkies.conf：X11 / XFCE4 桌面與 Selkies v2.2.1 串流服務',
+          'desktop.conf、selkies.conf：X11/Wayland 桌面與 Selkies v2.2.1 串流服務',
           'sshd.conf、ssh-ws.conf：Rootless OpenSSH (:2222) 與 WebSocket SSH 代理 (:2223)',
-          'zenohd.conf、zenoh-ws.conf：Zenoh Router 與認證版 WebSocket 代理'
+          'zenohd.conf、zenoh-ws.conf：Zenoh Router（預設 autostart=false）與認證版 WebSocket 代理'
         ],
-        howToUse: '容器啟動時自動透過 exec /usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf 載入；維運時可用 supervisorctl 檢視或單獨重啟任一服務。',
+        howToUse: '容器啟動時自動透過 supervisord 載入；維運時可用 supervisorctl 檢視或單獨重啟任一服務。',
         exampleCmd: `# 檢視所有託管服務狀態，或手動停用／重啟單一服務
 supervisorctl status
 supervisorctl restart selkies
 supervisorctl stop ssh-ws`,
         toggles: [
-          { key: '各 *.conf 內的 autostart=true / false', def: '依設定檔定義', how: '修改設定或覆寫 conf 可決定該服務是否隨容器自動啟動' },
+          { key: '各 *.conf 內的 autostart=true / false', def: '依設定檔定義', how: '修改設定或覆寫 conf 可決定該服務是否隨容器自動啟動（zenohd 預設 false）' },
           { key: 'supervisorctl start / stop <service>', def: '運行期即時控制', how: '不重啟整個 Pod 即可動態開啟或關閉單一背景服務（如 selkies、sshd、ssh-ws）' }
         ]
       },
@@ -1461,15 +1559,13 @@ supervisorctl stop ssh-ws`,
         summary: '提供獨立於 K8s 之外（Docker Compose）的完整監控堆疊，收集並視覺化機器人工作區資源與系統效能指標。',
         files: [
           'docker-compose.yml：一鍵啟動 Selkies + Prometheus (:9090) + Grafana (:3000)',
-          'exporter/：自訂指標 Exporter 程式碼與設定',
-          'prometheus/：Prometheus 抓取規則與設定',
-          'grafana/：預設儀表板（Dashboard）與資料來源設定'
+          'exporter/robot_metrics_exporter.py：自訂指標 Exporter（Port 9108）',
+          'prometheus/prometheus.yml、alerts.yml：Prometheus 抓取規則與告警定義',
+          'grafana/dashboards/robot-infra-v3.json、provisioning/：預設儀表板與資料來源'
         ],
         howToUse: '本機測試時直接以 docker compose 啟動整套監控；若在 K8s 環境則改用 charts/robotics-infra 與 k8s/components/monitoring。',
         exampleCmd: `# 啟動獨立監控堆疊（Grafana :3000 / Prometheus :9090）
 docker compose -f monitoring/docker-compose.yml up -d
-
-# 關閉並移除監控容器
 docker compose -f monitoring/docker-compose.yml down`,
         toggles: [
           { key: 'docker compose up -d / down', def: '手動啟停', how: '單機環境直接啟停整套 Prometheus + Grafana 監控堆疊' },
@@ -1485,8 +1581,7 @@ docker compose -f monitoring/docker-compose.yml down`,
         badge: '氣隙內網選配 TURN/STUN 中繼',
         summary: '供純內網（Air-Gapped）環境自行建置修補版 Coturn 4.6.2 映像檔（基於最新 alpine:latest 多階段編譯並保留原本 entrypoint）。',
         files: [
-          'docker/Dockerfile.egl：EGL 映像（nvidia-egl-desktop:24.04 KDE + selkies-gstreamer + nginx）',
-          'docker/Dockerfile.selkies：Selkies 映像（ubuntu:24.04 + XFCE + 官方 Selkies v2.2.1 .deb，~1.6 GB）',
+          'coturn/Dockerfile：標準 Coturn 映像定義',
           'coturn/Dockerfile.coturn：Coturn 4.6.2-alpine 修補版多階段建置檔'
         ],
         howToUse: '僅當網路環境無法直連 WebRTC UDP Mux，需改走 TURN 中繼時，使用 docker build 建置並推送至內網 Registry，供 charts/coturn-infra 使用。',
@@ -1504,18 +1599,18 @@ docker push registry.local/robotics/coturn:4.6.2-alpine-patched`,
         layer: 'CI/CD・文件與根目錄',
         icon: 'git-branch',
         color: 'var(--rose)',
-        badge: 'GitHub Actions 自動建置與推送',
-        summary: '自動化 CI/CD 流程，使用 Docker Buildx 在 ubuntu-latest 建置 linux/amd64 映像檔（provenance: false）並推送至 Docker Hub。',
+        badge: 'GitHub Actions 雙版本自動建置',
+        summary: '自動化 CI/CD 流程，使用 Docker Buildx 在 ubuntu-latest 建置 linux/amd64 雙映像檔（provenance: false）並推送至 Docker Hub。',
         files: [
-          'docker-publish.yml：Build & Push Docker Image 工作流程（需設定 DOCKERHUB_USERNAME 與 DOCKERHUB_TOKEN Secrets）'
+          'docker-publish.yml：Build & Push 雙版本 Docker Image 工作流程（需設定 DOCKERHUB_USERNAME 與 DOCKERHUB_TOKEN Secrets）'
         ],
-        howToUse: '推送 v* 格式的 Git Tag 會自動觸發建置，亦可於 GitHub Actions 頁面手動執行 workflow_dispatch（預設 tag 輸入為 "v5"）。',
+        howToUse: '推送 v* 格式的 Git Tag 會自動觸發建置，亦可於 GitHub Actions 頁面手動執行 workflow_dispatch 指定映像版本與 flavor。',
         exampleCmd: `# 推送版本標籤以自動觸發 GitHub Actions 建置並推送 Docker Hub
-git tag v5
-git push origin v5`,
+git tag v6
+git push origin v6`,
         toggles: [
           { key: 'GitHub Actions → Disable / Enable workflow', def: '啟用（依事件觸發）', how: '可於 GitHub Repository 的 Actions 頁籤隨時停用或重新啟用自動建置' },
-          { key: 'workflow_dispatch input: tag', def: '"v5"', how: '手動觸發時可指定建置與推送的映像檔標籤版本' }
+          { key: 'workflow_dispatch inputs', def: '雙版本可控', how: '手動觸發時可指定建置與推送之映像版本標籤' }
         ]
       },
       {
@@ -1524,14 +1619,14 @@ git push origin v5`,
         layer: 'CI/CD・文件與根目錄',
         icon: 'book-open',
         color: 'var(--accent)',
-        badge: 'GitHub Pages 靜態文件網站',
-        summary: '承載公開說明網站（fritingo.github.io/robot-infra/）的純靜態 HTML/CSS/JS 檔案，含 .nojekyll 停用 Jekyll 編譯。',
+        badge: 'GitHub Pages 完整 10 章互動與靜態文件',
+        summary: '承載公開說明網站（fritingo.github.io/robot-infra/）的互動單頁整合手冊與各章節獨立靜態頁面，與 README.md 1:1 單一事實來源對齊。',
         files: [
-          '.nojekyll：停用 GitHub Pages 預設 Jekyll 建置',
-          'index.html、minimal-start.html、k8s-architecture.html、operations.html、verification.html、lessons-and-troubleshooting.html、reference.html',
-          'assets/：app.js、style.css'
+          'index.html + assets/manual-data.js：10 大章節與 12 大深度功能模組互動式技術手冊（含 SVG 資料流拓撲、Guided Tour、即時資源指標與全站檢索）',
+          'blender-isaac-ros.html、minimal-start.html、k8s-architecture.html、operations.html、verification.html、lessons-and-troubleshooting.html、reference.html：各章節獨立靜態檢視頁',
+          '.nojekyll、assets/app.js、assets/style.css：停用 Jekyll 與獨立頁共用腳本樣式'
         ],
-        howToUse: '更新 docs/ 下的 HTML（或將本整合版單頁 index.html 覆寫至 docs/index.html）並推送至 main 分支，GitHub Pages 即自動發佈。',
+        howToUse: '更新 docs/ 與 README.md 並推送至 main 分支，GitHub Pages 即自動發佈；本機可直接用 Node/Python 靜態伺服器預覽。',
         exampleCmd: `# 本機預覽 docs 靜態網站
 python3 -m http.server 8000 --directory docs`,
         toggles: [
@@ -1544,19 +1639,20 @@ python3 -m http.server 8000 --directory docs`,
         layer: 'CI/CD・文件與根目錄',
         icon: 'file-text',
         color: 'var(--text-muted)',
-        badge: '5 個核心專案根檔案',
-        summary: '定義主容器映像建置流程、版本控制排除規則與專案總覽說明。',
+        badge: '核心專案根檔案（單一事實來源）',
+        summary: '定義入口說明文件、相容根目錄 Dockerfile、環境變數範本與版本控制排除規則。',
         files: [
-          'Dockerfile：主映像建置檔（整合 Ubuntu 24.04、Selkies v2.2.1、ROS 2 Jazzy、MoveIt 2、Podman、config/、scripts/、supervisor/）',
-          '.dockerignore / .gitignore：排除建置暫存檔、大型壓縮檔與敏感檔案',
-          'README.md：完整 12 章繁體中文操作與參數參考手冊',
-          'project-overview.html：舊版單檔純 HTML 離線互動專案說明頁'
+          'README.md：v6 Dual-Flavor 完整技術總覽與 10 章節 1:1 導覽總表（與 docs/index.html 單一事實來源對齊）',
+          'Dockerfile：指向/對齊標準容器建置（完整雙版本定義請見 docker/Dockerfile.selkies 與 docker/Dockerfile.egl）',
+          '.env.example：範本環境變數（LINUX_PASSWORD / TURN_SHARED_SECRET / WEB_PASSWORD）',
+          '.dockerignore / .gitignore：排除建置暫存檔、大型 tar/b64 分塊與敏感憑證',
+          'project-overview.html：舊版離線單頁總覽（建議改用 docs/index.html）'
         ],
-        howToUse: '需要客製化底層套件時修改 Dockerfile 並以 docker buildx build 建置；查閱完整細節可搭配 README.md。',
-        exampleCmd: `# 本機建置客製化映像檔
-docker build -t fritingo/robot-infra:v5 .`,
+        howToUse: '日常建置請優先使用 docker/Dockerfile.selkies 與 docker/Dockerfile.egl；完整技術手冊查閱 README.md 或開啟 docs/index.html。',
+        exampleCmd: `# 使用 BuildKit 建置 v6 雙版本映像
+DOCKER_BUILDKIT=1 docker build -f docker/Dockerfile.selkies -t fritingo/robot-infra:selkies-v6 .`,
         toggles: [
-          { key: 'Dockerfile 建置參數 / 映像基底', def: '標準 v5 映像', how: '僅需客製映像時重新建置；一般部署直接拉取 fritingo/robot-infra:v5 即可' }
+          { key: 'docker/Dockerfile.{selkies,egl}', def: 'v6 雙版本', how: '一般部署直接拉取 fritingo/robot-infra:selkies-v6 或 egl-v6，無須本機重建' }
         ]
       }
     ];
@@ -2408,24 +2504,37 @@ docker build -t fritingo/robot-infra:v5 .`,
       return `
         <!-- Hero -->
         <section class="card p-6 sm:p-8 relative overflow-hidden">
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-4"
-               style="background-color: var(--accent-soft); color: var(--accent);">
+          <div class="inline-flex items-center gap-2 text-xs font-semibold mb-3" style="color: var(--accent);">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-            <span>Robot-Infra v5 官方技術架構與操作手冊</span>
+            <span>Robot-Infra v6 Dual-Flavor 官方技術架構與操作手冊</span>
+            <span aria-hidden="true" style="color: var(--text-muted);">·</span>
+            <span class="font-mono" style="color: var(--text-muted);">與 README.md 1:1 單一事實來源對齊</span>
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-            Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台
+            Robot-Infra v6 — 多使用者 GPU/CPU 機器人開發平台
           </h1>
           <p class="mt-3 text-sm sm:text-base leading-relaxed max-w-3xl" style="color: var(--text-secondary);">
-            Ubuntu 24.04 + Selkies v2.2.1 EGL/Software 桌面 + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（<code>127.0.0.1 + SHM</code>，跨 Pod 全 Domain 隔離）+ 受控 Zenoh 跨 Pod 橋接（Basic Auth + <code>--allow</code> 白名單）+ Rootless Podman + WebSocket SSH + Prometheus &amp; Grafana。
+            Ubuntu 24.04 雙映像架構（<code>selkies-v6</code> 輕量全能版 / <code>egl-v6</code> KDE + VirtualGL 版）+ Wayland <code>labwc</code> 選配與 3 層防卡鍵保護 + ROS 2 Jazzy &amp; MoveIt 2 + Fast DDS 本機鎖定（<code>127.0.0.1 + SHM</code>）+ 受控 Zenoh 跨 Pod 橋接 + 預裝 Blender 4.5.17 &amp; MCP 2.4.1 + Rootless Podman + Base64 離線分塊還原。
           </p>
 
-          <!-- Badges -->
-          <div class="mt-5 flex flex-wrap gap-2">
-            <span class="px-3 py-1 rounded-full text-xs font-medium surface-subtle">Docker Hub: <code>fritingo/robot-infra:v5</code></span>
-            <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--emerald-soft); color: var(--emerald);">Helm 100% 單一 Namespace 隔離</span>
-            <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--indigo-soft); color: var(--indigo);">GPU GFX + 純 CPU 混部彈性</span>
-            <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--amber-soft); color: var(--amber);">ROS_DOMAIN_ID=0 統一 + 跨 Pod 隔離</span>
+          <!-- Key Specs Strip -->
+          <div class="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div class="rounded-xl px-3.5 py-2.5 surface-subtle">
+              <div style="color: var(--text-muted);">Docker Hub v6 雙映像</div>
+              <div class="font-mono font-semibold mt-0.5 truncate" style="color: var(--text-primary);">selkies-v6 / egl-v6</div>
+            </div>
+            <div class="rounded-xl px-3.5 py-2.5 surface-subtle">
+              <div style="color: var(--text-muted);">Helm Namespace 隔離</div>
+              <div class="font-semibold mt-0.5" style="color: var(--emerald);">0 Cluster-Scoped</div>
+            </div>
+            <div class="rounded-xl px-3.5 py-2.5 surface-subtle">
+              <div style="color: var(--text-muted);">ROS 2 預設傳輸與隔離</div>
+              <div class="font-mono font-semibold mt-0.5" style="color: var(--amber);">Fast DDS · Domain 0</div>
+            </div>
+            <div class="rounded-xl px-3.5 py-2.5 surface-subtle">
+              <div style="color: var(--text-muted);">v6 3D 模擬與 AI 工具鏈</div>
+              <div class="font-mono font-semibold mt-0.5" style="color: var(--indigo);">Blender 4.5.17 + MCP</div>
+            </div>
           </div>
 
           <!-- Action Buttons -->
@@ -2439,23 +2548,23 @@ docker build -t fritingo/robot-infra:v5 .`,
             <button type="button" data-nav="minimal-start"
                     class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
               <i data-lucide="rocket" class="w-4 h-4" style="color: var(--accent);"></i>
-              <span>前往最小啟動方案</span>
+              <span>最小啟動方案</span>
             </button>
-            <button type="button" data-nav="project-structure"
+            <button type="button" data-nav="blender-mcp"
                     class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
-              <i data-lucide="folder-tree" class="w-4 h-4" style="color: var(--indigo);"></i>
-              <span>專案資料夾與開關指南</span>
+              <i data-lucide="sparkles" class="w-4 h-4" style="color: var(--amber);"></i>
+              <span>Blender + MCP × Isaac</span>
             </button>
             <button type="button" data-nav="verification"
                     class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
               <i data-lucide="shield-check" class="w-4 h-4" style="color: var(--emerald);"></i>
-              <span>端對端 7 大驗證關卡</span>
+              <span>端對端驗證與契約</span>
             </button>
-            <a href="https://github.com/Fritingo/robot-infra" target="_blank" rel="noopener noreferrer"
-               class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
-              <i data-lucide="github" class="w-4 h-4"></i>
-              <span>GitHub 原始碼</span>
-            </a>
+            <button type="button" data-nav="project-structure"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold surface-subtle hover:opacity-90 transition-opacity whitespace-nowrap">
+              <i data-lucide="folder-tree" class="w-4 h-4" style="color: var(--indigo);"></i>
+              <span>專案資料夾指南</span>
+            </button>
           </div>
         </section>
 
@@ -2480,12 +2589,61 @@ docker build -t fritingo/robot-infra:v5 .`,
           ${renderNodeInspector()}
         </section>
 
-        <!-- Section 2: Core Components Table + Principle / Usage / Key Config Inspector -->
+        <!-- Section 1.5: Dual-Flavor v6 Comparison Matrix -->
+        <section class="mt-8 card p-5 sm:p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="layers" class="w-5 h-5" style="color: var(--accent);"></i>
+              <h2 class="text-lg sm:text-xl font-bold">2. v6 雙映像選型對照（<code>selkies-v6</code> vs <code>egl-v6</code>）</h2>
+            </div>
+            <span class="text-xs font-mono" style="color: var(--text-muted);">同步內建 ROS 2 Jazzy · Blender 4.5.17 · MCP 2.4.1</span>
+          </div>
+          <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">比較面向</th>
+                  <th class="px-4 py-3"><code>fritingo/robot-infra:selkies-v6</code>（預設推薦）</th>
+                  <th class="px-4 py-3"><code>fritingo/robot-infra:egl-v6</code>（KDE + VirtualGL）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="px-4 py-3 font-semibold whitespace-nowrap" style="color: var(--text-primary);">Dockerfile 與基底</td>
+                  <td class="px-4 py-3"><code>docker/Dockerfile.selkies</code> · <code>ubuntu:24.04</code> + Selkies v2.2.1</td>
+                  <td class="px-4 py-3"><code>docker/Dockerfile.egl</code> · <code>nvidia-egl-desktop:24.04</code> + selkies-gstreamer</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3 font-semibold whitespace-nowrap" style="color: var(--text-primary);">桌面與防卡鍵</td>
+                  <td class="px-4 py-3">XFCE4（X11）或 <code>SELKIES_WAYLAND=true</code>（Wayland <code>labwc</code> + xwayland），含 3 層防卡鍵</td>
+                  <td class="px-4 py-3">KDE Plasma + VirtualGL（<code>vglrun</code> 走 NVIDIA OpenGL），內建 <code>nginx :8080 → :8081</code></td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3 font-semibold whitespace-nowrap" style="color: var(--text-primary);">認證與探針契約</td>
+                  <td class="px-4 py-3"><code>SELKIES_BASIC_AUTH_*</code> · <code>httpGet /api/health</code>（免認證 200）</td>
+                  <td class="px-4 py-3"><code>BASIC_AUTH_*</code> · <code>tcpSocket :8080</code> / <code>/api/health</code>（Helm <code>selkies.flavor: auto</code> 自動切換）</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3 font-semibold whitespace-nowrap" style="color: var(--text-primary);">無 GPU 降級與 3D</td>
+                  <td class="px-4 py-3">Vulkan 原生 NVIDIA（支援 Isaac Sim 6.2 RTX）；無 GPU 自動降級 Mesa <code>llvmpipe</code></td>
+                  <td class="px-4 py-3">Vulkan + <code>vglrun</code> OpenGL 走 NVIDIA；無 GPU 自動降級軟體 <code>x264enc</code></td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3 font-semibold whitespace-nowrap" style="color: var(--text-primary);">離線 Base64 分塊</td>
+                  <td class="px-4 py-3"><code>selkies-v6_00..02</code>（3 塊 · 800M/塊）</td>
+                  <td class="px-4 py-3"><code>egl-v6_00..07</code>（8 塊 · 800M/塊）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Section 3: Core Components Table + Principle / Usage / Key Config Inspector -->
         <section id="coreComponentsSection" class="mt-8 card p-5 sm:p-6">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div class="flex items-center gap-2.5">
               <i data-lucide="boxes" class="w-5 h-5" style="color: var(--accent);"></i>
-              <h2 class="text-lg sm:text-xl font-bold">2. 核心元件功能定位、運作原理與配置關鍵</h2>
+              <h2 class="text-lg sm:text-xl font-bold">3. 核心元件功能定位、運作原理與配置關鍵</h2>
             </div>
             <button id="toggleAllCompsBtn" type="button"
                     class="px-3 py-1.5 rounded-xl text-xs font-medium surface-subtle hover:opacity-85 transition-opacity">
@@ -2499,7 +2657,7 @@ docker build -t fritingo/robot-infra:v5 .`,
                 <tr>
                   <th class="px-4 py-3 whitespace-nowrap">核心元件</th>
                   <th class="px-4 py-3">功能定位</th>
-                  <th class="px-4 py-3">V5 強化亮點</th>
+                  <th class="px-4 py-3">v6 強化亮點</th>
                 </tr>
               </thead>
               <tbody>
@@ -2600,11 +2758,11 @@ docker build -t fritingo/robot-infra:v5 .`,
           </div>
         </section>
 
-        <!-- Section 3: Chapter Navigation Grid -->
+        <!-- Section 4: Chapter Navigation Grid -->
         <section class="mt-8">
           <div class="flex items-center gap-2.5 mb-4">
             <i data-lucide="compass" class="w-5 h-5" style="color: var(--accent);"></i>
-            <h2 class="text-lg sm:text-xl font-bold">3. 快速章節導覽</h2>
+            <h2 class="text-lg sm:text-xl font-bold">4. 快速章節導覽（全 10 章）</h2>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             ${CHAPTERS.slice(1).map(ch => `
@@ -2827,7 +2985,7 @@ docker build -t fritingo/robot-infra:v5 .`,
             2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）
           </h1>
           <p class="mt-3 text-sm sm:text-base leading-relaxed max-w-4xl" style="color: var(--text-secondary);">
-            本手冊完整拆解 Robot-Infra v5 的 ${FEATURE_MANUAL.length} 大子系統與驗證方法。每個模組皆依循「<strong>功能定位 → 資料流路徑 → Linux / K8s / DDS 底層運作原理 → 步驟化操作指令 → 參數對照表 → 排錯速查</strong>」六大段落撰寫，所有細節皆直接對應專案原始腳本與實測紀錄。
+            本手冊完整拆解 Robot-Infra v6 Dual-Flavor 的 ${FEATURE_MANUAL.length} 大子系統與實戰方法（含 Blender 4.5.17 + MCP 2.4.1、Wayland 防卡鍵與 Base64 分塊還原）。每個模組皆依循「<strong>功能定位 → 資料流路徑 → Linux / K8s / DDS 底層運作原理 → 步驟化操作指令 → 參數對照表 → 排錯速查</strong>」六大段落撰寫，與專案原始腳本及 <code>README.md</code> 完全對齊。
           </p>
 
           <!-- Filter Toolbar -->
@@ -3112,6 +3270,40 @@ docker build -t fritingo/robot-infra:v5 .`,
             </table>
           </div>
         </section>
+
+        <!-- Section 3: Production Preflight 6-Item Checklist (synced with README §13) -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <h2 class="text-lg font-bold mb-3 flex items-center gap-2">
+            <i data-lucide="clipboard-check" class="w-5 h-5" style="color: var(--amber);"></i>
+            <span>上線前生產 6 項必檢清單（Production Preflight Checklist）</span>
+          </h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="font-semibold mb-1" style="color: var(--text-primary);">1. 永久關閉 Swap 並驗證 StorageClass</div>
+              <p style="color: var(--text-secondary);">確認 <code>/etc/fstab</code> 已註解 swap 且存在預設 StorageClass（如 <code>local-path</code>），避免重開機後 kubelet 啟動失敗。</p>
+            </div>
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="font-semibold mb-1" style="color: var(--text-primary);">2. 執行 Helm 單一 Namespace 稽核</div>
+              <p style="color: var(--text-secondary);">執行 <code>./deploy/verify-helm-namespace-scope.sh</code> 確認全部 Chart 維持 <code>0 Cluster-Scoped</code>。</p>
+            </div>
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="font-semibold mb-1" style="color: var(--text-primary);">3. 替換預設密碼與 TLS 憑證</div>
+              <p style="color: var(--text-secondary);">替換 <code>auth.env</code> / <code>User Secret</code> 與 Zenoh Hub Basic Auth 密碼，並配置有效 <code>selkies-wildcard-tls</code> 憑證。</p>
+            </div>
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="font-semibold mb-1" style="color: var(--text-primary);">4. 確認每位使用者 UDP Mux 埠唯一</div>
+              <p style="color: var(--text-secondary);"><code>SELKIES_WEBRTC_UDP_MUX_PORT</code> 與 Pod <code>hostPort</code> 不可撞埠，封鎖 UDP 環境改套 <code>transport-websockets</code>。</p>
+            </div>
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="font-semibold mb-1" style="color: var(--text-primary);">5. 對齊 AppArmor / Seccomp 與 GPU 標籤</div>
+              <p style="color: var(--text-secondary);">Ubuntu 24.04 掛載 <code>apparmor-unconfined</code>；GPU 節點標記 <code>gpu.capability/rtx-gfx=true</code>，純 CPU 掛載 <code>gpu-none</code>。</p>
+            </div>
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="font-semibold mb-1" style="color: var(--text-primary);">6. 驗證雙版本契約與 <code>flavor</code> 探針</div>
+              <p style="color: var(--text-secondary);">使用 <code>charts/selkies-user v1.2.0</code>（<code>selkies.flavor: auto</code>）或 <code>k8s/components/flavor-egl</code>，上線前先跑階段一煙霧測試。</p>
+            </div>
+          </div>
+        </section>
       `;
     }
 
@@ -3345,6 +3537,240 @@ docker build -t fritingo/robot-infra:v5 .`,
       `;
     }
 
+    function renderBlenderMcpPage() {
+      const launchCmd = `# 1. 檢查 v6 預裝版本（Blender 4.5.17 + Node.js 22.23.5 + mcp-for-blender 2.4.1）
+blender --version | head -n 2
+node -v && which uv uvx mcp-for-blender blender-mcp-launch
+
+# 2. 在 Selkies / EGL 桌面終端機一鍵啟動 Blender 並自動開啟 MCP Socket (:9876)
+blender-mcp-launch --port 9876
+
+# 3. 驗證本機 MCP Socket 監聽中
+ss -tlnp | grep 9876`;
+
+      const mcpInContainerJson = `{
+  "mcpServers": {
+    "blender": {
+      "command": "blender-mcp-launch",
+      "args": ["--mcp-server"],
+      "env": {
+        "BLENDER_HOST": "127.0.0.1",
+        "BLENDER_PORT": "9876"
+      }
+    }
+  }
+}`;
+
+      const mcpHostExecJson = `{
+  "mcpServers": {
+    "blender-in-docker": {
+      "command": "docker",
+      "args": [
+        "exec", "-i", "selkies-v6",
+        "blender-mcp-launch", "--mcp-server"
+      ]
+    }
+  }
+}`;
+
+      const bpyUsdScript = `import bpy
+
+# 清理並建立測試機器人工作桌與標靶積木（透過 MCP execute_blender_code 執行）
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0, 0.375))
+table = bpy.context.active_object
+table.name = "WorkTable"
+table.scale = (1.2, 0.8, 0.75)
+
+bpy.ops.mesh.primitive_cube_add(size=0.06, location=(0.2, 0.0, 0.78))
+cube = bpy.context.active_object
+cube.name = "TargetCube"
+
+# 匯出 OpenUSD 供 NVIDIA Isaac Sim 6.2 直接載入
+bpy.ops.wm.usd_export(
+    filepath="/home/ubuntu/workspace/factory_cell.usd",
+    export_materials=True,
+    export_uvmaps=True
+)`;
+
+      const ros2SimCmd = `# 在容器內啟動 Isaac Sim 6.2（自動偵測 Vulkan/EGL ICD 與 selkies-*/Xauthority）
+launch-isaac-sim
+
+# 在另一終端驗證 ROS 2 Jazzy 與 Isaac Sim OmniGraph 節點串接
+ros2 topic list | grep -E 'clock|joint_states|cmd_vel|camera'
+ros2 topic hz /clock
+ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.25}, angular: {z: 0.1}}"`;
+
+      const b64RestoreCmd = `# 還原 selkies-v6（3 塊：selkies-v6_00..02，每塊 800M）
+mkdir -p b64_restore && cd b64_restore
+for i in 00 01 02; do
+  docker pull fritingo/robot-infra:selkies-v6_\${i}
+  cid=$(docker create fritingo/robot-infra:selkies-v6_\${i})
+  docker cp "\${cid}:/opt/data/selkies_v6_\${i}.b64" .
+  docker rm "\${cid}"
+done
+cat selkies_v6_*.b64 | base64 -d > selkies-v6.tar
+echo "ae58ac79ee23939f8c693b8961c10ff9dedf0e1144521f2643baec8431e9a1d6  selkies-v6.tar" | sha256sum -c -
+docker load -i selkies-v6.tar
+
+# 若需還原 egl-v6（8 塊：egl-v6_00..07），完整 tar SHA256 為：
+# 3738b360361d109b2dc754f7d36b1bac5c24423f25830c942e6ad386bfdf2f8b`;
+
+      return `
+        <section class="card p-6 sm:p-8">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 07 · AI-Assisted 3D Simulation Pipeline</span>
+              <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">7. Blender 4.5.17 + MCP 2.4.1 × Isaac Sim × ROS 2 實戰指南</h1>
+              <p class="mt-2.5 text-sm sm:text-base max-w-3xl leading-relaxed" style="color: var(--text-secondary);">
+                Robot-Infra v6 雙映像（<code>selkies-v6</code> 與 <code>egl-v6</code>）開箱預裝 Node.js 22.23.5 LTS、Blender 4.5.17 LTS 與 <code>mcp-for-blender</code> 2.4.1，讓 AI Agent 透過自然語言直接控制 Blender 建立場景，匯出 OpenUSD / URDF 後無縫接軌 NVIDIA Isaac Sim 6.2 與 ROS 2 Jazzy。
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-open-manual="blender-mcp-isaac-ros"
+                      class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap"
+                      style="background-color: var(--accent-soft); color: var(--accent);">
+                <span>閱讀模組 12 深度原理</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+              <a href="blender-isaac-ros.html" target="_blank" rel="noopener noreferrer"
+                 class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold surface-subtle whitespace-nowrap">
+                <span>開啟獨立靜態頁</span>
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Pipeline Flow -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
+            <i data-lucide="git-merge" class="w-5 h-5" style="color: var(--accent);"></i>
+            <span>端對端工作管線（AI Agent → Blender MCP → OpenUSD/URDF → Isaac Sim → ROS 2）</span>
+          </h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="text-xs font-mono font-bold mb-1" style="color: var(--accent);">STAGE 01 · AI AGENT</div>
+              <div class="font-bold text-sm mb-1.5" style="color: var(--text-primary);">MCP Client（Claude / Cursor）</div>
+              <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">透過 stdio 呼叫 <code>blender-mcp-launch --mcp-server</code>，送出建模、材質與擺放指令。</p>
+            </div>
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="text-xs font-mono font-bold mb-1" style="color: var(--indigo);">STAGE 02 · BLENDER 4.5.17</div>
+              <div class="font-bold text-sm mb-1.5" style="color: var(--text-primary);">預啟用 Add-on（127.0.0.1:9876）</div>
+              <p class="text-xs leading-relaxed" style="color: var(--text-secondary);"><code>99_enable_blender_mcp.py</code> 自動啟用 Socket，執行 <code>bpy</code> 產出場景並匯出 OpenUSD / URDF。</p>
+            </div>
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="text-xs font-mono font-bold mb-1" style="color: var(--emerald);">STAGE 03 · ISAAC SIM 6.2</div>
+              <div class="font-bold text-sm mb-1.5" style="color: var(--text-primary);">RTX 物理模擬與 OmniGraph</div>
+              <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">匯入 USD 資產、套用 RigidBody/Collider 物理屬性並掛載 ROS 2 Action Graph 感測器。</p>
+            </div>
+            <div class="rounded-xl p-4 surface-subtle">
+              <div class="text-xs font-mono font-bold mb-1" style="color: var(--amber);">STAGE 04 · ROS 2 JAZZY</div>
+              <div class="font-bold text-sm mb-1.5" style="color: var(--text-primary);">Fast DDS 本機零延遲控制</div>
+              <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">於 <code>ROS_DOMAIN_ID=0</code> 透過 <code>127.0.0.1 + SHM</code> 串接 MoveIt 2、Nav2 與 RViz2。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Preinstalled Toolchain Table -->
+        <section class="mt-6 card p-5 sm:p-6">
+          <h2 class="text-lg font-bold mb-4 flex items-center gap-2">
+            <i data-lucide="package" class="w-5 h-5" style="color: var(--indigo);"></i>
+            <span>v6 雙映像預裝工具鏈清單（<code>scripts/install-blender-mcp.sh</code>）</span>
+          </h2>
+          <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">工具項目</th>
+                  <th class="px-4 py-3 whitespace-nowrap">預裝版本</th>
+                  <th class="px-4 py-3">安裝路徑與執行入口</th>
+                  <th class="px-4 py-3">用途說明</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="px-4 py-3 font-semibold" style="color: var(--text-primary);">Node.js LTS</td>
+                  <td class="px-4 py-3 font-mono" style="font-variant-numeric: tabular-nums;">22.23.5</td>
+                  <td class="px-4 py-3"><code>/usr/local/bin/node</code>、<code>npm</code>、<code>npx</code></td>
+                  <td class="px-4 py-3">支援各式 Node.js MCP Server 與前端開發工具</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3 font-semibold" style="color: var(--text-primary);">Blender LTS</td>
+                  <td class="px-4 py-3 font-mono" style="font-variant-numeric: tabular-nums;">4.5.17</td>
+                  <td class="px-4 py-3"><code>/opt/blender</code> → <code>/usr/local/bin/blender</code></td>
+                  <td class="px-4 py-3">原生 OpenUSD 匯入／匯出、GPU 渲染與 <code>bpy</code> 自動化</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3 font-semibold" style="color: var(--text-primary);">mcp-for-blender</td>
+                  <td class="px-4 py-3 font-mono" style="font-variant-numeric: tabular-nums;">2.4.1</td>
+                  <td class="px-4 py-3"><code>/opt/mcp-for-blender</code>（<code>uv</code> / <code>uvx</code> / <code>mcp-for-blender</code>）</td>
+                  <td class="px-4 py-3">預載 <code>blender_mcp_addon.py</code> 與開機自動啟用腳本，監聽 <code>127.0.0.1:9876</code></td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3 font-semibold" style="color: var(--text-primary);">啟動封裝器</td>
+                  <td class="px-4 py-3 font-mono">v6</td>
+                  <td class="px-4 py-3"><code>/usr/local/bin/blender-mcp-launch</code></td>
+                  <td class="px-4 py-3">自動偵測 DISPLAY 與 VirtualGL（<code>:egl-v6</code>），支援 <code>--port</code> 與 <code>--mcp-server</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          ${renderCodeBlock('Step 1：驗證工具鏈並啟動 Blender + MCP Socket (:9876)', launchCmd, 'bash', 'bmcp_launch')}
+        </section>
+
+        <!-- MCP Client Configs & bpy -->
+        <section class="mt-6 card p-5 sm:p-6 space-y-5">
+          <h2 class="text-lg font-bold flex items-center gap-2">
+            <i data-lucide="plug" class="w-5 h-5" style="color: var(--emerald);"></i>
+            <span>MCP Client 連線設定（容器內直接呼叫 vs 宿主機 <code>docker exec</code>）</span>
+          </h2>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div>${renderCodeBlock('方式 A：容器內編輯器（Claude Code / Cursor / VS Code）', mcpInContainerJson, 'json', 'bmcp_cfg_in')}</div>
+            <div>${renderCodeBlock('方式 B：宿主機透過 docker exec 橋接至容器內 MCP', mcpHostExecJson, 'json', 'bmcp_cfg_host')}</div>
+          </div>
+          <div>
+            ${renderCodeBlock('Step 2：AI Agent 透過 Blender MCP 生成場景並匯出 OpenUSD 範例（bpy）', bpyUsdScript, 'python', 'bmcp_bpy_usd')}
+          </div>
+          <div>
+            ${renderCodeBlock('Step 3：啟動 Isaac Sim 6.2 並驗證 ROS 2 Jazzy 控制迴路', ros2SimCmd, 'bash', 'bmcp_isaac_ros')}
+          </div>
+        </section>
+
+        <!-- OpenUSD vs URDF + Air-Gapped Base64 Chunks -->
+        <section class="mt-6 card p-5 sm:p-6 space-y-5">
+          <h2 class="text-lg font-bold flex items-center gap-2">
+            <i data-lucide="hard-drive-download" class="w-5 h-5" style="color: var(--amber);"></i>
+            <span>OpenUSD vs URDF 選用建議 &amp; v6 離線 Base64 分塊還原（SHA256 校驗）</span>
+          </h2>
+          <div class="overflow-x-auto rounded-xl border" style="border-color: var(--border-color);">
+            <table class="data-table w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr>
+                  <th class="px-4 py-3 whitespace-nowrap">格式</th>
+                  <th class="px-4 py-3">最佳適用情境</th>
+                  <th class="px-4 py-3">Blender → Isaac Sim / ROS 2 實務建議</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="px-4 py-3 font-mono font-semibold" style="color: var(--accent);">OpenUSD (.usd / .usda)</td>
+                  <td class="px-4 py-3">工廠產線場景、光照材質、大型環境與多資產組合</td>
+                  <td class="px-4 py-3">Blender 4.5.17 內建原生匯出器，Isaac Sim 6.2 直接載入，保留 PBR 材質與階層結構</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3 font-mono font-semibold" style="color: var(--emerald);">URDF / Xacro + Mesh</td>
+                  <td class="px-4 py-3">機器人關節運動學（Joints / Links）、MoveIt 2 與 Nav2</td>
+                  <td class="px-4 py-3">以 Blender 匯出視覺/碰撞 Mesh（DAE/STL），配合 Xacro 定義關節，再由 Isaac Sim URDF Importer 轉 USD</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          ${renderCodeBlock('受限內網離線 Base64 分塊拉取、SHA256 校驗與 docker load 還原', b64RestoreCmd, 'bash', 'bmcp_b64_restore')}
+        </section>
+      `;
+    }
+
     function renderTroubleshootingPage() {
       const cats = ['全部', '網路與 Ingress', 'ROS 2 與隔離', 'GPU / Podman / 權限', '系統維運'];
       const q = state.troubleSearch.trim().toLowerCase();
@@ -3356,10 +3782,10 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 07 · Lessons &amp; Troubleshooting</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">7. 實戰嘗試紀錄與排解大全（${TROUBLESHOOTING.length} 大真實踩坑與解法）</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 08 · Lessons &amp; Troubleshooting</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">8. 實戰嘗試紀錄與排解大全（${TROUBLESHOOTING.length} 大真實踩坑與解法）</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
-            完整記錄在 RTX 4070 Ti SUPER + Ubuntu 24.04 + kubeadm K8s v1.31 單節點環境與 <code>:egl</code> / <code>:selkies</code> 映像驗證中實際踩過的問題、底層根因與永久解法。
+            完整記錄在 RTX 4070 Ti SUPER + Ubuntu 24.04 + kubeadm K8s v1.31 單節點環境與 <code>selkies-v6</code> / <code>egl-v6</code> 雙映像驗證中實際踩過的 ${TROUBLESHOOTING.length} 大問題、底層根因與永久解法（與 <code>README.md §14</code> 1:1 同步）。
           </p>
         </section>
 
@@ -3432,7 +3858,7 @@ docker build -t fritingo/robot-infra:v5 .`,
     }
 
     function renderReferencePage() {
-      const cats = ['全部', 'ROS 2 & DDS', 'Zenoh Hub', 'Selkies', 'K8s & GPU'];
+      const cats = ['全部', 'ROS 2 & DDS', 'Zenoh Hub', 'Selkies', 'K8s & GPU', 'Blender & MCP'];
       const q = state.paramSearch.trim().toLowerCase();
       const filtered = PARAMETERS.filter(p => {
         const matchCat = state.paramCat === '全部' || p.cat === state.paramCat;
@@ -3442,10 +3868,10 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 08 · Reference &amp; Security</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">8. 全平台可控參數字典・安全基線與 CVE 報告</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 09 · Reference &amp; Security</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">9. 全平台可控參數字典・安全基線與 CVE 報告</h1>
           <p class="mt-2.5 text-sm sm:text-base" style="color: var(--text-secondary);">
-            支援即時篩選的核心環境變數與 Helm 參數、安全基線控制及 Trivy CVE 修補摘要。
+            支援即時篩選的 ${PARAMETERS.length} 項核心環境變數與 Helm 參數（含 Wayland、EGL 與 Blender MCP）、安全基線控制及 Trivy CVE 修補摘要。
           </p>
         </section>
 
@@ -3540,8 +3966,8 @@ docker build -t fritingo/robot-infra:v5 .`,
 
           ${renderCallout(
             'blue',
-            'v5 版本演進與儲存庫文件對照提醒',
-            'Robot-Infra v5 預設 RMW 已全面採用 <code>Fast DDS (rmw_fastrtps_cpp)</code> 搭配 <code>/etc/ros/fastdds.xml</code> 本機鎖定，以及 <code>rosZenohHub</code> 認證橋接（取代早期 v3 README 與 GitHub About 欄位中提及的 CycloneDDS 敘述）。建議同步更新儲存庫 About 與舊版 <code>project-overview.html</code> 以保持全站一致。'
+            'v6 Dual-Flavor 統一單一事實來源（README.md ↔ docs/index.html）',
+            '全平台文件已完成整合：預設 RMW 統一為 <code>Fast DDS (rmw_fastrtps_cpp)</code> 搭配 <code>/etc/ros/fastdds.xml</code> 本機鎖定（<code>cyclonedds.xml</code> 僅留作相容與 <code>zenoh-bridge-ros2dds</code> 參考）；雙版本映像統一標記為 <code>fritingo/robot-infra:selkies-v6</code> 與 <code>egl-v6</code>，完整預裝 Blender 4.5.17 + MCP 2.4.1、Wayland <code>labwc</code> 選項與 3 層防卡鍵保護。'
           )}
         </section>
       `;
@@ -3549,7 +3975,7 @@ docker build -t fritingo/robot-infra:v5 .`,
 
 
     function renderProjectStructurePage() {
-      const layers = ['全部', 'K8s 部署與維運', '容器內設定與服務', '監控與中繼', 'CI/CD・文件與根目錄'];
+      const layers = ['全部', '容器映像建置', 'K8s 部署與維運', '容器內設定與服務', '監控與中繼', 'CI/CD・文件與根目錄'];
       const q = state.folderSearch.trim().toLowerCase();
       const filtered = PROJECT_FOLDERS.filter(f => {
         const matchLayer = state.folderLayer === '全部' || f.layer === state.folderLayer;
@@ -3561,10 +3987,10 @@ docker build -t fritingo/robot-infra:v5 .`,
 
       return `
         <section class="card p-6 sm:p-8">
-          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 09 · Repository Directory Guide</span>
-          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">9. 專案資料夾職責、使用方式與開關指南</h1>
+          <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Chapter 10 · Repository Directory Guide</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-1">10. 專案資料夾職責、使用方式與開關指南</h1>
           <p class="mt-2.5 text-sm sm:text-base leading-relaxed" style="color: var(--text-secondary);">
-            完整盤點 <code>Fritingo/robot-infra</code>（<code>main</code> 分支）中全部 10 個資料夾與根目錄主要檔案的負責內容、包含檔案、實際操作方式以及對應的開啟／關閉開關。
+            完整盤點 <code>Fritingo/robot-infra</code>（<code>main</code> 分支）中全部 11 個資料夾（含 <code>docker/</code> 雙版本映像與 13 個 Kustomize 積木）與根目錄主要檔案的職責、操作方式與開啟／關閉開關。
           </p>
         </section>
 
@@ -3748,6 +4174,10 @@ docker build -t fritingo/robot-infra:v5 .`,
         page: 'feature-manual',
         manualId: m.id
       }));
+      items.push(
+        { type: '3D 模擬', title: 'Blender 4.5.17 + mcp-for-blender 2.4.1（blender-mcp-launch）', sub: 'Node.js 22.23.5 · Port 9876 · OpenUSD/URDF → Isaac Sim 6.2 → ROS 2 Jazzy', page: 'blender-mcp' },
+        { type: '離線還原', title: 'Base64 分塊映像還原與 SHA256 校驗（split-push-b64.sh）', sub: 'selkies-v6_00..02 與 egl-v6_00..07 受限內網離線部署', page: 'blender-mcp' }
+      );
       return items;
     }
 
@@ -3850,6 +4280,7 @@ docker build -t fritingo/robot-infra:v5 .`,
         case 'k8s-architecture': root.innerHTML = renderK8sPage(); break;
         case 'operations': root.innerHTML = renderOperationsPage(); break;
         case 'verification': root.innerHTML = renderVerificationPage(); break;
+        case 'blender-mcp': root.innerHTML = renderBlenderMcpPage(); break;
         case 'troubleshooting': root.innerHTML = renderTroubleshootingPage(); break;
         case 'reference': root.innerHTML = renderReferencePage(); break;
         case 'project-structure': root.innerHTML = renderProjectStructurePage(); break;

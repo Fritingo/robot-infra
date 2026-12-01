@@ -1,5 +1,5 @@
 // =============================================================================
-// Robot-Infra Dual-Flavor (egl & selkies) — 完整功能使用手冊資料集（功能 × 底層原理 × 操作步驟 × 參數 × 排錯）
+// Robot-Infra v6 Dual-Flavor (selkies-v6 & egl-v6) — 完整功能使用手冊資料集（12 大模組）
 // 100% 對應實際程式碼庫（docker/Dockerfile.{egl,selkies}, scripts/, config/, supervisor/, charts/, k8s/, deploy/, monitoring/）
 // =============================================================================
 window.FEATURE_MANUAL_MODULES = [
@@ -9,16 +9,17 @@ window.FEATURE_MANUAL_MODULES = [
     category: '桌面與存取',
     icon: 'monitor',
     color: 'var(--accent)',
-    title: 'Selkies v2.2.1 遠端桌面與三模串流引擎',
-    subtitle: 'WebRTC UDP Mux / 內部 Coturn / 純 TCP WebSockets・GPU NVENC 與 CPU 軟體渲染雙模',
+    title: 'Selkies v2.2.1 / EGL 雙風味遠端桌面、Wayland 與三模串流引擎',
+    subtitle: 'selkies-v6 (XFCE / Wayland labwc) & egl-v6 (KDE) · WebRTC UDP Mux / Coturn / WebSockets · 3 層防卡鍵',
     audience: '開發者 · 維運工程師',
     overview:
-      '提供零外掛瀏覽器遠端 Linux 桌面（Ubuntu 24.04 + X11/XFCE4 + PipeWire 音訊），專為純內網（Air-Gapped）與單一 Ingress IP 環境設計。可依照辦公網段與叢集防火牆拓撲，彈性選擇最低延遲的 WebRTC UDP Mux、經邊界節點中繼的內部 Coturn，或 100% 穿透 TCP 443 的 WebSockets 模式，並原生支援硬體 NVENC 與純 CPU 軟體渲染。',
+      '提供零外掛瀏覽器遠端 Linux 桌面，支援 fritingo/robot-infra:selkies-v6（乾淨 Ubuntu 24.04 + XFCE4 或 SELKIES_WAYLAND=true 啟用 labwc + xwayland + 官方 Selkies v2.2.1）與 fritingo/robot-infra:egl-v6（KDE + VirtualGL/EGL + nginx:8080/selkies:8081）雙風味。專為純內網（Air-Gapped）與單一 Ingress IP 環境設計，並內建 3 層卡鍵／黏滯按鍵防護。',
     capabilities: [
       '三種純內網傳輸模式：webrtc-udp-mux（0 中繼、最低延遲）、webrtc-coturn（跨隔離私網中繼）、websockets（UDP 全封鎖保底），且預設開啟 SELKIES_ENABLE_DUAL_MODE=true 讓使用者於側邊欄即時切換。',
-      '硬體 / 軟體渲染自適應：具備 RTX GPU / +gfx MIG 時透過 EGL + NVENC 以 60 FPS / 12 Mbps 串流；套用 gpu-none 時自動切換 Mesa llvmpipe 軟體渲染與 x264，免維護第二套映像檔。',
+      'Wayland 支援與 3 層防卡鍵保護：:selkies-v6 設 SELKIES_WAYLAND=true 即自動切換 labwc + xwayland；同時結合 Xvfb -r、input_handler.py keysym 重置與 selkies-core.js 焦點遺失釋放徹底防止卡鍵。',
+      '硬體 / 軟體渲染自適應：具備 RTX GPU / +gfx MIG 時透過 EGL + NVENC 以 60 FPS / 12 Mbps 串流；套用 gpu-none 時自動切換 Mesa llvmpipe 軟體渲染與 x264。',
       '100% 離線防外洩：強制掛載 selkies-airgap-rtc-config（{"iceServers": []}），杜絕瀏覽器與串流端嘗試連線 Google/Cloudflare 公網 STUN。',
-      '動態解析度調整（SELKIES_ENABLE_RESIZE=true）、剪貼簿同步、PipeWire 音訊串流與免認證本機健康探針 /api/health。'
+      '動態解析度調整（SELKIES_ENABLE_RESIZE=true）、剪貼簿同步、PipeWire/PulseAudio 音訊串流與免認證本機健康探針 /api/health。'
     ],
     architectureFlow: [
       { stage: '1. 瀏覽器信令與網頁', target: 'https://<user>.selkies.local/', detail: 'Ingress-NGINX (443) 終結 TLS 後轉發至 Service:80 → Pod:8080（Selkies 內建 HTTP Basic Auth 驗證）' },
@@ -1033,7 +1034,101 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
       { symptom: 'podman run 報 crun: mount \'proc\' to \'proc\': Operation not permitted 或 --pid=host Cgroups 衝突', cause: '--gpus all 會掛入 /proc/driver/nvidia 子掛載阻擋 mount proc，且 --pid=host 與 cgroups="disabled" 互斥。', fix: '保留 cgroups="disabled" 時用 -v /proc:/proc；或改用 mig-podman（--pid=host --cgroups=no-conmon）。' },
       { symptom: '非互動式 SSH (ssh ... \'cmd\') 印不出 ROS_DISTRO / DISPLAY 或環境檔變 0 bytes', cause: 'Legacy builder 吞掉 heredoc，且 sshd 清空 ENV + /etc/bash.bashrc [ -z "$PS1" ] && return 提前跳出。', fix: '已改用實體檔 config/99-robotics-env.sh（含 _ROBOTICS_ENV_LOADED），並將 BASH_ENV 與 ROS PATH 雙寫 /etc/environment 與 Dockerfile ENV。' }
     ]
+  },
+
+  {
+    id: 'blender-mcp-isaac-ros',
+    num: '12',
+    category: '模擬與監控',
+    icon: 'sparkles',
+    color: 'var(--indigo)',
+    title: 'Blender 4.5.17 LTS + mcp-for-blender → Isaac Sim 6.2 → ROS 2 Jazzy（v6 新功能）',
+    subtitle: 'AI Agent 自然語言建模（MCP 127.0.0.1:9876）· OpenUSD / URDF 匯出 · OmniGraph ROS 2 控制與離線 Base64 還原',
+    audience: '機器人演算法工程師 · 模擬開發者 · AI Agent 使用者',
+    overview:
+      'v6 雙風味映像（fritingo/robot-infra:selkies-v6 與 egl-v6）透過 scripts/install-blender-mcp.sh 預裝 Node.js 22.23.5 LTS、Blender 4.5.17 LTS 與 mcp-for-blender 2.4.1，讓外部或容器內 AI Agent 經由 Model Context Protocol (MCP) 直接驅動 Blender 建模並匯出 OpenUSD/URDF，無縫載入 Isaac Sim 6.2 與 ROS 2 Jazzy 進行閉迴路關節控制。',
+    capabilities: [
+      '預裝開箱工具鏈：Node.js 22.23.5 LTS（node/npm/npx）、Blender 4.5.17 LTS（/usr/local/bin/blender）、mcp-for-blender 2.4.1（/usr/local/bin/mcp-for-blender、blender-mcp、uv、uvx）。',
+      '自動啟用 MCP Addon：建置期已將 blender_mcp_addon.py 與 99_enable_blender_mcp.py 安裝至 Blender startup，透過 blender-mcp-launch 一鍵啟動即可監聽 TCP 127.0.0.1:9876。',
+      '雙路線模型匯出：支援 OpenUSD（.usd/.usda，保留 PBR 材質與階層供 Isaac Sim 原生載入）與 URDF + .stl/.dae（先以 robot_state_publisher 驗 TF 再交由 URDF Importer）。',
+      'OmniGraph ROS 2 Bridge 閉迴路控制：對接預設 ROS_DOMAIN_ID=0 與 Fast DDS 127.0.0.1，透過 /joint_states 與 /joint_command 即時銜接 ros2_control 與 MoveIt 2。',
+      '支援離線 Base64 分塊還原（scripts/split-push-b64.sh）：selkies-v6_00..02 與 egl-v6_00..07 皆附完整 tar SHA256 校驗碼，滿足完全氣隙內網交付。'
+    ],
+    architectureFlow: [
+      { stage: '1. AI Agent (MCP Client)', target: 'stdio → /usr/local/bin/mcp-for-blender', detail: 'Claude / Cursor / Antigravity 在容器內本機或透過 docker exec -i 呼叫 MCP Server' },
+      { stage: '2. Blender 4.5.17 LTS', target: 'TCP 127.0.0.1:9876 (blender_mcp_addon)', detail: '以公尺制 Z-Up 建立 Link 階層、執行 Apply Transform，匯出 OpenUSD (.usd) 或 URDF' },
+      { stage: '3. Isaac Sim 6.2', target: 'Articulation Root + OmniGraph ROS 2 Bridge', detail: '掛載 Physics Scene、Joint Drive 與 ROS2 Publish/Subscribe Joint State（Domain 0）' },
+      { stage: '4. ROS 2 Jazzy 控制', target: '/joint_states ↔ /joint_command', detail: '以 ros2 topic / ros2_control / MoveIt 2 / RViz2 控制，需要跨 Pod 時再開 ros-bridge hub' }
+    ],
+    principles: [
+      {
+        heading: 'Blender MCP 隔離虛擬環境與自動啟動機制（scripts/install-blender-mcp.sh）',
+        body: 'mcp-for-blender 2.4.1、blender-mcp 與 uv/uvx 安裝於獨立虛擬環境 /opt/mcp-for-blender 並連結至 /usr/local/bin，避免污染系統與 ROS 2 Python 套件；同時將 bundled addon.py 安裝至 Blender 4.5 的 addons_core/blender_mcp_addon.py 與 startup/99_enable_blender_mcp.py。執行 blender-mcp-launch 時會自動載入 99-robotics-env.sh（補齊 DISPLAY / WAYLAND_DISPLAY），設定 BLENDER_MCP_AUTOSTART=1 與 BLENDER_MCP_PORT=9876 後啟動 Blender。'
+      },
+      {
+        heading: 'OpenUSD vs URDF 匯出路線與物理模擬注意事項',
+        body: '路線 A（OpenUSD .usd/.usda）為 Isaac Sim 原生格式，可完整保留 PBR 材質、場景階層與變換，匯出前務必確認單位為公尺（Meters）、軸向 Z-Up 並套用 Scale=1.0（bpy.ops.object.transform_apply）。路線 B（URDF + .stl/.dae）適合已有 ROS 2 xacro/URDF 描述檔的團隊，可先以 ros2 launch urdf_tutorial display.launch.py 確認 TF 無誤，再由 Isaac Sim URDF Importer 轉為 Articulation。'
+      },
+      {
+        heading: 'Air-Gapped 離線 Base64 分塊還原機制（scripts/split-push-b64.sh）',
+        body: '針對對單一檔案大小或 Registry 單層體積有限制的離線內網，scripts/split-push-b64.sh 先執行 docker save 計算完整 tar SHA256，再以 split -b 800M 切分並 base64 編碼，封裝成極簡 busybox:1.38-musl 分塊映像（selkies-v6_00..02 共 3 塊、egl-v6_00..07 共 8 塊）。內網取出 /opt/data/*.b64 後以 cat ... | base64 -d 還原並比對 SHA256 即可 100% 無損匯入。'
+      }
+    ],
+    usageSteps: [
+      {
+        stepTitle: '步驟 1：容器桌面一鍵啟動 Blender + MCP Server（:9876）',
+        explain: '執行 blender-mcp-launch 會自動補齊 DISPLAY/WAYLAND_DISPLAY 並啟動監聽 127.0.0.1:9876 的 Blender MCP Addon。',
+        lang: 'bash',
+        code: `# 在 Selkies / EGL 桌面終端執行
+blender-mcp-launch
+
+# 驗證安裝版本與 MCP 埠號
+blender --version | head -n 1
+node --version
+ss -tlnp | grep 9876`
+      },
+      {
+        stepTitle: '步驟 2：設定 AI Agent MCP Client（本機容器內或主機 docker exec）',
+        explain: '將以下 JSON 加入 Claude / Cursor / Antigravity 的 MCP 設定即可直接用自然語言操作 Blender 建模並匯出 USD。',
+        lang: 'json',
+        code: `{
+  "mcpServers": {
+    "blender-in-container": {
+      "command": "/usr/local/bin/mcp-for-blender",
+      "args": []
+    },
+    "blender-from-host": {
+      "command": "docker",
+      "args": ["exec", "-i", "<container_name>", "/usr/local/bin/mcp-for-blender"]
+    }
+  }
+}`
+      },
+      {
+        stepTitle: '步驟 3：匯出 OpenUSD → 啟動 Isaac Sim 6.2 → ROS 2 Jazzy 關節控制',
+        explain: '在 Blender 以 bpy.ops.wm.usd_export 匯出模型後，於 Isaac Sim 加入 Articulation Root 與 OmniGraph ROS 2 Bridge，再用 ros2 指令實測雙向控制。',
+        lang: 'bash',
+        code: `# 1. 啟動 Isaac Sim 6.2（自動啟用 ROS 2 Bridge）
+ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
+
+# 2. 在另一個終端驗證 Isaac Sim 發布的 /joint_states 並發送 /joint_command
+ros2 topic list
+ros2 topic echo /joint_states --once
+ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \\
+  "{name: ['joint_1', 'joint_2'], position: [0.5, -0.8]}"`
+      }
+    ],
+    configs: [
+      { key: 'BLENDER_MCP_AUTOSTART / BLENDER_MCP_PORT', def: '1 / 9876', file: 'scripts/blender-mcp-launch', effect: '控制 Blender 啟動時是否自動啟動 MCP TCP 服務與監聽埠號（綁定 127.0.0.1）。' },
+      { key: '/usr/local/bin/mcp-for-blender', def: 'v2.4.1 (/opt/mcp-for-blender)', file: 'scripts/install-blender-mcp.sh', effect: 'AI Agent stdio MCP Server 入口，支援本機與 docker exec -i 跨容器呼叫。' },
+      { key: 'ROS_DOMAIN_ID', def: '0', file: 'config/99-robotics-env.sh', effect: '確保 Isaac Sim OmniGraph ROS2 Context 與容器內 ROS 2 Jazzy 零設定互通。' }
+    ],
+    gotchas: [
+      { symptom: 'MCP Client 無法連線到 Blender（Connection refused 127.0.0.1:9876）', cause: 'Blender 尚未啟動或手動啟動時未開啟 MCP Addon 連線。', fix: '改用 blender-mcp-launch 啟動；或於 Blender 3D Viewport 按 N → MCP for Blender 分頁 → 點擊 Connect to MCP server。' },
+      { symptom: '匯入 Isaac Sim 後機械手臂尺寸異常或關節爆飛', cause: 'Blender 建模未套用 Scale=1.0 或使用公分制未轉公尺制。', fix: '匯出 USD 前務必對所有物件執行 Apply Transform（Rotation & Scale）並確認 Z-Up 公尺制與關節原點對齊。' }
+    ]
   }
 ];
+
 
 
