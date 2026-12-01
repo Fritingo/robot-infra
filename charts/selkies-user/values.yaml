@@ -18,9 +18,9 @@ user:
 
 image:
   # 預設使用 Docker Hub 公開映像；純內網私有 Registry 可覆寫為 registry.local/robotics/robot-infra
-  # 支援雙風味 tag："selkies"（預設，WebRTC/WS + X11/Wayland）或 "egl"（EGL + GStreamer）
+  # 支援雙風味 tag："selkies-v6"（預設，WebRTC/WS + X11/Wayland）或 "egl-v6"（EGL + GStreamer）
   repository: "docker.io/fritingo/robot-infra"
-  tag: "selkies"
+  tag: "selkies-v6"
   pullPolicy: IfNotPresent
   pullSecrets: []
   #  - name: regcred

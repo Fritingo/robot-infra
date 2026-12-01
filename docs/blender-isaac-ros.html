@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>8. Blender + MCP → Isaac Sim → ROS 2 控制 — Robot-Infra Dual-Flavor</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="index.html">
+      <div class="brand-logo">R5</div>
+      <div>
+        <div class="brand-title">Robot-Infra</div>
+        <div class="brand-sub">多頁式技術與操作手冊</div>
+      </div>
+    </a>
+    <div class="nav-group-label">文件導覽</div>
+    <ul class="nav-list">
+      <li><a href="index.html">1. 系統總架構與元件功能</a></li>
+      <li><a href="minimal-start.html">2. 最小啟動方案（Minimal Start）</a></li>
+      <li><a href="k8s-architecture.html">3. K8s 功能地圖與 Namespace 隔離</a></li>
+      <li><a href="operations.html">4. 各環境操作與測試指令大全</a></li>
+      <li><a href="verification.html">5. 端對端功能驗證指南</a></li>
+      <li><a href="lessons-and-troubleshooting.html">6. 實戰嘗試紀錄與排解大全</a></li>
+      <li><a href="reference.html">7. 參數字典・安全與 CVE 報告</a></li>
+      <li><a href="blender-isaac-ros.html">8. Blender + MCP → Isaac Sim → ROS 2</a></li>
+    </ul>
+    <div class="sidebar-footer">
+      <button id="themeToggle" class="btn" style="flex:1">淺色／深色</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="hero">
+      <h1>8. Blender + MCP → Isaac Sim → ROS 2 控制</h1>
+      <p>v6 映像檔完整整合 AI Agent、Blender 4.5.17 LTS、mcp-for-blender、Isaac Sim 6.2 與 ROS 2 Jazzy，實現從自然語言建模到物理模擬與即時關節控制的端對端工作流程。</p>
+    </div>
+
+    <section>
+      <h2><span class="sec-num">1</span>端對端架構總覽</h2>
+      <p>透過 Model Context Protocol (MCP)，AI Agent 可直接操作容器內的 Blender 進行程序化建模與階層設定，匯出為 OpenUSD 或 URDF 後載入 Isaac Sim 6.2 進行物理模擬，最後經由 OmniGraph ROS 2 Bridge 與 ROS 2 Jazzy 雙向控制。</p>
+      <div class="card">
+        <pre><code>AI Agent (Claude / Cursor / Antigravity)
+   │  stdio / MCP
+   ▼
+mcp-for-blender (MCP Server 2.4.1)
+   │  TCP 127.0.0.1:9876
+   ▼
+Blender 4.5.17 LTS (blender_mcp_addon)
+   │  匯出 OpenUSD (.usd/.usda) 或 URDF + Mesh (.stl/.dae)
+   ▼
+Isaac Sim 6.2 (Articulation Root + Physics Scene + OmniGraph ROS 2 Bridge)
+   │  /joint_states (Pub) ◄──► /joint_command (Sub)
+   ▼
+ROS 2 Jazzy (ros2_control / MoveIt 2 / Fast DDS 127.0.0.1 + Zenoh Bridge)</code></pre>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">2</span>v6 映像檔內建工具與版本</h2>
+      <p><code>fritingo/robot-infra:selkies-v6</code> 與 <code>fritingo/robot-infra:egl-v6</code> 雙風味皆完整預裝以下工具鏈，開箱即用：</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>元件</th><th>版本 / 路徑</th><th>說明</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Node.js</strong></td><td><code>22.23.5 LTS</code></td><td>內建 <code>node</code> / <code>npm</code> / <code>npx</code>，支援各類前端與 MCP 生態工具。</td></tr>
+            <tr><td><strong>Blender</strong></td><td><code>4.5.17 LTS</code></td><td>預裝於系統路徑，支援 OpenUSD 與 Python <code>bpy</code> 腳本自動化。</td></tr>
+            <tr><td><strong>mcp-for-blender</strong></td><td><code>2.4.1</code></td><td>提供 <code>/usr/local/bin/mcp-for-blender</code>、<code>blender-mcp</code>、<code>uv</code> 與 <code>uvx</code>。</td></tr>
+            <tr><td><strong>Blender Addon</strong></td><td><code>blender_mcp_addon.py</code></td><td>系統預裝並自動啟用，監聽 TCP <code>127.0.0.1:9876</code>。</td></tr>
+            <tr><td><strong>快速啟動腳本</strong></td><td><code>blender-mcp-launch</code></td><td>一鍵啟動 Blender 並自動載入與連線 MCP Addon。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">3</span>啟動 Blender 與 MCP Client 串接</h2>
+      <h3>3.1 容器內桌面啟動 Blender</h3>
+      <p>在 Selkies 或 EGL 遠端桌面終端機執行以下指令啟動 Blender（Addon 會自動啟用並監聽 <code>127.0.0.1:9876</code>）：</p>
+      <pre><code>blender-mcp-launch</code></pre>
+      <p>若手動開啟 Blender，請在 3D Viewport 按 <code>N</code> 鍵開啟側邊欄 → 切換至 <code>MCP for Blender</code> 分頁 → 點擊 <code>Connect to MCP server</code>（預設 Port <code>9876</code>）。</p>
+
+      <h3>3.2 MCP Client 設定範例</h3>
+      <p><strong>情境 A：容器內本機執行 AI Agent / MCP Client</strong></p>
+      <pre><code>{
+  "mcpServers": {
+    "blender": {
+      "command": "/usr/local/bin/mcp-for-blender",
+      "args": []
+    }
+  }
+}</code></pre>
+      <p>亦可直接使用 <code>"command": "uvx", "args": ["mcp-for-blender"]</code>。</p>
+
+      <p><strong>情境 B：主機端跨容器控制（透過 <code>docker exec</code>）</strong></p>
+      <pre><code>{
+  "mcpServers": {
+    "blender": {
+      "command": "docker",
+      "args": ["exec", "-i", "&lt;container_name&gt;", "/usr/local/bin/mcp-for-blender"]
+    }
+  }
+}</code></pre>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">4</span>完整工作流程：Blender 模型 → Isaac Sim → ROS 2 控制</h2>
+
+      <h3>Step 1：Blender + BlenderMCP 建模規範</h3>
+      <ul>
+        <li><strong>單位與座標系</strong>：使用<strong>公尺制（Meters）</strong>、<strong>Z-Up</strong> 軸向，建模完成後務必執行 <code>Apply Transform</code>（Scale = 1.0）。</li>
+        <li><strong>階層命名</strong>：依機器人 Link 階層命名（例如 <code>base_link</code> → <code>link_1</code> → <code>link_2</code>），關節軸心對齊旋轉中心。</li>
+      </ul>
+      <p><strong>給 AI Agent 的 Prompt 範例：</strong></p>
+      <pre><code>請透過 Blender MCP 建立一個 2 自由度機械手臂：
+1. base_link：半徑 0.15m、高 0.1m 的圓柱體，位於原點。
+2. link_1：長 0.4m 的方柱，作為 base_link 子物件，原點設於關節旋轉中心。
+3. 套用所有 Transform (Scale=1)，並將場景匯出為 /home/ubuntu/arm_2dof.usd。</code></pre>
+      <p><strong>等效 Blender Python (<code>bpy</code>) 腳本參考：</strong></p>
+      <pre><code>import bpy
+bpy.ops.mesh.primitive_cylinder_add(radius=0.15, depth=0.1, location=(0, 0, 0.05))
+base = bpy.context.active_object
+base.name = "base_link"
+bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)</code></pre>
+
+      <h3>Step 2：匯出模型（兩種路線比較與操作）</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>路線</th><th>格式與工具</th><th>適用情境</th></tr></thead>
+          <tbody>
+            <tr><td><strong>路線 A（推薦）</strong></td><td>OpenUSD (<code>.usd</code> / <code>.usda</code>)</td><td>無損保留 PBR 材質、階層與變換，Isaac Sim 原生直接載入。</td></tr>
+            <tr><td><strong>路線 B</strong></td><td><code>.stl</code> / <code>.dae</code> + URDF / Xacro</td><td>已有 ROS 2 URDF 描述檔，需先用 <code>robot_state_publisher</code> 驗證 TF，再由 Isaac Sim URDF Importer 匯入。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>路線 A：OpenUSD 匯出指令</strong></p>
+      <pre><code>bpy.ops.wm.usd_export(
+    filepath="/home/ubuntu/arm_2dof.usd",
+    export_materials=True,
+    selected_objects_only=False
+)</code></pre>
+      <p><strong>路線 B：URDF TF 檢查（匯入 Isaac Sim 前）</strong></p>
+      <pre><code>ros2 launch urdf_tutorial display.launch.py model:=/home/ubuntu/arm_2dof.urdf</code></pre>
+
+      <h3>Step 3：Isaac Sim 6.2 設定 Articulation 與 OmniGraph ROS 2 Bridge</h3>
+      <ol>
+        <li>在容器桌面執行 <code>launch-isaac-sim</code> 啟動 Isaac Sim 6.2。</li>
+        <li>開啟匯出的 <code>arm_2dof.usd</code>（或透過 <strong>Isaac Utils → Workflows → URDF Importer</strong> 匯入 URDF）。</li>
+        <li>在 Stage 面板為根節點加入 <strong>Physics → Articulation Root</strong>，確保場景已建立 <strong>Physics Scene</strong>，並為各關節設定 <strong>Joint Drive</strong>（Stiffness / Damping）。</li>
+        <li>開啟 <strong>Window → Visual Scripting → Action Graph</strong>，建立以下 OmniGraph 節點串接：
+          <ul>
+            <li><code>On Playback Tick</code> → 觸發 <code>ROS2 Context</code>（Domain ID 與 <code>ROS_DOMAIN_ID=0</code> 一致）</li>
+            <li><code>ROS2 Publish Joint State</code>：發布 Topic <code>/joint_states</code></li>
+            <li><code>ROS2 Subscribe Joint State</code>：訂閱 Topic <code>/joint_command</code>，輸出連接至 <code>Articulation Controller</code></li>
+          </ul>
+        </li>
+        <li>按下左側 <strong>Play</strong> 開始模擬。</li>
+      </ol>
+
+      <h3>Step 4：ROS 2 Jazzy 控制與 MoveIt 2 / <code>ros2_control</code> 實測指令</h3>
+      <p>在容器內開啟另一個終端機，確認 ROS 2 Jazzy 節點與 Topic 已連線：</p>
+      <pre><code># 1. 檢查 Topic 列表
+ros2 topic list
+
+# 2. 即時監看 Isaac Sim 發布的關節狀態
+ros2 topic echo /joint_states
+
+# 3. 發送關節目標角度指令
+ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
+  "{name: ['joint_1', 'joint_2'], position: [0.5, -0.8]}"
+
+# 4. 開啟 RViz2 視覺化（或搭配 MoveIt 2 / ros2_control 進行軌跡規劃）
+rviz2</code></pre>
+      <p>若需跨 Pod 訂閱或控制，可啟用 <code>rosBridge.enabled=true</code> 透過叢集 <code>rosZenohHub</code> 進行跨 Pod 橋接。</p>
+    </section>
+
+    <section>
+      <h2><span class="sec-num">5</span>v6 新 Tag 與離線 Base64 分塊還原指南</h2>
+      <p>v6 映像檔提供雙風味公開 Tag：<code>fritingo/robot-infra:selkies-v6</code> 與 <code>fritingo/robot-infra:egl-v6</code>。</p>
+      <p>在完全離線（Air-Gapped）環境中，可將分塊編碼檔（<code>selkies-v6_00..NN</code> 或 <code>egl-v6_00..NN</code>）依以下指令還原為 Docker Tarball 並載入：</p>
+      <pre><code># 以 selkies-v6 為例（egl-v6 同理將前綴改為 egl-v6）
+cat selkies-v6_* | base64 -d > robot-infra-selkies-v6.tar
+sha256sum robot-infra-selkies-v6.tar
+docker load -i robot-infra-selkies-v6.tar</code></pre>
+      <!-- CHUNK_MANIFEST_PLACEHOLDER -->
+    </section>
+
+    <div class="pager">
+      <a class="btn" href="reference.html">← 上一頁：7. 參數字典・安全與 CVE 報告</a>
+      <a class="btn" href="index.html">回到首頁：1. 系統總架構 →</a>
+    </div>
+  </main>
+  <script src="assets/app.js"></script>
+</body>
+</html>

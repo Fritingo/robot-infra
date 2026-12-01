@@ -5,9 +5,29 @@
 本專案提供一套專為**完全離線純內網（Air-Gapped）**、**單一 Ingress IP 受限環境**與**多型號 GPU 混部叢集（共存 H200 / H100 / A100 / B300，嚴格僅觸及 RTX PRO 6000 且更新絕不中斷既有服務）**設計的生產級 Kubernetes 多使用者機器人開發平台。
 
 > 線上多頁式技術與操作手冊（GitHub Pages）：**https://fritingo.github.io/robot-infra/**
-> - [1. 系統總架構](./docs/index.html) | [2. 最小啟動方案](./docs/minimal-start.html) | [3. K8s 功能地圖與 Namespace 隔離](./docs/k8s-architecture.html) | [4. 操作與測試指令大全](./docs/operations.html) | [5. 端對端驗證指南](./docs/verification.html) | [6. 實戰排解大全](./docs/lessons-and-troubleshooting.html) | [7. 參數字典與 CVE](./docs/reference.html)
+> - [1. 系統總架構](./docs/index.html) | [2. 最小啟動方案](./docs/minimal-start.html) | [3. K8s 功能地圖與 Namespace 隔離](./docs/k8s-architecture.html) | [4. 操作與測試指令大全](./docs/operations.html) | [5. 端對端驗證指南](./docs/verification.html) | [6. 實戰排解大全](./docs/lessons-and-troubleshooting.html) | [7. 參數字典與 CVE](./docs/reference.html) | [8. Blender + MCP → Isaac Sim → ROS 2](./docs/blender-isaac-ros.html)
 > - 本機文件預覽伺服器：`npm start` 或 `node server.js` → `http://localhost:3000`
 > - Helm Namespace 隔離稽核：`./deploy/verify-helm-namespace-scope.sh`
+
+---
+
+## v6 更新亮點：Blender 4.5.17 LTS + `mcp-for-blender` + Isaac Sim → ROS 2 全流程
+
+`fritingo/robot-infra:selkies-v6`（預設）與 `fritingo/robot-infra:egl-v6` 雙風味映像檔皆預裝以下工具鏈：
+- **Node.js 22.23.5 LTS**：內建 `node` / `npm` / `npx`。
+- **Blender 4.5.17 LTS** + **`mcp-for-blender` 2.4.1**（`/usr/local/bin/mcp-for-blender`、`blender-mcp`、`uv`、`uvx`），並預裝自動啟用之 `blender_mcp_addon.py`（TCP `127.0.0.1:9876`）與一鍵啟動腳本 `blender-mcp-launch`。
+- **端對端工作流程**：AI Agent ↔ `mcp-for-blender` ↔ Blender 4.5.17 LTS → 匯出 OpenUSD (`.usd`/`.usda`) 或 URDF + Mesh → Isaac Sim 6.2（Articulation + OmniGraph ROS 2 Bridge）↔ ROS 2 Jazzy（`/joint_states`、`/joint_command`、`ros2_control`、MoveIt 2）。
+- 完整設定、MCP Client JSON 範例與實測指令請參閱：[8. Blender + MCP → Isaac Sim → ROS 2 控制](./docs/blender-isaac-ros.html)。
+
+### 離線 Base64 分塊還原指南（`selkies-v6` / `egl-v6`）
+
+```bash
+# 以 selkies-v6 為例（egl-v6 同理將前綴改為 egl-v6）
+cat selkies-v6_* | base64 -d > robot-infra-selkies-v6.tar
+sha256sum robot-infra-selkies-v6.tar
+docker load -i robot-infra-selkies-v6.tar
+```
+<!-- CHUNK_MANIFEST_PLACEHOLDER -->
 
 ---
 
