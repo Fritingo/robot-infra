@@ -253,6 +253,7 @@ RUN mkdir -p /run/sshd /etc/supervisor/conf.d \
 COPY supervisor/supervisord-nonroot.conf /etc/supervisor/supervisord.conf
 RUN mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml /etc/xdg/labwc
 COPY config/xfwm4.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+COPY config/keyboards.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/keyboards.xml
 COPY config/labwc/rc.xml config/labwc/menu.xml config/labwc/autostart /etc/xdg/labwc/
 RUN chmod 0644 /etc/xdg/labwc/*
 RUN test -s /etc/profile.d/99-robotics-env.sh && test -s /etc/supervisor/supervisord.conf
