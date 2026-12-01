@@ -42,6 +42,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus-x11 \
     xfce4 \
     xfce4-terminal \
+    labwc \
+    xwayland \
+    wl-clipboard \
+    wlr-randr \
     fonts-noto-cjk \
     pulseaudio \
     pulseaudio-utils \
@@ -114,7 +118,14 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends "./${PKG}"; \
     python3 -c 'import glob, pathlib; ps = glob.glob("/opt/selkies/lib/python*/site-packages/watchdog/observers/__init__.py"); assert ps, "watchdog not found"; p = pathlib.Path(ps[0]); s = p.read_text(); t = "contextlib.suppress(UnsupportedLibcError)"; assert t in s, "target not found"; p.write_text(s.replace(t, "contextlib.suppress(UnsupportedLibcError, OSError)", 1))'; \
-    rm -rf /tmp/selkies-pkg /var/lib/apt/lists/*
+    rm -rf /tmp/selkies-pkg /var/lib/apt/lists/*; \
+    mkdir -p /usr/share/wayland-sessions; \
+    if [ ! -f /usr/share/wayland-sessions/labwc.desktop ]; then \
+      printf '[Desktop Entry]\nName=Labwc\nComment=A stacking Wayland compositor\nExec=labwc\nType=Application\n' > /usr/share/wayland-sessions/labwc.desktop; \
+    fi
+
+COPY scripts/patch-selkies-input.py /tmp/patch-selkies-input.py
+RUN python3 /tmp/patch-selkies-input.py && rm -f /tmp/patch-selkies-input.py
 
 # ==============================================================================
 # 4. 安裝 websocat（支援 Ingress /ssh WebSocket 隧道）
