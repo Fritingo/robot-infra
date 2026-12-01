@@ -60,6 +60,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgbm1 \
     libpixman-1-0 \
     libxkbcommon0 \
+    xz-utils \
+    libxi6 \
+    libxxf86vm1 \
+    libxrender1 \
+    libsm6 \
+    libxfixes3 \
+    libglu1-mesa \
+    libgomp1 \
     vulkan-tools \
     mesa-utils \
     # Rootless Podman
@@ -228,11 +236,21 @@ RUN test -s /etc/profile.d/99-robotics-env.sh \
 # ==============================================================================
 # 7. 安裝腳本、非 Root supervisord 主設定與服務配置
 # ==============================================================================
+# ==============================================================================
+# Node.js 22 LTS + Blender 4.5.17 LTS + MCP for Blender
+# ==============================================================================
+COPY scripts/install-blender-mcp.sh /tmp/install-blender-mcp.sh
+COPY config/blender/99_enable_blender_mcp.py /tmp/99_enable_blender_mcp.py
+RUN chmod +x /tmp/install-blender-mcp.sh \
+    && /tmp/install-blender-mcp.sh \
+    && rm -f /tmp/install-blender-mcp.sh /tmp/99_enable_blender_mcp.py
+
 COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
 COPY scripts/start-selkies-session.sh /usr/local/bin/start-selkies.sh
 COPY scripts/start-sshd.sh /usr/local/bin/start-sshd.sh
 COPY scripts/mig-podman /usr/local/bin/mig-podman
 COPY scripts/launch-isaac-sim /usr/local/bin/launch-isaac-sim
+COPY scripts/blender-mcp-launch /usr/local/bin/blender-mcp-launch
 COPY scripts/ros-bridge /usr/local/bin/ros-bridge
 COPY scripts/zenoh-ws-auth-proxy.py /usr/local/bin/zenoh-ws-auth-proxy.py
 COPY monitoring/exporter/robot_metrics_exporter.py /usr/local/bin/robot-metrics-exporter
@@ -245,6 +263,7 @@ RUN mkdir -p /run/sshd /etc/supervisor/conf.d \
     /usr/local/bin/start-sshd.sh \
     /usr/local/bin/mig-podman \
     /usr/local/bin/launch-isaac-sim \
+    /usr/local/bin/blender-mcp-launch \
     /usr/local/bin/ros-bridge \
     /usr/local/bin/zenoh-ws-auth-proxy.py \
     /usr/local/bin/robot-metrics-exporter
