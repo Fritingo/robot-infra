@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euxo pipefail
+
+NODE_VERSION="${NODE_VERSION:-22.23.5}"
+BLENDER_VERSION="${BLENDER_VERSION:-4.5.17}"
+BLENDER_SERIES="${BLENDER_SERIES:-4.5}"
+MCP_FOR_BLENDER_VERSION="${MCP_FOR_BLENDER_VERSION:-2.4.1}"
+
+ARCH="$(dpkg --print-architecture)"
+case "${ARCH}" in
+  amd64) NODE_ARCH="x64" ;;
+  arm64) NODE_ARCH="arm64" ;;
+  *)
+    echo "Unsupported architecture: ${ARCH}" >&2
+    exit 1
+    ;;
+esac
+
+# 1. Node.js 22 LTS + npm/npx
+NODE_TARBALL="/tmp/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
+curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o "${NODE_TARBALL}"
+tar -xJf "${NODE_TARBALL}" --strip-components=1 -C /usr/local --no-same-owner
+rm -f "${NODE_TARBALL}"
+node --version && npm --version && npx --version
+
+# 2. Blender 4.5.17 LTS
+if [ "${ARCH}" = "amd64" ]; then
+  BLENDER_TARBALL="/tmp/blender-${BLENDER_VERSION}-linux-x64.tar.xz"
+  curl -fsSL "https://download.blender.org/release/Blender${BLENDER_SERIES}/blender-${BLENDER_VERSION}-linux-x64.tar.xz" -o "${BLENDER_TARBALL}"
+  mkdir -p /opt/blender
+  tar -xJf "${BLENDER_TARBALL}" --strip-components=1 -C /opt/blender --no-same-owner
+  rm -f "${BLENDER_TARBALL}"
+  ln -sf /opt/blender/blender /usr/local/bin/blender
+
+  mkdir -p /usr/share/applications
+  cat <<'EOF' > /usr/share/applications/blender.desktop
+[Desktop Entry]
+Name=Blender
+GenericName=3D Modeler
+Comment=3D modeling, animation, rendering and post-production
+Exec=/usr/local/bin/blender %f
+Icon=blender
+Terminal=false
+Type=Application
+Categories=Graphics;3DGraphics;
+MimeType=application/x-blender;
+EOF
+else
+  apt-get update && apt-get install -y --no-install-recommends blender && rm -rf /var/lib/apt/lists/*
+fi
+blender --version
+
+# 3. MCP for Blender (mcp-for-blender + blender-mcp + uv/uvx)
+python3 -m venv /opt/mcp-for-blender
+/opt/mcp-for-blender/bin/pip install --no-cache-dir \
+  "mcp-for-blender==${MCP_FOR_BLENDER_VERSION}" \
+  "blender-mcp" \
+  "uv"
+
+ln -sf /opt/mcp-for-blender/bin/mcp-for-blender /usr/local/bin/mcp-for-blender
+ln -sf /opt/mcp-for-blender/bin/uv /usr/local/bin/uv
+ln -sf /opt/mcp-for-blender/bin/uvx /usr/local/bin/uvx
+
+if [ -x /opt/mcp-for-blender/bin/blender-mcp ]; then
+  ln -sf /opt/mcp-for-blender/bin/blender-mcp /usr/local/bin/blender-mcp
+else
+  cat <<'EOF' > /usr/local/bin/blender-mcp
+#!/usr/bin/env bash
+exec /opt/mcp-for-blender/bin/mcp-for-blender "$@"
+EOF
+  chmod 0755 /usr/local/bin/blender-mcp
+fi
+
+ADDON_SRC="$(find /opt/mcp-for-blender/lib -path '*/site-packages/blender_mcp/bundled/addon.py' -print -quit)"
+if [ -z "${ADDON_SRC}" ] || [ ! -f "${ADDON_SRC}" ]; then
+  echo "ERROR: bundled addon.py not found under /opt/mcp-for-blender/lib" >&2
+  exit 1
+fi
+
+install -d -m 0755 /usr/share/blender-mcp
+install -m 0644 "${ADDON_SRC}" /usr/share/blender-mcp/addon.py
+
+ADDONS_DIR="/opt/blender/${BLENDER_SERIES}/scripts/addons_core"
+STARTUP_DIR="/opt/blender/${BLENDER_SERIES}/scripts/startup"
+if [ ! -d "${ADDONS_DIR}" ]; then
+  DETECTED_ADDONS="$(find /usr/share/blender -maxdepth 3 -type d -name 'addons*' -print -quit || true)"
+  if [ -n "${DETECTED_ADDONS}" ]; then
+    ADDONS_DIR="${DETECTED_ADDONS}"
+    STARTUP_DIR="$(dirname "${DETECTED_ADDONS}")/startup"
+  fi
+fi
+
+install -d -m 0755 "${ADDONS_DIR}" "${STARTUP_DIR}"
+install -m 0644 "${ADDON_SRC}" "${ADDONS_DIR}/blender_mcp_addon.py"
+install -m 0644 /tmp/99_enable_blender_mcp.py "${STARTUP_DIR}/99_enable_blender_mcp.py"
+
+/opt/mcp-for-blender/bin/python3 -c "import blender_mcp.server; print('MCP_OK')"

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+PORT="9876"
+MCP_SERVER=false
+BLENDER_ARGS=()
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --port)
+      if [ "$#" -lt 2 ]; then
+        echo "Error: --port requires a value" >&2
+        exit 1
+      fi
+      PORT="$2"
+      shift 2
+      ;;
+    --mcp-server)
+      MCP_SERVER=true
+      shift
+      ;;
+    *)
+      BLENDER_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if [ "${MCP_SERVER}" = true ]; then
+  exec /usr/local/bin/mcp-for-blender
+fi
+
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -f /etc/profile.d/99-robotics-env.sh ]; then
+  # shellcheck disable=SC1091
+  source /etc/profile.d/99-robotics-env.sh
+fi
+
+export BLENDER_MCP_AUTOSTART=1
+export BLENDER_MCP_PORT="${PORT}"
+
+exec /usr/local/bin/blender "${BLENDER_ARGS[@]}"

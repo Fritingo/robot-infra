@@ -35,6 +35,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     uidmap \
     fuse-overlayfs \
     containernetworking-plugins \
+    xz-utils \
+    libxi6 \
+    libxxf86vm1 \
+    libxrender1 \
+    libsm6 \
+    libxfixes3 \
+    libxkbcommon0 \
+    libglu1-mesa \
+    libgomp1 \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -160,10 +169,20 @@ RUN test -s /etc/profile.d/99-robotics-env.sh \
 #    - 完全保留原映像的 selkies-gstreamer 與 nginx 服務（不複製 start-selkies.sh / selkies.conf）
 #    - 調整非 Root 執行權限與日誌輪替，並開放 nginx 所需目錄給 ubuntu 使用者
 # ==============================================================================
+# ==============================================================================
+# Node.js 22 LTS + Blender 4.5.17 LTS + MCP for Blender
+# ==============================================================================
+COPY scripts/install-blender-mcp.sh /tmp/install-blender-mcp.sh
+COPY config/blender/99_enable_blender_mcp.py /tmp/99_enable_blender_mcp.py
+RUN chmod +x /tmp/install-blender-mcp.sh \
+    && /tmp/install-blender-mcp.sh \
+    && rm -f /tmp/install-blender-mcp.sh /tmp/99_enable_blender_mcp.py
+
 COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
 COPY scripts/start-sshd.sh /usr/local/bin/start-sshd.sh
 COPY scripts/mig-podman /usr/local/bin/mig-podman
 COPY scripts/launch-isaac-sim /usr/local/bin/launch-isaac-sim
+COPY scripts/blender-mcp-launch /usr/local/bin/blender-mcp-launch
 COPY scripts/ros-bridge /usr/local/bin/ros-bridge
 COPY scripts/zenoh-ws-auth-proxy.py /usr/local/bin/zenoh-ws-auth-proxy.py
 COPY monitoring/exporter/robot_metrics_exporter.py /usr/local/bin/robot-metrics-exporter
@@ -176,6 +195,7 @@ RUN mkdir -p /run/sshd /var/log/nginx /var/lib/nginx /var/cache/nginx \
     /usr/local/bin/start-sshd.sh \
     /usr/local/bin/mig-podman \
     /usr/local/bin/launch-isaac-sim \
+    /usr/local/bin/blender-mcp-launch \
     /usr/local/bin/ros-bridge \
     /usr/local/bin/zenoh-ws-auth-proxy.py \
     /usr/local/bin/robot-metrics-exporter
