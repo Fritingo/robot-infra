@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <cornerRadius>8</cornerRadius>
+    <font name="sans" size="10" />
+  </theme>
+
+  <keyboard>
+    <default />
+    <keybind key="C-A-t">
+      <action name="Execute" command="xfce4-terminal" />
+    </keybind>
+    <keybind key="W-Return">
+      <action name="Execute" command="xfce4-terminal" />
+    </keybind>
+    <keybind key="A-F4">
+      <action name="Close" />
+    </keybind>
+    <keybind key="A-Tab">
+      <action name="NextWindow" />
+    </keybind>
+  </keyboard>
+
+  <mouse>
+    <default />
+    <context name="Root">
+      <mousebind button="Right" action="Press">
+        <action name="ShowMenu" menu="root-menu" />
+      </mousebind>
+    </context>
+  </mouse>
+</labwc_config>

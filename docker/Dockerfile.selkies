@@ -251,8 +251,10 @@ RUN mkdir -p /run/sshd /etc/supervisor/conf.d \
 
 # 建立專為非 Root (ubuntu) 設計的乾淨 supervisord.conf（pid/sock/log 全寫入 /tmp）
 COPY supervisor/supervisord-nonroot.conf /etc/supervisor/supervisord.conf
-RUN mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+RUN mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml /etc/xdg/labwc
 COPY config/xfwm4.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+COPY config/labwc/rc.xml config/labwc/menu.xml config/labwc/autostart /etc/xdg/labwc/
+RUN chmod 0644 /etc/xdg/labwc/*
 RUN test -s /etc/profile.d/99-robotics-env.sh && test -s /etc/supervisor/supervisord.conf
 RUN ln -snf /etc/supervisor/supervisord.conf /etc/supervisord.conf \
     && rm -f /etc/ssh/sshd_config.d/*.conf || true \
@@ -271,7 +273,7 @@ COPY supervisor/zenohd.conf /etc/supervisor/conf.d/zenohd.conf
 # ==============================================================================
 ENV NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=all \
-    SELKIES_SESSION=xfce \
+    SELKIES_SESSION=auto \
     SELKIES_PORT=8080 \
     SELKIES_MODE=webrtc \
     SELKIES_ENABLE_DUAL_MODE=true \

@@ -13,11 +13,16 @@ fi
 
 # 根據 SELKIES_WAYLAND 自動選擇預設桌面（labwc 或 xfce）
 if [ "${SELKIES_WAYLAND:-false}" = "true" ]; then
-  DEFAULT_SESSION="labwc"
+  SESSION="${SELKIES_SESSION:-labwc}"
+  if [ -z "${SESSION}" ] || [ "${SESSION}" = "auto" ] || [ "${SESSION}" = "xfce" ]; then
+    SESSION="labwc"
+  fi
 else
-  DEFAULT_SESSION="xfce"
+  SESSION="${SELKIES_SESSION:-xfce}"
+  if [ -z "${SESSION}" ] || [ "${SESSION}" = "auto" ] || [ "${SESSION}" = "labwc" ]; then
+    SESSION="xfce"
+  fi
 fi
-SESSION="${SELKIES_SESSION:-${DEFAULT_SESSION}}"
 
 # selkies session 自動拉起 Xvfb（或 --wayland=true 無頭 Wayland）、PulseAudio 與桌面環境
 ARGS=(
@@ -38,20 +43,6 @@ fi
 
 if [ "${SELKIES_WAYLAND:-false}" = "true" ]; then
   ARGS+=("--wayland=true")
-else
-  # X11 模式下停用 Xvfb 原生 auto-repeat，避免與 Selkies _key_repeat_loop 重複
-  (
-    for _ in $(seq 1 30); do
-      _disp="${DISPLAY:-}"
-      if [ -z "${_disp}" ] && [ -S /tmp/.X11-unix/X0 ]; then
-        _disp=":0"
-      fi
-      if [ -n "${_disp}" ] && DISPLAY="${_disp}" xset -r >/dev/null 2>&1; then
-        break
-      fi
-      sleep 1
-    done
-  ) &
 fi
 
 exec /usr/bin/selkies "${ARGS[@]}"

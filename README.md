@@ -681,22 +681,19 @@ helm upgrade --install selkies-dio ./charts/selkies-user -n robotics \
 `fritingo/robot-infra:selkies` 支援以 `SELKIES_WAYLAND=true` 啟用 `labwc` + `xwayland`（改善高更新率桌面與卡鍵 / 黏滯按鍵問題）：
 
 ```bash
-# Docker 單機啟用 Wayland (labwc + xwayland)
+# Docker 單機啟用 Wayland (labwc + xwayland；僅設 SELKIES_WAYLAND=true 即會自動選擇 labwc)
 docker run -d --name selkies-wayland --gpus all \
   -p 8080:8080 \
   -e SELKIES_WAYLAND=true \
-  -e SELKIES_SESSION=labwc \
   fritingo/robot-infra:selkies
+# 亦可選配明確指定 -e SELKIES_SESSION=labwc
 ```
 
 ```yaml
-# Helm values.yaml（透過 user.extraEnv 傳入）
-user:
-  extraEnv:
-    - name: SELKIES_WAYLAND
-      value: "true"
-    - name: SELKIES_SESSION
-      value: "labwc"
+# Helm values.yaml（使用一級參數 selkies.wayland，避免與 extraEnv 重複）
+selkies:
+  wayland: true
+  session: "auto" # false -> xfce、true -> labwc
 ```
 
 ---
@@ -842,4 +839,4 @@ docker compose -f monitoring/docker-compose.yml down -v
 7. **Podman 報 `fuse: device not found`**：確認 `/home/ubuntu/.local/share/containers` 已獨立掛載實體 ext4/xfs PVC（`selkies-podman-pvc`）或本機 Docker Volume。
 8. **`launch-isaac-sim` 報找不到 NVIDIA Vulkan 裝置**：確認 Pod 申請的是 RTX PRO 6000 **`+gfx` MIG Profile** 且注入了 `NVIDIA_DRIVER_CAPABILITIES=all`。
 9. **`robot-infra:selkies` 中 `nvidia-smi` 正常，但 Isaac Sim 6.2 / `vulkaninfo` 報 `Driver Version: 0.00 | Graphics API: Vulkan`、`[Error] [omni.rtx] No device could be created`（且 `docker exec` / SSH 執行 `vulkaninfo` 報 `Authorization required`）**：純淨 `ubuntu:24.04` 缺少 NVIDIA Vulkan/EGL ICD 清單（`/etc/vulkan/icd.d/nvidia_icd.json`、`/usr/share/glvnd/egl_vendor.d/10_nvidia.json`、`/etc/vulkan/implicit_layer.d/nvidia_layers.json`），且 `selkies session` 將 `Xauthority` 置於 `${XDG_RUNTIME_DIR}/selkies-session-*/Xauthority`。**解法**：`docker/Dockerfile.selkies` 已內建 `config/nvidia_icd.json`、`config/10_nvidia.json` 與 `config/nvidia_layers.json`（僅放置於 `/etc/vulkan/icd.d/` 以避免重複列舉 GPU），並由 `config/99-robotics-env.sh`、`scripts/launch-isaac-sim` 與 `scripts/mig-podman` 自動偵測 `${XDG_RUNTIME_DIR}/selkies-*/Xauthority`。
-10. **瀏覽器串流時出現卡鍵 / 黏滯按鍵（Stuck Keyboard）**：在視窗切換或高延遲時若發生按鍵卡住不放，建議啟用 `SELKIES_WAYLAND=true`（`labwc` + `xwayland`）並搭配容器內鍵盤狀態重置修正，可徹底消除 X11 `keyup` 遺失造成的卡鍵問題。
+10. **瀏覽器串流時出現卡鍵 / 黏滯按鍵（Stuck Keyboard）**：在視窗切換、IME 組字或高延遲時若發生按鍵卡住不放，系統已實作三層防護修正：(1) `Xvfb -r` 停用原生雙重自動重複（double-repeat）；(2) `input_handler.py` 強化 keysym 不一致追蹤與 X11 `query_keymap()` 重置；(3) `selkies-core.js` 補上焦點遺失 / IME 組字 / 心跳釋放保護。此外亦可於 `fritingo/robot-infra:selkies` 啟用 `SELKIES_WAYLAND=true`（自動切換至 `labwc` + `xwayland`）。
