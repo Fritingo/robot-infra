@@ -60,14 +60,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgbm1 \
     libpixman-1-0 \
     libxkbcommon0 \
-    xz-utils \
-    libxi6 \
-    libxxf86vm1 \
-    libxrender1 \
-    libsm6 \
-    libxfixes3 \
-    libglu1-mesa \
-    libgomp1 \
     vulkan-tools \
     mesa-utils \
     # Rootless Podman
