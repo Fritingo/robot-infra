@@ -34,6 +34,7 @@ spec:
       hostNetwork: false
       hostPID: false
       hostIPC: false
+      shareProcessNamespace: false
       terminationGracePeriodSeconds: 60
       {{- with .Values.image.pullSecrets }}
       imagePullSecrets:
@@ -87,7 +88,7 @@ spec:
               protocol: TCP
             {{- end }}
             {{- end }}
-            {{- if and .Values.rosBridge .Values.rosBridge.enabled }}
+            {{- if and .Values.rosBridge .Values.rosBridge.enabled (not (and .Values.zenohRouter .Values.zenohRouter.enabled)) }}
             - name: zenoh-ws
               containerPort: {{ .Values.rosBridge.wsBridgePort | default 7448 }}
               protocol: TCP
@@ -344,9 +345,13 @@ spec:
             - name: ROS_AUTOMATIC_DISCOVERY_RANGE
               value: {{ .Values.rosBridge.discoveryRange | quote }}
             {{- end }}
-            {{- if and .Values.rosBridge .Values.rosBridge.cycloneddsUri }}
-            - name: CYCLONEDDS_URI
-              value: {{ .Values.rosBridge.cycloneddsUri | quote }}
+            {{- if and .Values.rosBridge .Values.rosBridge.sessionConfigUri }}
+            - name: ZENOH_SESSION_CONFIG_URI
+              value: {{ .Values.rosBridge.sessionConfigUri | quote }}
+            {{- end }}
+            {{- if and .Values.zenohRouter .Values.zenohRouter.enabled }}
+            - name: ZENOH_SIDECAR_MANAGED
+              value: "true"
             {{- end }}
             {{- if and .Values.rosBridge .Values.rosBridge.hubEndpoint }}
             - name: ROS_BRIDGE_HUB_ENDPOINT
@@ -355,6 +360,10 @@ spec:
             {{- if and .Values.rosBridge .Values.rosBridge.hubWssUrl }}
             - name: ROS_BRIDGE_HUB_WSS_URL
               value: {{ .Values.rosBridge.hubWssUrl | quote }}
+            {{- end }}
+            {{- if and .Values.rosBridge .Values.rosBridge.insecureTls }}
+            - name: ROS_BRIDGE_INSECURE_TLS
+              value: "1"
             {{- end }}
             {{- if .Values.podman.enabled }}
             {{- with .Values.podman.env }}
@@ -500,7 +509,107 @@ spec:
               readOnly: true
             {{- end }}
         {{- end }}
+        {{- if and .Values.zenohRouter .Values.zenohRouter.enabled }}
+        - name: zenoh-router
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /usr/local/bin/start-zenoh-sidecar.sh
+          env:
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: HOME
+              value: "/tmp"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: ZENOH_ROUTER_CONFIG_URI
+              value: {{ .Values.zenohRouter.configUri | default "/etc/ros/zenoh-router-pod.json5" | quote }}
+            - name: ZENOH_WS_ENABLED
+              value: {{ ternary "true" "false" (and .Values.rosBridge .Values.rosBridge.enabled) | quote }}
+            - name: ZENOH_WS_PORT
+              value: {{ (dig "wsBridgePort" 7448 .Values.rosBridge) | quote }}
+            - name: ZENOH_TCP_PORT
+              value: {{ .Values.zenohRouter.tcpPort | default 7447 | quote }}
+            {{- if and .Values.rosBridge .Values.rosBridge.hubAutoConnect }}
+            - name: ROS_BRIDGE_HUB_AUTO_CONNECT
+              value: "true"
+            {{- end }}
+            {{- if and .Values.rosBridge .Values.rosBridge.hubWssUrl }}
+            - name: ROS_BRIDGE_HUB_WSS_URL
+              value: {{ .Values.rosBridge.hubWssUrl | quote }}
+            {{- end }}
+            {{- if and .Values.rosBridge .Values.rosBridge.hubEndpoint }}
+            - name: ROS_BRIDGE_HUB_ENDPOINT
+              value: {{ .Values.rosBridge.hubEndpoint | quote }}
+            {{- end }}
+            {{- if and .Values.rosBridge .Values.rosBridge.insecureTls }}
+            - name: ROS_BRIDGE_INSECURE_TLS
+              value: "1"
+            {{- end }}
+            {{- if and .Values.rosBridge .Values.rosBridge.hubAuthSecretName }}
+            - name: ROS_BRIDGE_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.rosBridge.hubAuthSecretName | quote }}
+                  key: ROS_BRIDGE_AUTH_USER
+            - name: ROS_BRIDGE_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.rosBridge.hubAuthSecretName | quote }}
+                  key: ROS_BRIDGE_AUTH_PASSWORD
+            {{- end }}
+          {{- if and .Values.rosBridge .Values.rosBridge.enabled }}
+          ports:
+            - name: zenoh-ws
+              containerPort: {{ .Values.rosBridge.wsBridgePort | default 7448 }}
+              protocol: TCP
+          {{- end }}
+          readinessProbe:
+            exec:
+              command:
+                - /usr/bin/python3
+                - -c
+                - "import socket; s=socket.create_connection(('127.0.0.1', {{ .Values.zenohRouter.tcpPort | default 7447 }}), 2); s.close()"
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - /usr/bin/python3
+                - -c
+                - "import socket; s=socket.create_connection(('127.0.0.1', {{ .Values.zenohRouter.tcpPort | default 7447 }}), 2); s.close()"
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: {{ .Values.zenohRouter.resources.requests.cpu | quote }}
+              memory: {{ .Values.zenohRouter.resources.requests.memory | quote }}
+              {{- if .Values.zenohRouter.resources.requests.ephemeralStorage }}
+              ephemeral-storage: {{ .Values.zenohRouter.resources.requests.ephemeralStorage | quote }}
+              {{- end }}
+            limits:
+              cpu: {{ .Values.zenohRouter.resources.limits.cpu | quote }}
+              memory: {{ .Values.zenohRouter.resources.limits.memory | quote }}
+              {{- if .Values.zenohRouter.resources.limits.ephemeralStorage }}
+              ephemeral-storage: {{ .Values.zenohRouter.resources.limits.ephemeralStorage | quote }}
+              {{- end }}
+          volumeMounts:
+            - name: zenoh-tmp
+              mountPath: /tmp
+        {{- end }}
       volumes:
+        {{- if and .Values.zenohRouter .Values.zenohRouter.enabled }}
+        - name: zenoh-tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- end }}
         - name: dshm
           emptyDir:
             medium: Memory

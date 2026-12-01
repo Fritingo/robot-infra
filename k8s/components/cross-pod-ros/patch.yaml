@@ -14,3 +14,11 @@ spec:
               value: "wss://zenoh.selkies.local/zenoh"
             - name: ROS_BRIDGE_INSECURE_TLS
               value: "1"
+        - name: zenoh-router
+          env:
+            - name: ZENOH_WS_ENABLED
+              value: "true"
+          ports:
+            - name: zenoh-ws
+              containerPort: 7448
+              protocol: TCP

@@ -54,7 +54,8 @@ services:
       SELKIES_ENABLE_DUAL_MODE: "true"
       SELKIES_ENABLE_METRICS_HTTP: "true"
       ROS_DOMAIN_ID: "0"
-      RMW_IMPLEMENTATION: "rmw_fastrtps_cpp"
+      RMW_IMPLEMENTATION: "rmw_zenoh_cpp"
+      ZENOH_SESSION_CONFIG_URI: "/etc/ros/zenoh-session.json5"
       ROS_AUTOMATIC_DISCOVERY_RANGE: "LOCALHOST"
     volumes:
       - selkies-home-local:/home/ubuntu

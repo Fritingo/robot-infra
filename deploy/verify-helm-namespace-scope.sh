@@ -114,6 +114,11 @@ audit_chart "charts/selkies-user (egl CPU + Coturn)" \
   -f deploy/shared-defaults.yaml -f deploy/flavors/egl.yaml -f deploy/users/dio.yaml \
   --set gpu.enabled=false --set transport.mode=webrtc-coturn
 
+audit_chart "charts/selkies-user (selkies GPU + cross-pod rosBridge)" \
+  audit-user-selkies-ros-bridge ./charts/selkies-user -n "$TEST_NS" \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml \
+  --set rosBridge.enabled=true --set rosBridge.hubAutoConnect=true --set rosBridge.hubWssUrl=wss://zenoh.selkies.local/zenoh
+
 audit_chart "charts/coturn-infra" \
   audit-coturn ./charts/coturn-infra -n "$TEST_NS"
 

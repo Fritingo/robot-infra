@@ -94,18 +94,34 @@ ssh:
   ingressPath: "/ssh"
 
 # ==============================================================================
-# v3 ROS 2 預設 CycloneDDS + 經由單一 Ingress /zenoh 跨 Pod 橋接（零額外 IP、免查 K8s svc）
+# v4 ROS 2 統一 Zenoh (rmw_zenoh_cpp) + zenoh-router Sidecar + 跨 Pod 橋接（選配）
 # ==============================================================================
-rosBridge:
+zenohRouter:
   enabled: true
-  rmwImplementation: "rmw_fastrtps_cpp"
+  tcpPort: 7447
+  configUri: "/etc/ros/zenoh-router-pod.json5"
+  resources:
+    requests:
+      cpu: "50m"
+      memory: "64Mi"
+      ephemeralStorage: "32Mi"
+    limits:
+      cpu: "500m"
+      memory: "512Mi"
+      ephemeralStorage: "128Mi"
+
+rosBridge:
+  enabled: false
+  rmwImplementation: "rmw_zenoh_cpp"
   discoveryRange: "LOCALHOST"
-  cycloneddsUri: "file:///etc/ros/cyclonedds.xml"
+  sessionConfigUri: "/etc/ros/zenoh-session.json5"
   wsBridgePort: 7448
   ingressPath: "/zenoh"
-  # 選配：若 robotics-infra 已啟用 rosZenohHub.enabled=true，可填入自動注入（使用者執行 ros-bridge hub 免查 svc）
-  hubEndpoint: ""
+  hubAutoConnect: false
   hubWssUrl: ""
+  hubEndpoint: ""
+  hubAuthSecretName: ""
+  insecureTls: true
 
 # 選配：Prometheus Metrics Sidecar（對應 charts/robotics-infra 建立之 selkies-metrics-exporter ConfigMap）
 monitoring:

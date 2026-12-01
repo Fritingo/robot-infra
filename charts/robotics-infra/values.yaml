@@ -105,6 +105,20 @@ rosZenohHub:
     pullSecrets: []
   tcpPort: 7447
   wsPort: 7448
+  domainId: 0
+  acl:
+    enabled: true
+    allowedTopics:
+      - "0/shared/**"
+      - "0/cmd_vel/**"
+      - "0/odom/**"
+      - "0/camera/image_raw/**"
+      - "0/camera/image_raw/compressed/**"
+    allowedServices:
+      - "0/shared/**"
+  downsampling:
+    enabled: true
+    imageHz: 3.0
   # 強制 Basic Auth 權限卡控（關閉未認證 7447 對外暴露，僅經 :7448 認證代理連入）
   auth:
     enabled: true

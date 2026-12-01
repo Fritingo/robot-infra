@@ -581,9 +581,13 @@ def build_metrics_payload() -> str:
             f'robot_active_tcp_connections{_fmt_labels({"service": svc, "port": str(port)})} {established.get(port, 0)}'
         )
 
-    ros_bridge_active = 1 if (7447 in listening or outbound_zenoh > 0) else 0
+    zenoh_router_up = 1 if 7447 in listening else 0
+    ros_bridge_active = 1 if (7449 in listening or outbound_zenoh > 0) else 0
     lines.extend([
-        "# HELP robot_ros_bridge_active Whether cross-Pod ros-bridge (zenoh-bridge-ros2dds) is active (1=active, 0=idle)",
+        "# HELP robot_zenoh_router_up Whether pod-local zenoh-router (rmw_zenohd) is listening on port 7447 (1=up, 0=down)",
+        "# TYPE robot_zenoh_router_up gauge",
+        f"robot_zenoh_router_up{lbl} {zenoh_router_up}",
+        "# HELP robot_ros_bridge_active Whether cross-Pod ros-bridge (port 7449 or outbound Zenoh) is active (1=active, 0=idle)",
         "# TYPE robot_ros_bridge_active gauge",
         f"robot_ros_bridge_active{lbl} {ros_bridge_active}",
         "# HELP robot_ros_bridge_outbound_connections Active outbound TCP connections to remote Zenoh bridge ports (7447/7448)",
