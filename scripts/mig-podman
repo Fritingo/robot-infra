@@ -29,21 +29,62 @@ fi
 INJECT_ARGS=()
 
 # ------------------------------------------------------------------------------
-# 1. 檢查使用者是否已自行指定 network / ipc / cgroups，避免覆寫使用者意圖
+# 1. 檢查使用者是否已自行指定 network / ipc / cgroups / ulimit / userns，避免覆寫使用者意圖
 # ------------------------------------------------------------------------------
 HAS_NET=0
 HAS_IPC=0
 HAS_CGROUPS=0
 HAS_PID=0
+HAS_SHM_SIZE=0
+HAS_ULIMIT=0
+HAS_USERNS=0
+HAS_AMENT=0
+HAS_LD_LIB=0
+TARGET_IMAGE=""
+_expect_val=0
+_expect_env=0
 for arg in "$@"; do
+  if [[ "$_expect_val" -eq 1 ]]; then
+    if [[ "$_expect_env" -eq 1 ]]; then
+      case "$arg" in
+        AMENT_PREFIX_PATH|AMENT_PREFIX_PATH=*) HAS_AMENT=1 ;;
+        LD_LIBRARY_PATH|LD_LIBRARY_PATH=*)     HAS_LD_LIB=1 ;;
+      esac
+      _expect_env=0
+    fi
+    _expect_val=0
+    continue
+  fi
   [[ "$arg" == "--" ]] && break
   case "$arg" in
     --network|--network=*|--net|--net=*) HAS_NET=1 ;;
     --ipc|--ipc=*)                       HAS_IPC=1 ;;
     --cgroups|--cgroups=*)               HAS_CGROUPS=1 ;;
     --pid|--pid=*)                       HAS_PID=1 ;;
+    --shm-size|--shm-size=*)             HAS_SHM_SIZE=1 ;;
+    --ulimit|--ulimit=*)                 HAS_ULIMIT=1 ;;
+    --userns|--userns=*)                 HAS_USERNS=1 ;;
+    -e|--env)
+      _expect_val=1
+      _expect_env=1
+      continue
+      ;;
+    --env=AMENT_PREFIX_PATH*) HAS_AMENT=1 ;;
+    --env=LD_LIBRARY_PATH*)   HAS_LD_LIB=1 ;;
   esac
+  if [[ "$arg" == -* ]]; then
+    case "$arg" in
+      -v|--volume|-p|--publish|-w|--workdir|-u|--user|--name|--entrypoint|--hostname|-h|--device|--mount|--security-opt|--cap-add|--cap-drop|--label|-l|--env-file|--cidfile|--network|--net|--ipc|--cgroups|--pid|--shm-size|--ulimit|--userns|--gpus|--runtime|--restart|--pull|--platform|--log-driver|--log-opt)
+        _expect_val=1
+        ;;
+    esac
+    continue
+  fi
+  if [[ -z "$TARGET_IMAGE" ]]; then
+    TARGET_IMAGE="$arg"
+  fi
 done
+unset _expect_val _expect_env
 
 # 關閉標籤重貼與處理 K8s 無特權 /proc 遮罩問題
 INJECT_ARGS+=(--security-opt label=disable)
@@ -59,12 +100,24 @@ if [[ "$HAS_CGROUPS" -eq 0 ]]; then
   INJECT_ARGS+=(--cgroups=disabled)
 fi
 
-# 預設共享「當前 Pod 內部」的網路與 /dev/shm（不影響 K8s Worker Node）
+# 預設共享「當前 Pod 內部」的網路；預設隔離 IPC 並給予 2g /dev/shm（除非明確設定 MIG_PODMAN_SHARE_IPC=1）
 if [[ "$HAS_NET" -eq 0 ]]; then
   INJECT_ARGS+=(--network=host)
 fi
-if [[ "$HAS_IPC" -eq 0 ]]; then
+if [[ "${MIG_PODMAN_SHARE_IPC:-0}" == "1" && "$HAS_IPC" -eq 0 ]]; then
   INJECT_ARGS+=(--ipc=host)
+elif [[ "$HAS_IPC" -eq 0 && "$HAS_SHM_SIZE" -eq 0 ]]; then
+  INJECT_ARGS+=(--shm-size="${MIG_PODMAN_SHM_SIZE:-2g}")
+fi
+
+if [[ "$HAS_ULIMIT" -eq 0 ]]; then
+  _nproc="${MIG_PODMAN_NPROC_LIMIT:-2048}"
+  INJECT_ARGS+=(--ulimit core=0:0 --ulimit nofile=65536:65536 --ulimit "nproc=${_nproc}:${_nproc}")
+  unset _nproc
+fi
+
+if [[ "$HAS_USERNS" -eq 0 ]] && grep -q "^$(id -un):" /etc/subuid 2>/dev/null; then
+  INJECT_ARGS+=(--userns=nomap)
 fi
 
 # ------------------------------------------------------------------------------
@@ -187,30 +240,32 @@ if [[ "${MIG_PODMAN_NO_X11:-0}" != "1" ]]; then
 fi
 
 # ------------------------------------------------------------------------------
-# 4. ROS 2 CycloneDDS（預設）與可選 Zenoh 環境變數（含本地設定檔自動唯讀掛載）
+# 4. ROS 2 Zenoh (rmw_zenoh_cpp) 環境變數與 Jazzy Overlay 自動掛載
 # ------------------------------------------------------------------------------
 ZENOH_MODE="${MIG_PODMAN_ZENOH:-auto}"
 if [[ "$ZENOH_MODE" != "0" && "$ZENOH_MODE" != "false" ]]; then
-  for var in ROS_DOMAIN_ID ROS_LOCALHOST_ONLY ROS_AUTOMATIC_DISCOVERY_RANGE CYCLONEDDS_URI FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE; do
+  for var in ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE; do
     if [[ -n "${!var:-}" ]]; then
-      val="${!var}"
-      INJECT_ARGS+=(-e "${var}=${val}")
-      # 若為 file:///path/to/xml 或實體檔案路徑，自動唯讀掛載進內層容器，避免找不到 /etc/ros/cyclonedds.xml
-      cfg_path="${val#file://}"
-      if [[ "$cfg_path" == /* && -f "$cfg_path" ]]; then
-        INJECT_ARGS+=(-v "${cfg_path}:${cfg_path}:ro")
-      fi
+      INJECT_ARGS+=(-e "${var}=${!var}")
     fi
   done
 
-  if [[ "$ZENOH_MODE" == "1" || "$ZENOH_MODE" == "true" ]]; then
-    INJECT_ARGS+=(-e "RMW_IMPLEMENTATION=rmw_zenoh_cpp")
-  elif [[ -n "${RMW_IMPLEMENTATION:-}" ]]; then
-    INJECT_ARGS+=(-e "RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION}")
+  INJECT_ARGS+=(-e "RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_zenoh_cpp}")
+
+  _zenoh_cfg="${ZENOH_SESSION_CONFIG_URI:-/etc/ros/zenoh-session.json5}"
+  if [[ -n "$_zenoh_cfg" ]]; then
+    INJECT_ARGS+=(-e "ZENOH_SESSION_CONFIG_URI=${_zenoh_cfg}")
+    if [[ -f "$_zenoh_cfg" ]]; then
+      INJECT_ARGS+=(-v "${_zenoh_cfg}:${_zenoh_cfg}:ro")
+    fi
   fi
+  unset _zenoh_cfg
 
   while IFS='=' read -r k _; do
     if [[ "$k" == ZENOH_* || "$k" == "RUST_LOG" ]]; then
+      case "$k" in
+        ZENOH_SIDECAR_MANAGED|ZENOH_ROUTER_CONFIG_URI|ZENOH_SESSION_CONFIG_URI) continue ;;
+      esac
       val="${!k}"
       INJECT_ARGS+=(-e "${k}=${val}")
       if [[ "$k" == *_CONFIG_URI && -f "$val" ]]; then
@@ -218,6 +273,30 @@ if [[ "$ZENOH_MODE" != "0" && "$ZENOH_MODE" != "false" ]]; then
       fi
     fi
   done < <(env)
+
+  INJECT_OVERLAY=0
+  if [[ "$ZENOH_MODE" == "1" || "$ZENOH_MODE" == "true" ]]; then
+    INJECT_OVERLAY=1
+  elif [[ -n "$TARGET_IMAGE" ]]; then
+    if _img_env="$("$PODMAN_BIN" image inspect "$TARGET_IMAGE" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)"; then
+      if printf '%s\n' "$_img_env" | grep -q '^ROS_DISTRO=jazzy$'; then
+        INJECT_OVERLAY=1
+      fi
+    elif [[ "$TARGET_IMAGE" == *jazzy* ]]; then
+      INJECT_OVERLAY=1
+    fi
+    unset _img_env
+  fi
+
+  if [[ "$INJECT_OVERLAY" -eq 1 && -d /opt/robot-infra/zenoh-overlay/jazzy ]]; then
+    INJECT_ARGS+=(-v "/opt/robot-infra/zenoh-overlay/jazzy:/opt/zenoh-rmw:ro")
+    if [[ "$HAS_AMENT" -eq 0 ]]; then
+      INJECT_ARGS+=(-e "AMENT_PREFIX_PATH=/opt/zenoh-rmw")
+    fi
+    if [[ "$HAS_LD_LIB" -eq 0 ]]; then
+      INJECT_ARGS+=(-e "LD_LIBRARY_PATH=/opt/zenoh-rmw/lib:/opt/zenoh-rmw/opt/zenoh_cpp_vendor/lib")
+    fi
+  fi
 fi
 
 # ------------------------------------------------------------------------------
@@ -230,4 +309,8 @@ if [[ "${MIG_PODMAN_DRY_RUN:-0}" == "1" ]]; then
   exit 0
 fi
 
+echo "${MIG_PODMAN_OOM_SCORE_ADJ:-1000}" > /proc/self/oom_score_adj 2>/dev/null || true
+if [[ "${MIG_PODMAN_NICE:-10}" != "0" ]]; then
+  exec nice -n "${MIG_PODMAN_NICE:-10}" "$PODMAN_BIN" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
+fi
 exec "$PODMAN_BIN" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"

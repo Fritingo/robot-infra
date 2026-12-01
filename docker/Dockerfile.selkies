@@ -10,7 +10,6 @@ ARG ROS_DISTRO=jazzy
 ARG SELKIES_VERSION=2.2.1
 ARG WEBSOCAT_VERSION=v1.14.1
 ARG YQ_VERSION=v4.54.3
-ARG ZENOH_BRIDGE_VERSION=1.10.2
 ARG DEBIAN_FRONTEND=noninteractive
 
 USER root
@@ -176,30 +175,31 @@ COPY config/registries.conf /etc/containers/registries.conf
 RUN : > /etc/subuid && : > /etc/subgid && chmod 0644 /etc/subuid /etc/subgid
 
 # ==============================================================================
-# 5.5 ROS 2 互通設定：CycloneDDS / Fast DDS (127.0.0.1 + SHM) + zenoh-bridge-ros2dds
+# 5.5 ROS 2 Zenoh (rmw_zenoh_cpp) 設定與 Jazzy Overlay（供 mig-podman 掛載）
 # ==============================================================================
 RUN set -eux; \
-    (apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=15 || true); \
-    apt-get install -y --no-install-recommends \
-      ros-${ROS_DISTRO}-rmw-cyclonedds-cpp \
-      unzip; \
-    rm -rf /var/lib/apt/lists/*; \
-    ARCH="$(uname -m)"; \
-    case "${ARCH}" in \
-      x86_64)  ZB_ARCH="x86_64-unknown-linux-gnu" ;; \
-      aarch64) ZB_ARCH="aarch64-unknown-linux-gnu" ;; \
-      *) echo "Unsupported architecture: ${ARCH}" && exit 1 ;; \
-    esac; \
-    mkdir -p /tmp/zenoh-bridge /etc/ros; \
-    curl -fsSL "https://github.com/eclipse-zenoh/zenoh-plugin-ros2dds/releases/download/${ZENOH_BRIDGE_VERSION}/zenoh-plugin-ros2dds-${ZENOH_BRIDGE_VERSION}-${ZB_ARCH}-standalone.zip" \
-      -o /tmp/zenoh-bridge/bridge.zip; \
-    unzip -q /tmp/zenoh-bridge/bridge.zip zenoh-bridge-ros2dds -d /usr/local/bin; \
-    chmod 0755 /usr/local/bin/zenoh-bridge-ros2dds; \
-    rm -rf /tmp/zenoh-bridge
+    mkdir -p /etc/ros /opt/robot-infra/zenoh-overlay/jazzy; \
+    for pkg in "ros-${ROS_DISTRO}-rmw-zenoh-cpp" "ros-${ROS_DISTRO}-zenoh-cpp-vendor"; do \
+      dpkg -L "$pkg" | while IFS= read -r f; do \
+        [ -f "$f" ] || [ -L "$f" ] || continue; \
+        case "$f" in \
+          *.a|*/cmake/*|*/pkgconfig/*|*/include/*) continue ;; \
+          /opt/ros/${ROS_DISTRO}/*) \
+            rel="${f#/opt/ros/${ROS_DISTRO}/}"; \
+            mkdir -p "/opt/robot-infra/zenoh-overlay/jazzy/$(dirname "$rel")"; \
+            cp -a "$f" "/opt/robot-infra/zenoh-overlay/jazzy/$rel" ;; \
+        esac; \
+      done; \
+    done; \
+    test -n "$(find /opt/robot-infra/zenoh-overlay/jazzy -name 'librmw_zenoh_cpp.so' -print -quit)"; \
+    test -n "$(find /opt/robot-infra/zenoh-overlay/jazzy -name 'libzenohc.so' -print -quit)"
 
-COPY config/cyclonedds.xml /etc/ros/cyclonedds.xml
-COPY config/fastdds.xml /etc/ros/fastdds.xml
-RUN chmod 0644 /etc/ros/cyclonedds.xml /etc/ros/fastdds.xml
+COPY config/zenoh-session.json5 /etc/ros/zenoh-session.json5
+COPY config/zenoh-router-pod.json5 /etc/ros/zenoh-router-pod.json5
+COPY config/zenoh-hub.json5 /etc/ros/zenoh-hub.json5
+COPY scripts/start-zenoh-sidecar.sh /usr/local/bin/start-zenoh-sidecar.sh
+RUN chmod 0644 /etc/ros/zenoh-session.json5 /etc/ros/zenoh-router-pod.json5 /etc/ros/zenoh-hub.json5 && \
+    chmod 0755 /usr/local/bin/start-zenoh-sidecar.sh
 
 RUN mkdir -p /etc/vulkan/icd.d /etc/vulkan/implicit_layer.d /usr/share/glvnd/egl_vendor.d
 COPY config/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json
@@ -221,7 +221,9 @@ RUN test -s /etc/profile.d/99-robotics-env.sh \
     && printf '%s\n' \
       'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
       'ROS_DISTRO=jazzy' \
-      'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
+      'RMW_IMPLEMENTATION=rmw_zenoh_cpp' \
+      'ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5' \
+      'ZENOH_ROUTER_CONFIG_URI=/etc/ros/zenoh-router-pod.json5' \
       'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST' \
       >> /etc/environment
 
@@ -298,11 +300,10 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     SELKIES_WEBRTC_ICE_LITE=false \
     SELKIES_WEBRTC_PACER=true \
     ROS_DOMAIN_ID=0 \
-    RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+    RMW_IMPLEMENTATION=rmw_zenoh_cpp \
     ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
-    FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
-    FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
-    CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml \
+    ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5 \
+    ZENOH_ROUTER_CONFIG_URI=/etc/ros/zenoh-router-pod.json5 \
     BASH_ENV=/etc/profile.d/99-robotics-env.sh \
     PATH="/opt/ros/jazzy/bin:${PATH}"
 

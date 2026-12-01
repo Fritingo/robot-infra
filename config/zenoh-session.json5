@@ -1,0 +1,28 @@
+{
+  mode: "peer",
+  connect: {
+    timeout_ms: { router: -1, peer: -1, client: 0 },
+    endpoints: ["tcp/127.0.0.1:7447"],
+    exit_on_failure: { router: false, peer: false, client: true }
+  },
+  listen: {
+    endpoints: ["tcp/127.0.0.1:0"]
+  },
+  scouting: {
+    multicast: { enabled: false },
+    gossip: {
+      enabled: true,
+      multihop: false,
+      target: { router: ["router", "peer"], peer: ["router"] },
+      autoconnect: { router: [], peer: ["router", "peer"] }
+    }
+  },
+  timestamping: {
+    enabled: { router: true, peer: true, client: true }
+  },
+  queries_default_timeout: 600000,
+  transport: {
+    unicast: { max_sessions: 10000 },
+    shared_memory: { enabled: false }
+  }
+}

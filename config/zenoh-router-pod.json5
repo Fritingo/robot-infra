@@ -1,0 +1,25 @@
+{
+  mode: "router",
+  listen: {
+    endpoints: ["tcp/127.0.0.1:7447"]
+  },
+  connect: {
+    endpoints: []
+  },
+  scouting: {
+    multicast: { enabled: false },
+    gossip: { enabled: true, multihop: false }
+  },
+  timestamping: {
+    enabled: { router: true, peer: true, client: true }
+  },
+  queries_default_timeout: 600000,
+  transport: {
+    unicast: { max_sessions: 10000 },
+    shared_memory: { enabled: false }
+  },
+  adminspace: {
+    enabled: true,
+    permissions: { read: true, write: false }
+  }
+}

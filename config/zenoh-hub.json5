@@ -1,0 +1,76 @@
+{
+  mode: "router",
+  listen: {
+    endpoints: ["tcp/127.0.0.1:7447"]
+  },
+  connect: {
+    endpoints: []
+  },
+  scouting: {
+    multicast: { enabled: false },
+    gossip: { enabled: false }
+  },
+  timestamping: {
+    enabled: { router: true, peer: true, client: true }
+  },
+  queries_default_timeout: 600000,
+  transport: {
+    unicast: { max_sessions: 10000 },
+    shared_memory: { enabled: false }
+  },
+  access_control: {
+    enabled: true,
+    default_permission: "deny",
+    rules: [
+      {
+        id: "allow_ros2_discovery",
+        permission: "allow",
+        flows: ["ingress", "egress"],
+        messages: ["liveliness_token", "declare_liveliness_subscriber", "liveliness_query"],
+        key_exprs: ["@ros2_lv/0/**"]
+      },
+      {
+        id: "allow_whitelisted_topics",
+        permission: "allow",
+        flows: ["ingress", "egress"],
+        messages: ["declare_subscriber", "put", "delete"],
+        key_exprs: [
+          "0/shared/**",
+          "0/cmd_vel/**",
+          "0/odom/**",
+          "0/camera/image_raw/**",
+          "0/camera/image_raw/compressed/**"
+        ]
+      },
+      {
+        id: "allow_whitelisted_services",
+        permission: "allow",
+        flows: ["ingress", "egress"],
+        messages: ["declare_queryable", "query", "reply"],
+        key_exprs: ["0/shared/**"]
+      }
+    ],
+    subjects: [
+      { id: "all_sessions" }
+    ],
+    policies: [
+      {
+        id: "hub_whitelist",
+        rules: ["allow_ros2_discovery", "allow_whitelisted_topics", "allow_whitelisted_services"],
+        subjects: ["all_sessions"]
+      }
+    ]
+  },
+  downsampling: [
+    {
+      id: "throttle_images_3hz",
+      flows: ["egress"],
+      messages: ["put", "reply"],
+      rules: [
+        { key_expr: "0/**/sensor_msgs::msg::dds_::Image_/**", freq: 3.0 },
+        { key_expr: "0/**/sensor_msgs::msg::dds_::CompressedImage_/**", freq: 3.0 },
+        { key_expr: "0/**/sensor_msgs::msg::dds_::PointCloud2_/**", freq: 3.0 }
+      ]
+    }
+  ]
+}

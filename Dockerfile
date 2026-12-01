@@ -132,31 +132,31 @@ COPY config/registries.conf /etc/containers/registries.conf
 RUN : > /etc/subuid && : > /etc/subgid && chmod 0644 /etc/subuid /etc/subgid
 
 # ==============================================================================
-# 5.5 v3 網路與 ROS 2 互通升級：預設 CycloneDDS (lo 直通 Podman/Docker) + zenoh-bridge-ros2dds (跨 Pod Ingress WSS)
+# 5.5 ROS 2 Zenoh (rmw_zenoh_cpp) 設定與 Jazzy Overlay（供 mig-podman 掛載）
 # ==============================================================================
-ARG ZENOH_BRIDGE_VERSION=1.10.2
 RUN set -eux; \
-    (apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=15 || true); \
-    apt-get install -y --no-install-recommends \
-      ros-${ROS_DISTRO}-rmw-cyclonedds-cpp \
-      unzip; \
-    rm -rf /var/lib/apt/lists/*; \
-    ARCH="$(uname -m)"; \
-    case "${ARCH}" in \
-      x86_64)  ZB_ARCH="x86_64-unknown-linux-gnu" ;; \
-      aarch64) ZB_ARCH="aarch64-unknown-linux-gnu" ;; \
-      *) echo "Unsupported architecture: ${ARCH}" && exit 1 ;; \
-    esac; \
-    mkdir -p /tmp/zenoh-bridge /etc/ros; \
-    curl -fsSL "https://github.com/eclipse-zenoh/zenoh-plugin-ros2dds/releases/download/${ZENOH_BRIDGE_VERSION}/zenoh-plugin-ros2dds-${ZENOH_BRIDGE_VERSION}-${ZB_ARCH}-standalone.zip" \
-      -o /tmp/zenoh-bridge/bridge.zip; \
-    unzip -q /tmp/zenoh-bridge/bridge.zip zenoh-bridge-ros2dds -d /usr/local/bin; \
-    chmod 0755 /usr/local/bin/zenoh-bridge-ros2dds; \
-    rm -rf /tmp/zenoh-bridge
+    mkdir -p /etc/ros /opt/robot-infra/zenoh-overlay/jazzy; \
+    for pkg in "ros-${ROS_DISTRO}-rmw-zenoh-cpp" "ros-${ROS_DISTRO}-zenoh-cpp-vendor"; do \
+      dpkg -L "$pkg" | while IFS= read -r f; do \
+        [ -f "$f" ] || [ -L "$f" ] || continue; \
+        case "$f" in \
+          *.a|*/cmake/*|*/pkgconfig/*|*/include/*) continue ;; \
+          /opt/ros/${ROS_DISTRO}/*) \
+            rel="${f#/opt/ros/${ROS_DISTRO}/}"; \
+            mkdir -p "/opt/robot-infra/zenoh-overlay/jazzy/$(dirname "$rel")"; \
+            cp -a "$f" "/opt/robot-infra/zenoh-overlay/jazzy/$rel" ;; \
+        esac; \
+      done; \
+    done; \
+    test -n "$(find /opt/robot-infra/zenoh-overlay/jazzy -name 'librmw_zenoh_cpp.so' -print -quit)"; \
+    test -n "$(find /opt/robot-infra/zenoh-overlay/jazzy -name 'libzenohc.so' -print -quit)"
 
-COPY config/cyclonedds.xml /etc/ros/cyclonedds.xml
-COPY config/fastdds.xml /etc/ros/fastdds.xml
-RUN chmod 0644 /etc/ros/cyclonedds.xml /etc/ros/fastdds.xml
+COPY config/zenoh-session.json5 /etc/ros/zenoh-session.json5
+COPY config/zenoh-router-pod.json5 /etc/ros/zenoh-router-pod.json5
+COPY config/zenoh-hub.json5 /etc/ros/zenoh-hub.json5
+COPY scripts/start-zenoh-sidecar.sh /usr/local/bin/start-zenoh-sidecar.sh
+RUN chmod 0644 /etc/ros/zenoh-session.json5 /etc/ros/zenoh-router-pod.json5 /etc/ros/zenoh-hub.json5 && \
+    chmod 0755 /usr/local/bin/start-zenoh-sidecar.sh
 
 # ==============================================================================
 # 6. 全域 Shell 環境初始化（寫在 /etc，掛載空白個人 PVC 依然自動載入）
@@ -221,11 +221,10 @@ ENV SELKIES_PORT=8080 \
     SELKIES_WEBRTC_ICE_LITE=false \
     SELKIES_WEBRTC_PACER=true \
     ROS_DOMAIN_ID=0 \
-    RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+    RMW_IMPLEMENTATION=rmw_zenoh_cpp \
     ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
-    FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
-    FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml \
-    CYCLONEDDS_URI=file:///etc/ros/cyclonedds.xml
+    ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5 \
+    ZENOH_ROUTER_CONFIG_URI=/etc/ros/zenoh-router-pod.json5
 
 USER ubuntu
 

@@ -11,7 +11,7 @@ Kubernetes htpasswd Secrets and zero Ingress-NGINX annotation dependencies.
 Environment variables:
   ZENOH_WS_PORT          Public container port (default: 7448)
   ZENOH_INTERNAL_WS_PORT Internal loopback websocat port (default: 17448)
-  ZENOH_TCP_PORT         Local zenoh-bridge-ros2dds TCP port (default: 7447)
+  ZENOH_TCP_PORT         Local rmw_zenohd TCP port (default: 7447)
   ZENOH_WS_AUTH_ENABLED  auto (default: enabled when SELKIES_ENABLE_BASIC_AUTH=true and
                          a password is set) | true | false
 """

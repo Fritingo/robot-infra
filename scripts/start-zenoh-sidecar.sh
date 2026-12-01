@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Unified entrypoint for K8s zenoh-router sidecar (readOnlyRootFilesystem: true, HOME=/tmp)
+if [ -f /opt/ros/jazzy/setup.bash ]; then
+    set +u
+    # shellcheck disable=SC1091
+    source /opt/ros/jazzy/setup.bash
+    set -u
+fi
+
+export ZENOH_ROUTER_CONFIG_URI="${ZENOH_ROUTER_CONFIG_URI:-/etc/ros/zenoh-router-pod.json5}"
+
+PIDS=()
+TUNNEL_PID=""
+WS_PROXY_PID=""
+ZENOHD_PID=""
+
+cleanup() {
+    for pid in "${PIDS[@]}"; do
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+            kill -TERM "$pid" 2>/dev/null || true
+        fi
+    done
+    wait 2>/dev/null || true
+}
+trap cleanup SIGTERM SIGINT
+
+# Optional WSS tunnel to Zenoh Hub
+if [ -n "${ZENOH_HUB_WSS_URL:-}" ]; then
+    TUNNEL_PORT="${ZENOH_HUB_TUNNEL_PORT:-7449}"
+    AUTH_VAL="${ROS_BRIDGE_AUTH:-}"
+    if [ -z "$AUTH_VAL" ] && [ -n "${ROS_BRIDGE_AUTH_USER:-}" ] && [ -n "${ROS_BRIDGE_AUTH_PASSWORD:-}" ]; then
+        AUTH_VAL="${ROS_BRIDGE_AUTH_USER}:${ROS_BRIDGE_AUTH_PASSWORD}"
+    fi
+    if [ -z "$AUTH_VAL" ] && [ -f /run/secrets/zenoh-hub-auth/username ] && [ -f /run/secrets/zenoh-hub-auth/password ]; then
+        AUTH_VAL="$(tr -d '\r\n' < /run/secrets/zenoh-hub-auth/username):$(tr -d '\r\n' < /run/secrets/zenoh-hub-auth/password)"
+    fi
+
+    WEBSOCAT_ARGS=(--binary --exit-on-eof)
+    if [ "${ROS_BRIDGE_INSECURE_TLS:-0}" = "1" ] || [ "${ROS_BRIDGE_INSECURE_TLS:-false}" = "true" ]; then
+        WEBSOCAT_ARGS+=(-k)
+    fi
+    if [ -n "$AUTH_VAL" ]; then
+        export WEBSOCAT_BASIC_AUTH="$AUTH_VAL"
+    fi
+
+    (
+        while true; do
+            websocat "${WEBSOCAT_ARGS[@]}" "tcp-l:127.0.0.1:${TUNNEL_PORT}" "${ZENOH_HUB_WSS_URL}" || true
+            sleep 2
+        done
+    ) &
+    TUNNEL_PID=$!
+    PIDS+=("$TUNNEL_PID")
+
+    export ZENOH_CONFIG_OVERRIDE='connect/endpoints=["tcp/127.0.0.1:'"${TUNNEL_PORT}"'"]'
+fi
+
+# Optional local WebSocket auth proxy
+if [ "${ZENOH_WS_ENABLED:-false}" = "true" ] || [ "${ZENOH_WS_ENABLED:-0}" = "1" ]; then
+    /usr/bin/python3 /usr/local/bin/zenoh-ws-auth-proxy.py &
+    WS_PROXY_PID=$!
+    PIDS+=("$WS_PROXY_PID")
+fi
+
+# Launch rmw_zenohd
+ros2 run rmw_zenoh_cpp rmw_zenohd &
+ZENOHD_PID=$!
+PIDS+=("$ZENOHD_PID")
+
+# Wait for either rmw_zenohd or zenoh-ws-auth-proxy.py to exit
+while true; do
+    if ! kill -0 "$ZENOHD_PID" 2>/dev/null; then
+        wait "$ZENOHD_PID" || rc=$?
+        rc="${rc:-1}"
+        echo "[start-zenoh-sidecar] rmw_zenohd exited with code $rc" >&2
+        cleanup
+        exit "${rc:-1}"
+    fi
+    if [ -n "$WS_PROXY_PID" ] && ! kill -0 "$WS_PROXY_PID" 2>/dev/null; then
+        wait "$WS_PROXY_PID" || rc=$?
+        rc="${rc:-1}"
+        echo "[start-zenoh-sidecar] zenoh-ws-auth-proxy.py exited with code $rc" >&2
+        cleanup
+        exit "${rc:-1}"
+    fi
+    sleep 1
+done

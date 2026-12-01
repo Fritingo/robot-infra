@@ -2,268 +2,323 @@
 set -euo pipefail
 
 # ==============================================================================
-# ros-bridge: 跨 Pod / 跨實體機器人 CycloneDDS <-> Zenoh (Ingress WSS) 橋接工具
-#
-# 免查詢 K8s Service / Pod IP，直接沿用單一 Ingress TCP 443（wss://<user>.selkies.local/zenoh）
-#
-# 用法：
-#   ros-bridge serve   [--allow REGEX] [--namespace NS] [--domain ID] [--port 7447]
-#       在本機 127.0.0.1:7447 啟動 zenoh-bridge-ros2dds 路由器，
-#       自動透過容器內 websocat (:7448) 與 Ingress wss://<user>.selkies.local/zenoh 對外提供橋接。
-#
-#   ros-bridge connect <wss://host/zenoh | ws://host/zenoh | tcp/host:port> \
-#                      [--allow REGEX] [--namespace NS] [--domain ID] [-k|--insecure]
-#       將本 Pod（含內層 mig-podman）的 CycloneDDS 橋接至另一位使用者的 Pod 或外部機器人。
-#       - 若為 wss:// 或 ws://，自動啟動本機 websocat 隧道再連線 zenoh-bridge-ros2dds。
-#       - 若為 tcp/...，直接連線（適合叢集內高速 ClusterIP zenoh-hub）。
-#
-#   ros-bridge hub     [--allow REGEX] [--namespace NS] [--domain ID] [-k|--insecure]
-#       自動連線至環境變數注入的共用 Hub（優先 ROS_BRIDGE_HUB_ENDPOINT，其次 ROS_BRIDGE_HUB_WSS_URL），
-#       使用者完全不需知道 K8s Service 名稱。
-#
-#   ros-bridge status  檢視目前橋接行程與連線狀態
-#   ros-bridge logs    檢視最近日誌
-#   ros-bridge stop    停止背景橋接與 WebSocket 隧道
-#
-# 環境變數：
-#   ROS_DOMAIN_ID                預設 11（會傳給 zenoh-bridge-ros2dds -d）
-#   ROS_BRIDGE_HUB_ENDPOINT      叢集內高速 Hub 位址（例如 tcp/robotics-infra-zenoh-hub.robotics.svc.cluster.local:7447）
-#   ROS_BRIDGE_HUB_WSS_URL       單一 Ingress 對外 Hub 位址（例如 wss://zenoh.selkies.local/zenoh）
-#   ROS_BRIDGE_INSECURE_TLS=1    允許自簽內網 Wildcard TLS 憑證（等同 -k）
-#   ROS_BRIDGE_LOCAL_TUNNEL_PORT 本機 websocat client 轉發埠（預設 7449）
+# ros-bridge: Cross-Pod ROS 2 Zenoh (rmw_zenoh_cpp) relay & WSS tunnel CLI
 # ==============================================================================
 
-STATE_DIR="${STATE_DIR:-/tmp/ros-bridge-${USER:-ubuntu}}"
-BRIDGE_PID_FILE="${STATE_DIR}/bridge.pid"
+STATE_DIR="${ROS_BRIDGE_STATE_DIR:-/tmp/ros-bridge}"
+RELAY_PID_FILE="${STATE_DIR}/relay.pid"
 TUNNEL_PID_FILE="${STATE_DIR}/tunnel.pid"
-META_FILE="${STATE_DIR}/meta.env"
-BRIDGE_LOG="${STATE_DIR}/bridge.log"
+RELAY_LOG="${STATE_DIR}/relay.log"
 TUNNEL_LOG="${STATE_DIR}/tunnel.log"
+RELAY_CFG="${STATE_DIR}/relay.json5"
 
-mkdir -p "${STATE_DIR}"
+DOMAIN="${ROS_DOMAIN_ID:-0}"
+ALLOW_PATTERNS=()
+IMAGE_HZ=""
+AUTH="${ROS_BRIDGE_AUTH:-}"
+INSECURE="${ROS_BRIDGE_INSECURE_TLS:-0}"
+FOREGROUND=0
+TUNNEL_PORT="${ROS_BRIDGE_TUNNEL_PORT:-7448}"
+LOCAL_ROUTER_PORT="${ROS_BRIDGE_LOCAL_PORT:-7447}"
+SERVE_PORT="${ROS_BRIDGE_SERVE_PORT:-7447}"
 
 usage() {
-  sed -n '4,34p' "$0"
+  cat <<'EOF'
+Usage: ros-bridge <subcommand> [options]
+
+Subcommands:
+  hub                        Connect to default hub (ROS_BRIDGE_HUB_WSS_URL or ROS_BRIDGE_HUB_ENDPOINT)
+  connect <endpoint>         Connect to <wss://...|ws://...|tcp/...>
+  serve                      Run a standalone Zenoh relay router listening for peers
+  status                     Show relay & tunnel status
+  logs                       Tail relay & tunnel logs
+  stop                       Stop only the cross-Pod relay & tunnel
+
+Options:
+  -d, --domain ID            ROS_DOMAIN_ID (default: $ROS_DOMAIN_ID or 0)
+      --allow PATTERN        Whitelist topic pattern (repeatable)
+      --image-hz FLOAT       Downsample Image/CompressedImage/PointCloud2 to FLOAT Hz
+  -u, --auth user:pass       Basic auth credentials for WSS tunnel
+  -k, --insecure             Allow insecure TLS (-k for websocat)
+  -f, --foreground           Run in foreground instead of backgrounding
+  -h, --help                 Show this help
+EOF
 }
 
-is_running() {
-  local pf="$1"
-  [[ -f "$pf" ]] && kill -0 "$(cat "$pf" 2>/dev/null || echo 0)" 2>/dev/null
+ensure_ros_env() {
+  if [[ -f /opt/ros/jazzy/setup.bash ]]; then
+    set +u
+    # shellcheck disable=SC1091
+    source /opt/ros/jazzy/setup.bash
+    set -u
+  fi
 }
 
-stop_all() {
-  for pf in "${BRIDGE_PID_FILE}" "${TUNNEL_PID_FILE}"; do
-    if is_running "$pf"; then
-      local pid
-      pid="$(cat "$pf")"
-      kill "$pid" 2>/dev/null || true
-      for _ in $(seq 1 10); do
+stop_pid_file() {
+  local pid_file="$1"
+  local label="$2"
+  if [[ -f "$pid_file" ]]; then
+    local pid
+    pid="$(cat "$pid_file" 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      kill -TERM "$pid" 2>/dev/null || true
+      for _ in $(seq 1 20); do
         kill -0 "$pid" 2>/dev/null || break
-        sleep 0.2
+        sleep 0.1
       done
-      kill -9 "$pid" 2>/dev/null || true
+      kill -KILL "$pid" 2>/dev/null || true
+      echo "[ros-bridge] Stopped ${label} (pid ${pid})"
     fi
-    rm -f "$pf"
-  done
-  rm -f "${META_FILE}"
+    rm -f "$pid_file"
+  fi
 }
 
-ensure_cyclonedds_env() {
-  export CYCLONEDDS_URI="${CYCLONEDDS_URI:-file:///etc/ros/cyclonedds.xml}"
+cmd_stop() {
+  stop_pid_file "$RELAY_PID_FILE" "relay"
+  stop_pid_file "$TUNNEL_PID_FILE" "tunnel"
 }
 
-rotate_log_if_needed() {
-  local lf="$1"
-  if [[ -f "$lf" ]]; then
-    local sz
-    sz="$(stat -c '%s' "$lf" 2>/dev/null || echo 0)"
-    if [[ "$sz" -gt 10485760 ]]; then
-      mv -f "$lf" "${lf}.1" 2>/dev/null || : > "$lf"
+cmd_status() {
+  local rc=0
+  if [[ -f "$RELAY_PID_FILE" ]] && kill -0 "$(cat "$RELAY_PID_FILE" 2>/dev/null || echo 0)" 2>/dev/null; then
+    echo "relay: running (pid $(cat "$RELAY_PID_FILE"))"
+  else
+    echo "relay: stopped"
+    rc=1
+  fi
+  if [[ -f "$TUNNEL_PID_FILE" ]] && kill -0 "$(cat "$TUNNEL_PID_FILE" 2>/dev/null || echo 0)" 2>/dev/null; then
+    echo "tunnel: running (pid $(cat "$TUNNEL_PID_FILE"))"
+  else
+    echo "tunnel: stopped"
+  fi
+  return "$rc"
+}
+
+cmd_logs() {
+  mkdir -p "$STATE_DIR"
+  touch "$RELAY_LOG" "$TUNNEL_LOG"
+  tail -n 50 -f "$RELAY_LOG" "$TUNNEL_LOG"
+}
+
+write_relay_config() {
+  local listen_json="$1"
+  local connect_json="$2"
+  mkdir -p "$STATE_DIR"
+
+  {
+    echo "{"
+    echo "  mode: \"router\","
+    echo "  listen: { endpoints: ${listen_json} },"
+    echo "  connect: { endpoints: ${connect_json} },"
+    echo "  scouting: { multicast: { enabled: false }, gossip: { enabled: false } },"
+    echo "  timestamping: { enabled: { router: true, peer: true, client: true } },"
+    echo "  queries_default_timeout: 600000,"
+    echo "  transport: { unicast: { max_sessions: 10000 }, shared_memory: { enabled: false } }"
+
+    if [[ "${#ALLOW_PATTERNS[@]}" -gt 0 ]]; then
+      local allow_exprs=""
+      local pat
+      for pat in "${ALLOW_PATTERNS[@]}"; do
+        pat="${pat#/}"
+        if [[ -n "$allow_exprs" ]]; then
+          allow_exprs+=", "
+        fi
+        allow_exprs+="\"${DOMAIN}/${pat}/**\""
+      done
+      cat <<EOF
+  ,access_control: {
+    enabled: true,
+    default_permission: "deny",
+    rules: [
+      {
+        id: "allow_ros2_discovery",
+        permission: "allow",
+        flows: ["ingress", "egress"],
+        messages: ["liveliness_token", "declare_liveliness_subscriber", "liveliness_query"],
+        key_exprs: ["@ros2_lv/${DOMAIN}/**"]
+      },
+      {
+        id: "allow_whitelisted_topics",
+        permission: "allow",
+        flows: ["ingress", "egress"],
+        messages: ["declare_subscriber", "put", "delete"],
+        key_exprs: [${allow_exprs}]
+      },
+      {
+        id: "allow_whitelisted_services",
+        permission: "allow",
+        flows: ["ingress", "egress"],
+        messages: ["declare_queryable", "query", "reply"],
+        key_exprs: [${allow_exprs}]
+      }
+    ],
+    subjects: [{ id: "all_sessions" }],
+    policies: [{ id: "relay_whitelist", rules: ["allow_ros2_discovery", "allow_whitelisted_topics", "allow_whitelisted_services"], subjects: ["all_sessions"] }]
+  }
+EOF
     fi
+
+    if [[ -n "$IMAGE_HZ" ]]; then
+      cat <<EOF
+  ,downsampling: [
+    {
+      id: "throttle_images",
+      flows: ["egress"],
+      messages: ["put", "reply"],
+      rules: [
+        { key_expr: "${DOMAIN}/**/sensor_msgs::msg::dds_::Image_/**", freq: ${IMAGE_HZ} },
+        { key_expr: "${DOMAIN}/**/sensor_msgs::msg::dds_::CompressedImage_/**", freq: ${IMAGE_HZ} },
+        { key_expr: "${DOMAIN}/**/sensor_msgs::msg::dds_::PointCloud2_/**", freq: ${IMAGE_HZ} }
+      ]
+    }
+  ]
+EOF
+    fi
+    echo "}"
+  } > "$RELAY_CFG"
+}
+
+start_tunnel_if_ws() {
+  local endpoint="$1"
+  case "$endpoint" in
+    ws://*|wss://*)
+      local ws_args=(--binary --exit-on-eof)
+      if [[ "$INSECURE" == "1" || "$INSECURE" == "true" ]]; then
+        ws_args+=(-k)
+      fi
+      if [[ -n "$AUTH" ]]; then
+        export WEBSOCAT_BASIC_AUTH="$AUTH"
+      elif [[ -n "${ROS_BRIDGE_AUTH_USER:-}" && -n "${ROS_BRIDGE_AUTH_PASSWORD:-}" ]]; then
+        export WEBSOCAT_BASIC_AUTH="${ROS_BRIDGE_AUTH_USER}:${ROS_BRIDGE_AUTH_PASSWORD}"
+      fi
+      (
+        while true; do
+          websocat "${ws_args[@]}" "tcp-l:127.0.0.1:${TUNNEL_PORT}" "$endpoint" || true
+          sleep 2
+        done
+      ) >> "$TUNNEL_LOG" 2>&1 &
+      echo $! > "$TUNNEL_PID_FILE"
+      echo "tcp/127.0.0.1:${TUNNEL_PORT}"
+      ;;
+    *)
+      echo "$endpoint"
+      ;;
+  esac
+}
+
+run_relay() {
+  ensure_ros_env
+  export ROS_DOMAIN_ID="$DOMAIN"
+  export ZENOH_ROUTER_CONFIG_URI="$RELAY_CFG"
+  unset ZENOH_CONFIG_OVERRIDE
+
+  if [[ "$FOREGROUND" -eq 1 ]]; then
+    trap 'cmd_stop' EXIT INT TERM
+    ros2 run rmw_zenoh_cpp rmw_zenohd
+  else
+    nohup ros2 run rmw_zenoh_cpp rmw_zenohd >> "$RELAY_LOG" 2>&1 &
+    echo $! > "$RELAY_PID_FILE"
+    echo "[ros-bridge] Started relay (pid $(cat "$RELAY_PID_FILE"), config ${RELAY_CFG})"
   fi
 }
 
 if [[ $# -eq 0 ]]; then
   usage
-  exit 0
+  exit 1
 fi
 
-CMD="$1"
+SUBCMD="$1"
 shift
 
-case "$CMD" in
-  -h|--help|help)
-    usage
-    exit 0
-    ;;
-  stop)
-    stop_all
-    echo "[ros-bridge] 已停止全部橋接行程。"
-    exit 0
-    ;;
-  status)
-    echo "=== ros-bridge 狀態 ==="
-    if [[ -f "${META_FILE}" ]]; then
-      cat "${META_FILE}"
-    fi
-    if is_running "${BRIDGE_PID_FILE}"; then
-      echo "bridge: RUNNING (pid $(cat "${BRIDGE_PID_FILE}"))"
-    else
-      echo "bridge: STOPPED"
-    fi
-    if is_running "${TUNNEL_PID_FILE}"; then
-      echo "tunnel: RUNNING (pid $(cat "${TUNNEL_PID_FILE}"))"
-    else
-      echo "tunnel: STOPPED"
-    fi
-    ss -tln 2>/dev/null | grep -E ':(7447|7448|7449)\b' || true
-    exit 0
-    ;;
-  logs)
-    echo "=== ${BRIDGE_LOG} ==="
-    tail -n 40 "${BRIDGE_LOG}" 2>/dev/null || echo "(尚無日誌)"
-    if [[ -f "${TUNNEL_LOG}" ]]; then
-      echo "=== ${TUNNEL_LOG} ==="
-      tail -n 20 "${TUNNEL_LOG}" 2>/dev/null || true
-    fi
-    exit 0
-    ;;
-  serve|connect|hub)
-    ;;
-  *)
-    echo "[ERROR] 未知子指令: ${CMD}" >&2
-    usage >&2
-    exit 1
-    ;;
-esac
-
-TARGET=""
-if [[ "$CMD" == "connect" ]]; then
-  if [[ $# -eq 0 ]]; then
-    echo "[ERROR] connect 需要指定目標，例如：ros-bridge connect wss://alice.selkies.local/zenoh" >&2
-    exit 1
-  fi
-  TARGET="$1"
-  shift
-fi
-
-DOMAIN="${ROS_DOMAIN_ID:-0}"
-ALLOW_REGEX=""
-NAMESPACE=""
-LISTEN_PORT="7447"
-INSECURE="${ROS_BRIDGE_INSECURE_TLS:-0}"
-AUTH_CREDS="${ROS_BRIDGE_AUTH:-}"
-FOREGROUND=0
-
+TARGET_ENDPOINT=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -d|--domain)    DOMAIN="$2"; shift 2 ;;
-    --allow)        ALLOW_REGEX="$2"; shift 2 ;;
-    -n|--namespace) NAMESPACE="$2"; shift 2 ;;
-    -p|--port)      LISTEN_PORT="$2"; shift 2 ;;
-    -u|--auth)      AUTH_CREDS="$2"; shift 2 ;;
-    -k|--insecure)  INSECURE="1"; shift ;;
-    -f|--foreground) FOREGROUND=1; shift ;;
-    -h|--help)      usage; exit 0 ;;
-    *)
-      echo "[ERROR] 不支援的參數: $1" >&2
+    -d|--domain)
+      DOMAIN="${2:?Missing domain ID}"
+      shift 2
+      ;;
+    --allow)
+      ALLOW_PATTERNS+=("${2:?Missing allow pattern}")
+      shift 2
+      ;;
+    --image-hz)
+      IMAGE_HZ="${2:?Missing image-hz value}"
+      shift 2
+      ;;
+    -u|--auth)
+      AUTH="${2:?Missing auth user:pass}"
+      shift 2
+      ;;
+    -k|--insecure)
+      INSECURE=1
+      shift
+      ;;
+    -f|--foreground)
+      FOREGROUND=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "[ros-bridge] Unknown option: $1" >&2
       exit 1
+      ;;
+    *)
+      if [[ -z "$TARGET_ENDPOINT" ]]; then
+        TARGET_ENDPOINT="$1"
+      else
+        echo "[ros-bridge] Unexpected argument: $1" >&2
+        exit 1
+      fi
+      shift
       ;;
   esac
 done
 
-if [[ "$CMD" == "hub" ]]; then
-  if [[ -n "${ROS_BRIDGE_HUB_ENDPOINT:-}" ]]; then
-    TARGET="${ROS_BRIDGE_HUB_ENDPOINT}"
-  elif [[ -n "${ROS_BRIDGE_HUB_WSS_URL:-}" ]]; then
-    TARGET="${ROS_BRIDGE_HUB_WSS_URL}"
-  else
-    echo "[ERROR] 未設定 ROS_BRIDGE_HUB_ENDPOINT 或 ROS_BRIDGE_HUB_WSS_URL。" >&2
-    echo "        請確認已啟用 k8s/components/cross-pod-ros，或改用 ros-bridge connect wss://<peer>.selkies.local/zenoh" >&2
+case "$SUBCMD" in
+  hub)
+    cmd_stop
+    mkdir -p "$STATE_DIR"
+    ENDPOINT="${ROS_BRIDGE_HUB_WSS_URL:-${ROS_BRIDGE_HUB_ENDPOINT:-}}"
+    if [[ -z "$ENDPOINT" ]]; then
+      echo "[ros-bridge] Neither ROS_BRIDGE_HUB_WSS_URL nor ROS_BRIDGE_HUB_ENDPOINT is set" >&2
+      exit 1
+    fi
+    ZENOH_ENDPOINT="$(start_tunnel_if_ws "$ENDPOINT")"
+    write_relay_config "[]" "[\"tcp/127.0.0.1:${LOCAL_ROUTER_PORT}\", \"${ZENOH_ENDPOINT}\"]"
+    run_relay
+    ;;
+  connect)
+    if [[ -z "$TARGET_ENDPOINT" ]]; then
+      echo "[ros-bridge] connect requires an endpoint (<wss://...|ws://...|tcp/...>)" >&2
+      exit 1
+    fi
+    cmd_stop
+    mkdir -p "$STATE_DIR"
+    ZENOH_ENDPOINT="$(start_tunnel_if_ws "$TARGET_ENDPOINT")"
+    write_relay_config "[]" "[\"tcp/127.0.0.1:${LOCAL_ROUTER_PORT}\", \"${ZENOH_ENDPOINT}\"]"
+    run_relay
+    ;;
+  serve)
+    cmd_stop
+    mkdir -p "$STATE_DIR"
+    write_relay_config "[\"tcp/0.0.0.0:${SERVE_PORT}\"]" "[]"
+    run_relay
+    ;;
+  status)
+    cmd_status
+    ;;
+  logs)
+    cmd_logs
+    ;;
+  stop)
+    cmd_stop
+    ;;
+  *)
+    echo "[ros-bridge] Unknown subcommand: $SUBCMD" >&2
+    usage
     exit 1
-  fi
-fi
-
-ensure_cyclonedds_env
-stop_all
-
-BRIDGE_ARGS=(-d "${DOMAIN}" --no-multicast-scouting)
-if [[ -n "${NAMESPACE}" ]]; then
-  BRIDGE_ARGS+=(-n "${NAMESPACE}")
-fi
-if [[ -n "${ALLOW_REGEX}" ]]; then
-  CFG_FILE="${STATE_DIR}/bridge.json5"
-  printf '{ plugins: { ros2dds: { allow: { publishers: ["%s"], subscribers: ["%s"], service_servers: ["%s"], service_clients: ["%s"], action_servers: ["%s"], action_clients: ["%s"] } } } }\n' \
-    "${ALLOW_REGEX}" "${ALLOW_REGEX}" "${ALLOW_REGEX}" "${ALLOW_REGEX}" "${ALLOW_REGEX}" "${ALLOW_REGEX}" > "${CFG_FILE}"
-  BRIDGE_ARGS+=(-c "${CFG_FILE}")
-fi
-
-if [[ "$CMD" == "serve" ]]; then
-  BRIDGE_ARGS+=(-l "tcp/127.0.0.1:${LISTEN_PORT}" router)
-  printf 'MODE=serve\nDOMAIN=%s\nLISTEN=tcp/127.0.0.1:%s\nALLOW=%s\nNAMESPACE=%s\n' \
-    "${DOMAIN}" "${LISTEN_PORT}" "${ALLOW_REGEX}" "${NAMESPACE}" > "${META_FILE}"
-
-  if [[ "${FOREGROUND}" == "1" ]]; then
-    exec /usr/local/bin/zenoh-bridge-ros2dds "${BRIDGE_ARGS[@]}"
-  fi
-
-  rotate_log_if_needed "${BRIDGE_LOG}"
-  nohup /usr/local/bin/zenoh-bridge-ros2dds "${BRIDGE_ARGS[@]}" >"${BRIDGE_LOG}" 2>&1 </dev/null &
-  echo $! > "${BRIDGE_PID_FILE}"
-  sleep 1
-  if ! is_running "${BRIDGE_PID_FILE}"; then
-    echo "[ERROR] zenoh-bridge-ros2dds 啟動失敗：" >&2
-    cat "${BRIDGE_LOG}" >&2
-    exit 1
-  fi
-  echo "[ros-bridge] 已啟動 serve 模式（ROS_DOMAIN_ID=${DOMAIN}, listen=127.0.0.1:${LISTEN_PORT}）。"
-  echo "             其他 Pod / 外部主機可經由 Ingress 連線（v4 預設啟用 Basic Auth 保護）："
-  echo "             ros-bridge connect wss://<你的網域>/zenoh -u ${SELKIES_BASIC_AUTH_USER:-ubuntu}:<WEB_PASSWORD> -k"
-  exit 0
-fi
-
-# connect / hub 模式
-ZENOH_ENDPOINT="${TARGET}"
-if [[ "${TARGET}" == wss://* || "${TARGET}" == ws://* ]]; then
-  TUNNEL_PORT="${ROS_BRIDGE_LOCAL_TUNNEL_PORT:-7449}"
-  WS_ARGS=(--binary --exit-on-eof)
-  if [[ "${INSECURE}" == "1" ]]; then
-    WS_ARGS+=(-k)
-  fi
-  rotate_log_if_needed "${TUNNEL_LOG}"
-  if [[ -n "${AUTH_CREDS}" ]]; then
-    # WEBSOCAT_BASIC_AUTH 接受原始 user:pass 並由 websocat 自動 Base64 編碼：免除 -H 吞參數問題且不在 ps aux 洩漏密碼
-    nohup env "WEBSOCAT_BASIC_AUTH=${AUTH_CREDS}" /usr/local/bin/websocat "${WS_ARGS[@]}" "tcp-l:127.0.0.1:${TUNNEL_PORT}" "${TARGET}" >"${TUNNEL_LOG}" 2>&1 </dev/null &
-  else
-    nohup /usr/local/bin/websocat "${WS_ARGS[@]}" "tcp-l:127.0.0.1:${TUNNEL_PORT}" "${TARGET}" >"${TUNNEL_LOG}" 2>&1 </dev/null &
-  fi
-  echo $! > "${TUNNEL_PID_FILE}"
-  sleep 0.5
-  if ! is_running "${TUNNEL_PID_FILE}"; then
-    echo "[ERROR] websocat 隧道啟動失敗：" >&2
-    cat "${TUNNEL_LOG}" >&2
-    exit 1
-  fi
-  ZENOH_ENDPOINT="tcp/127.0.0.1:${TUNNEL_PORT}"
-fi
-
-BRIDGE_ARGS+=(-e "${ZENOH_ENDPOINT}" client)
-printf 'MODE=%s\nDOMAIN=%s\nTARGET=%s\nENDPOINT=%s\nALLOW=%s\nNAMESPACE=%s\n' \
-  "${CMD}" "${DOMAIN}" "${TARGET}" "${ZENOH_ENDPOINT}" "${ALLOW_REGEX}" "${NAMESPACE}" > "${META_FILE}"
-
-if [[ "${FOREGROUND}" == "1" ]]; then
-  exec /usr/local/bin/zenoh-bridge-ros2dds "${BRIDGE_ARGS[@]}"
-fi
-
-rotate_log_if_needed "${BRIDGE_LOG}"
-nohup /usr/local/bin/zenoh-bridge-ros2dds "${BRIDGE_ARGS[@]}" >"${BRIDGE_LOG}" 2>&1 </dev/null &
-echo $! > "${BRIDGE_PID_FILE}"
-sleep 1.5
-if ! is_running "${BRIDGE_PID_FILE}"; then
-  echo "[ERROR] zenoh-bridge-ros2dds 連線失敗：" >&2
-  cat "${BRIDGE_LOG}" >&2
-  stop_all
-  exit 1
-fi
-echo "[ros-bridge] 已連線至 ${TARGET}（本地 CycloneDDS ROS_DOMAIN_ID=${DOMAIN} 已開始跨 Pod 橋接）。"
-echo "             使用 ros-bridge status / logs / stop 檢視或停止。"
+    ;;
+esac
