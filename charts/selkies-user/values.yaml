@@ -31,7 +31,8 @@ selkies:
   webPort: 8080
   eglInternalPort: 8081
   eglMetricsPort: 9081
-  session: "xfce"
+  # "auto" 依 wayland 自動選擇（false -> xfce、true -> labwc）；亦可手動覆寫
+  session: "auto"
   wayland: false
   # "auto" 依 flavor 與 GPU 自動解析：
   #   - selkies: "h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg"

@@ -166,8 +166,16 @@ spec:
                 secretKeyRef:
                   name: {{ $authSecret }}
                   key: WEB_PASSWORD
+            {{- $session := .Values.selkies.session | default "auto" -}}
+            {{- if or (eq $session "auto") (eq $session "") (and .Values.selkies.wayland (eq $session "xfce")) -}}
+              {{- if .Values.selkies.wayland -}}
+                {{- $session = "labwc" -}}
+              {{- else -}}
+                {{- $session = "xfce" -}}
+              {{- end -}}
+            {{- end }}
             - name: SELKIES_SESSION
-              value: {{ .Values.selkies.session | default "xfce" | quote }}
+              value: {{ $session | quote }}
             - name: SELKIES_WAYLAND
               value: {{ .Values.selkies.wayland | default false | quote }}
             {{- end }}
