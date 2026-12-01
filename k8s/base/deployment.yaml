@@ -20,6 +20,7 @@ spec:
       hostNetwork: false
       hostPID: false
       hostIPC: false
+      shareProcessNamespace: false
       terminationGracePeriodSeconds: 60
       # 預設選取具備 GFX 圖形渲染能力的 GPU 節點；純 CPU 模式（components/gpu-none）會自動清除此標籤
       # 多卡混部 RTX PRO 6000 生產環境可再額外啟用 components/node-pin-pro6000
@@ -66,9 +67,6 @@ spec:
               containerPort: 50001
               hostPort: 50001
               protocol: UDP
-            - name: zenoh-ws
-              containerPort: 7448
-              protocol: TCP
           readinessProbe:
             httpGet:
               path: /api/health
@@ -140,11 +138,13 @@ spec:
             - name: ROS_DOMAIN_ID
               value: "0"
             - name: RMW_IMPLEMENTATION
-              value: "rmw_fastrtps_cpp"
+              value: "rmw_zenoh_cpp"
             - name: ROS_AUTOMATIC_DISCOVERY_RANGE
               value: "LOCALHOST"
-            - name: CYCLONEDDS_URI
-              value: "file:///etc/ros/cyclonedds.xml"
+            - name: ZENOH_SESSION_CONFIG_URI
+              value: "/etc/ros/zenoh-session.json5"
+            - name: ZENOH_SIDECAR_MANAGED
+              value: "true"
             - name: BUILDAH_ISOLATION
               value: "chroot"
           resources:
@@ -172,7 +172,65 @@ spec:
               mountPath: /home/ubuntu/.local/share/containers
             - name: dev-net-tun
               mountPath: /dev/net/tun
+        - name: zenoh-router
+          image: docker.io/fritingo/selkies-desktop:v3
+          imagePullPolicy: IfNotPresent
+          command:
+            - /usr/local/bin/start-zenoh-sidecar.sh
+          env:
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: HOME
+              value: "/tmp"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: ZENOH_ROUTER_CONFIG_URI
+              value: "/etc/ros/zenoh-router-pod.json5"
+            - name: ZENOH_WS_ENABLED
+              value: "false"
+            - name: ZENOH_WS_PORT
+              value: "7448"
+            - name: ZENOH_TCP_PORT
+              value: "7447"
+          readinessProbe:
+            exec:
+              command:
+                - /usr/bin/python3
+                - -c
+                - "import socket; s=socket.create_connection(('127.0.0.1', 7447), 2); s.close()"
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - /usr/bin/python3
+                - -c
+                - "import socket; s=socket.create_connection(('127.0.0.1', 7447), 2); s.close()"
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+              ephemeral-storage: "32Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+              ephemeral-storage: "128Mi"
+          volumeMounts:
+            - name: zenoh-tmp
+              mountPath: /tmp
       volumes:
+        - name: zenoh-tmp
+          emptyDir:
+            sizeLimit: 64Mi
         - name: dshm
           emptyDir:
             medium: Memory

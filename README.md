@@ -1,6 +1,6 @@
 # Robot-Infra — 純內網多使用者 GPU/CPU 機器人開發與模擬平台（Dual-Flavor 雙映像架構）
 
-> **雙映像架構：`fritingo/robot-infra:egl`（`nvidia-egl-desktop:24.04` KDE + `selkies-gstreamer` + `nginx`）與 `fritingo/robot-infra:selkies`（`ubuntu:24.04` + XFCE + 官方 Selkies v2.2.1 `.deb`，~1.6 GB）+ ROS 2 Jazzy + MoveIt 2 + CycloneDDS 本機鎖定（`127.0.0.1` + SHM）+ 跨 Pod `ros-bridge` + Rootless Podman + Rootless SSH over Ingress WebSocket + Prometheus & Grafana 全棧監控**
+> **雙映像架構：`fritingo/robot-infra:egl`（`nvidia-egl-desktop:24.04` KDE + `selkies-gstreamer` + `nginx`）與 `fritingo/robot-infra:selkies`（`ubuntu:24.04` + XFCE + 官方 Selkies v2.2.1 `.deb`，~1.6 GB）+ ROS 2 Jazzy + MoveIt 2 + 統一 Zenoh（`rmw_zenoh_cpp`）零組播隔離架構 + 雙容器 Pod（`selkies-desktop` + `zenoh-router` Sidecar）+ 純 Zenoh `ros-bridge` + Rootless Podman + Rootless SSH over Ingress WebSocket + Prometheus & Grafana 全棧監控**
 
 本專案提供一套專為**完全離線純內網（Air-Gapped）**、**單一 Ingress IP 受限環境**與**多型號 GPU 混部叢集（共存 H200 / H100 / A100 / B300，嚴格僅觸及 RTX PRO 6000 且更新絕不中斷既有服務）**設計的生產級 Kubernetes 多使用者機器人開發平台。
 
@@ -64,9 +64,13 @@ docker load -i robot-infra-selkies-v6.tar
    - 全域預設 `CMAKE_BUILD_PARALLEL_LEVEL=4` 與 `MAKEFLAGS=-j4`（防止 `colcon build` 搶滿整機核心導致同卡桌面掉幀），並為全部 `supervisord` 與 `ros-bridge` 日誌加上 `10MB` 輪替上限；內建 `/usr/local/bin/robot-metrics-exporter` 銜接 **Prometheus + 22 面板離線 Grafana Dashboard**。
 4. **新增「推上生產前必確認的 6 大環境檢核清單」**（詳見第 7.5 節，亦可直接執行 `./deploy/manage-user.sh preflight` 一鍵唯讀檢查）。
 
-### 歷代核心架構基石（自 v3 延續）
-- **Pod 內預設 CycloneDDS（`rmw_cyclonedds_cpp`）鎖定 `lo`**：與內層 `mig-podman` / Docker 零設定直通，對宿主機與 K8s CNI **0 pps 廣播外洩**。
-- **跨 Pod / 跨實體機 `ros-bridge`**：複用單一 Ingress 443（`wss://<user>.selkies.local/zenoh`），使用者完全免查 K8s Service。
+### 歷代核心架構基石（統一 Zenoh `rmw_zenoh_cpp` 架構）
+- **Fast DDS vs Cyclone DDS vs Zenoh 決策理由**：
+  - **零組播隔離（Zero-Multicast）**：`rmw_zenoh_cpp` 完全不依賴 UDP Multicast，透過本機 `tcp/127.0.0.1:7447` 與 `zenoh-router` Sidecar 通訊，無須修改 K8s `NetworkPolicy` 即可達到 **0 pps 廣播外洩**。
+  - **L7 Ingress WSS 原生相容**：`zenohd` 原生支援 WebSocket 傳輸，可直接走單一 Ingress 443（`wss://<user>.selkies.local/zenoh`）進行跨 Pod 與跨實體機連線。
+  - **Podman 隔離與記憶體安全**：`mig-podman` 預設採私有 IPC（`--shm-size=2g`）並自動掛載 `/opt/robot-infra/zenoh-overlay/jazzy` Overlay，避免容器間 `/dev/shm` 互相干擾，同時以 `oom_score_adj` / `nice` / `--ulimit` 保護桌面不卡頓。
+  - **Egress 影像降採樣（3 Hz）**：中央 `zenoh-hub` 與 `ros-bridge --image-hz` 支援影像話題降採樣（預設 3 Hz），避免高頻 Raw Image 塞爆跨 Pod / Ingress 頻寬。
+- **K8s 雙容器 Pod + 中央 `zenoh-hub`**：每個使用者 Pod 包含 `selkies-desktop` 與獨立 `zenoh-router` Sidecar（`512Mi`、`readOnlyRootFilesystem`、不掛載 `/dev/shm`）；跨 Pod 透過中央 `zenoh-hub`（ACL 含 `@ros2_lv/0/**` Liveliness Token、3 Hz 影像降採樣、L7 Ingress WSS）互通。
 - **RTX PRO 6000 三重硬體鎖定**：`nodeSelector` + `nodeAffinity NotIn(A100/H100/H200/B200/B300/GB200/GB300)` + `+gfx` MIG；無純 CPU 節點時基礎元件集中於 PRO 6000 節點並設 `NVIDIA_VISIBLE_DEVICES=void`（佔 **0 GPU**）。
 
 ---
@@ -117,7 +121,7 @@ cd robot-infra-v4
 所有開發者共享同一組 Ingress-NGINX IP（TCP 443），零個人 LoadBalancer IP、零 SSH NodePort：
 - **Web 桌面與信令**：`https://<user>.selkies.local/` → Ingress-NGINX → `Service:80` → `Pod:8080`（Selkies v2.2.1，Basic Auth）
 - **SSH WebSocket 隧道**：`wss://<user>.selkies.local/ssh` → Ingress-NGINX → `Service:2223` → `Pod:2223`（`websocat`）→ `127.0.0.1:2222`（Rootless `sshd`）
-- **跨 Pod / 跨實體機 ROS 2 橋接隧道**：`wss://<user>.selkies.local/zenoh` → Ingress-NGINX → `Service:7448` → `Pod:7448`（`websocat`）→ `127.0.0.1:7447`（`zenoh-bridge-ros2dds v1.10.2`），使用者免查 K8s Service
+- **跨 Pod / 跨實體機 ROS 2 橋接隧道**：`wss://<user>.selkies.local/zenoh` → Ingress-NGINX → `Service:7448` → `Pod:7448`（`zenoh-ws-auth-proxy.py`）→ `127.0.0.1:7447`（`zenoh-router` Sidecar `zenohd`），使用者免查 K8s Service
 - **離線 RTC 防漏**：所有模式皆掛載內容為 `{"iceServers": []}` 的 `selkies-airgap-rtc-config` ConfigMap，徹底禁止 Selkies 退回連向 `stun.l.google.com` 或 `stun.cloudflare.com`。
 
 ### 三種純內網傳輸模式比較
@@ -150,8 +154,10 @@ robot-infra/
 │   ├── assets/manual-data.js                     # 手冊互動資料與雙映像設定檔範本
 │   └── .nojekyll                                 # 停用 Jekyll，直接提供純靜態 HTML
 ├── config/
-│   ├── 99-robotics-env.sh                        # ★ ROS 2 Jazzy / CycloneDDS / Podman 全域環境變數
-│   ├── cyclonedds.xml                            # Pod 預設 CycloneDDS（僅綁定 lo，直通 Podman/Docker、零外洩）
+│   ├── 99-robotics-env.sh                        # ★ ROS 2 Jazzy / rmw_zenoh_cpp / Podman 全域環境變數
+│   ├── zenoh-session.json5                       # ★ Pod 內 ROS 2 Node 使用的 Zenoh Session 設定（直連 127.0.0.1:7447）
+│   ├── zenoh-router-pod.json5                    # ★ Pod 內 zenoh-router Sidecar 設定（監聽 127.0.0.1:7447、零組播）
+│   ├── zenoh-hub.json5                           # ★ 中央 zenoh-hub 設定（ACL @ros2_lv/0/**、3 Hz 影像降採樣、L7 WSS）
 │   ├── containers.conf                           # Podman 引擎參數（pasta、cgroups=disabled、keyring=false）
 │   ├── storage.conf                              # Podman overlay 與 ignore_chown_errors 設定
 │   └── registries.conf                           # 短名稱搜尋與內網私有 Registry 設定範本
@@ -159,8 +165,8 @@ robot-infra/
 │   ├── init-perms.sh                             # 容器啟動時初始化權限與同步 PASSWD
 │   ├── start-selkies.sh                          # 等待 X11/PipeWire-Pulse 後啟動 Selkies v2.2.1
 │   ├── start-sshd.sh                             # 持久化 Host Keys 並啟動 Rootless sshd (:2222)
-│   ├── mig-podman                                # 自動直通 MIG/WSL2 GPU/Vulkan/X11/CycloneDDS 的 Podman Wrapper
-│   ├── ros-bridge                                # 跨 Pod / 跨實體機 CycloneDDS 橋接 CLI（serve / connect / hub）
+│   ├── mig-podman                                # 自動注入 Jazzy rmw_zenoh_cpp Overlay、私有 IPC (--shm-size=2g) 與資源護欄的 Podman Wrapper
+│   ├── ros-bridge                                # 純 Zenoh 跨 Pod / 跨實體機橋接 CLI（hub / connect / serve / status / stop / --allow / --image-hz）
 │   └── launch-isaac-sim                          # 唯讀 PVC 啟動 Isaac Sim 6.2（快取全數導向個人 PVC）
 ├── supervisor/
 │   ├── supervisord.conf                          # EGL 映像用 supervisord 設定
@@ -260,14 +266,14 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
 | `XDG_RUNTIME_DIR` | `/tmp/runtime-ubuntu` | PipeWire / PulseAudio 與 Wayland/XDG 執行期目錄（由 `init-perms.sh` 確保 UID 1000 權限 `0700`） |
 | `NVIDIA_DRIVER_CAPABILITIES` | `all`（K8s） | 注入完整圖形/渲染/編碼/運算驅動能力（`compute,utility,graphics,video,display`） |
 | `ROS_DISTRO` | `jazzy` | 預設載入 `/opt/ros/jazzy/setup.bash` |
-| `ROS_DOMAIN_ID` | `0`（全體統一） | Pod 各自擁有獨立 Network Namespace 並搭配 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` 鎖定本機 `lo`，無須不同 Domain ID；內層 `mig-podman` 亦直接共用 `0` |
-| `RMW_IMPLEMENTATION` | `rmw_fastrtps_cpp` | **預設 Fast DDS**（與標準 `ros:jazzy-ros-base` / `mig-podman` 原生零設定直通）；搭配 `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` 零 CNI 廣播外洩 |
-| `ROS_AUTOMATIC_DISCOVERY_RANGE` | `LOCALHOST` | 將 Fast DDS 探索範圍鎖定於本機 `lo`（`127.0.0.1`），跨 Pod 必須經由具 Basic Auth 與 `--allow` 白名單卡控的 `ros-bridge` |
-| `CYCLONEDDS_URI` | `file:///etc/ros/cyclonedds.xml` | 供 `zenoh-bridge-ros2dds` 與選用 CycloneDDS 時鎖定 `lo`（`127.0.0.1`） |
-| `ROS_BRIDGE_HUB_ENDPOINT` / `WSS_URL` | （由 `cross-pod-ros` 注入） | 啟用共用 Hub 時自動填入，使用者執行 `ros-bridge hub` 完全免查 K8s Service |
+| `ROS_DOMAIN_ID` | `0`（全體統一） | Pod 各自擁有獨立 Network Namespace，搭配 `rmw_zenoh_cpp` 透過 `127.0.0.1:7447` 與 `zenoh-router` Sidecar 通訊，無須不同 Domain ID；內層 `mig-podman` 亦直接共用 `0` |
+| `RMW_IMPLEMENTATION` | `rmw_zenoh_cpp` | **預設統一 Zenoh**：零組播隔離（無須修改 NetworkPolicy）、原生支援 L7 Ingress WSS 與跨 Pod 影像降採樣 |
+| `ZENOH_SESSION_CONFIG_URI` | `/etc/ros/zenoh-session.json5` | Pod 內 ROS 2 Node 使用的 Zenoh Session 設定檔（直連本機 `tcp/127.0.0.1:7447`） |
+| `ZENOH_ROUTER_CONFIG_URI` | `/etc/ros/zenoh-router-pod.json5` | Pod 內 `zenoh-router` Sidecar（`zenohd`）設定檔（零組播、`512Mi`、`readOnlyRootFilesystem`、無 `/dev/shm`） |
+| `ROS_BRIDGE_HUB_ENDPOINT` / `WSS_URL` | （由 `cross-pod-ros` 注入） | 啟用共用 `zenoh-hub` 時自動填入，使用者執行 `ros-bridge hub` 完全免查 K8s Service |
 | `ROS_BRIDGE_INSECURE_TLS` | `0`（`cross-pod-ros` 設 `1`） | 設 `1` 允許內網自簽 Wildcard TLS 憑證 |
-| `ZENOH_ROUTER_CHECK_ATTEMPTS` | `5` | 選用 `rmw_zenoh_cpp` 時探測本機 `zenohd`（`tcp/127.0.0.1:7447`）的重試次數 |
-| `ZENOH_CONFIG_OVERRIDE` | `transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456` | 選用 `rmw_zenoh_cpp` 時啟用 256MB Zenoh Shared Memory 零複製傳輸 |
+| `ZENOH_ROUTER_CHECK_ATTEMPTS` | `5` | `rmw_zenoh_cpp` 探測本機 `zenoh-router`（`tcp/127.0.0.1:7447`）的重試次數 |
+| `ZENOH_CONFIG_OVERRIDE` | `transport/shared_memory/enabled=true;transport/shared_memory/transport_optimization/pool_size=268435456` | 同 Pod 內啟用 256MB Zenoh Shared Memory 零複製傳輸（`zenoh-router` Sidecar 不掛載 `/dev/shm`） |
 | `BUILDAH_ISOLATION` | `chroot`（K8s） | 讓非特權 Podman/Buildah `build` 在受限容器內可正常執行 `RUN` 步驟 |
 
 ### 3.4 容器內 Podman 設定檔參數（`config/`）
@@ -285,7 +291,7 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
 ### 4.1 `mig-podman`（無特權 MIG GPU 容器包裝器）
 
 - **子指令行為**：
-  - `mig-podman run ...` / `mig-podman create ...`：自動注入 `--security-opt label=disable`、`--cgroups=disabled`、`--network=host`（共享當前 Pod 網路，非宿主機）、`--ipc=host`（共享當前 Pod `/dev/shm`）、MIG 字元裝置（`/dev/nvidia*`、`/dev/nvidia-caps/*`、`/dev/dri/*`；本機 WSL2 自動偵測 `/dev/dxg`）、NVIDIA `.so` 與 EGL/Vulkan ICD 唯讀掛載、X11 `DISPLAY`/`XAUTHORITY` 與預設 CycloneDDS（`CYCLONEDDS_URI` 自動唯讀掛載 `/etc/ros/cyclonedds.xml`）及 ROS 2/Zenoh 變數。
+  - `mig-podman run ...` / `mig-podman create ...`：自動注入 `--security-opt label=disable`、`--cgroups=disabled`、`--network=host`（共享當前 Pod 網路，非宿主機）、**私有 IPC（`--shm-size=2g`，避免容器間 `/dev/shm` 互相干擾；需共享時可設 `MIG_PODMAN_SHARE_IPC=1` 切換回 `--ipc=host`）**、**資源護欄（`oom_score_adj`、`nice`、`--ulimit` 保護桌面不卡頓）**、MIG 字元裝置（`/dev/nvidia*`、`/dev/nvidia-caps/*`、`/dev/dri/*`；本機 WSL2 自動偵測 `/dev/dxg`）、NVIDIA `.so` 與 EGL/Vulkan ICD 唯讀掛載、X11 `DISPLAY`/`XAUTHORITY`，以及**自動注入 Jazzy `rmw_zenoh_cpp` Overlay（`/opt/robot-infra/zenoh-overlay/jazzy`）** 與 `ZENOH_SESSION_CONFIG_URI`（唯讀掛載 `/etc/ros/zenoh-session.json5`）。
   - 若使用者已自行傳入 `--network`、`--ipc` 或 `--cgroups`，腳本會自動尊重使用者設定而不覆蓋。
   - 其他子指令（`pull`、`images`、`ps`、`build`、`rm` 等）：直接透傳給原生 `/usr/bin/podman`。
 - **可控環境變數**：
@@ -294,7 +300,8 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
 | --- | --- | --- | --- |
 | `MIG_PODMAN_NO_GPU` | `0` | `0` \| `1` | 設 `1` 關閉 MIG GPU 裝置與 NVIDIA 驅動函式庫直通 |
 | `MIG_PODMAN_NO_X11` | `0` | `0` \| `1` | 設 `1` 關閉 X11 Socket 與 `DISPLAY` 掛載（適合純無頭批次訓練） |
-| `MIG_PODMAN_ZENOH` | `auto` | `auto` \| `1` \| `0` | `auto`（預設）透傳 `RMW_IMPLEMENTATION` / `ROS_DOMAIN_ID` / `CYCLONEDDS_URI`（並唯讀掛載設定檔）；`1` 強制切換 `rmw_zenoh_cpp`；`0` 關閉 |
+| `MIG_PODMAN_SHARE_IPC` | `0` | `0` \| `1` | 預設 `0` 使用私有 IPC（`--shm-size=2g`）；設 `1` 顯式啟用 `--ipc=host` 共享 Pod `/dev/shm` |
+| `MIG_PODMAN_ZENOH` | `auto` | `auto` \| `1` \| `0` | `auto`（預設）自動注入 `/opt/robot-infra/zenoh-overlay/jazzy` Overlay 與 `RMW_IMPLEMENTATION=rmw_zenoh_cpp` / `ZENOH_SESSION_CONFIG_URI`；`0` 關閉 |
 | `MIG_PODMAN_DRY_RUN` | `0` | `0` \| `1` | 設 `1` 僅印出最終組裝完成的 `podman` 指令列，不實際執行 |
 | `PODMAN_BIN` | `/usr/bin/podman` | 執行檔路徑 | 覆寫底層 `podman` 二進位路徑 |
 
@@ -347,26 +354,26 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
   launch-isaac-sim --python ~/ws/scripts/pick_place.py --num_envs 64
   ```
 
-### 4.3 `ros-bridge`（免查 K8s Service・跨 Pod / 跨實體機 CycloneDDS 橋接工具）
+### 4.3 `ros-bridge`（純 Zenoh 跨 Pod / 跨實體機橋接工具）
 
-預設各 Pod 內使用 CycloneDDS 僅於 `lo`（`127.0.0.1`）運作，外層容器與內層 `mig-podman` / Docker 直接互通且不跨 Pod 外洩；需要跨 Pod（即使不同 `ROS_DOMAIN_ID`）或跨實體機器人互通時，直接透過單一 Ingress `wss://<user>.selkies.local/zenoh` 或共用 Hub：
+預設各 Pod 內使用統一 Zenoh（`rmw_zenoh_cpp`）透過本機 `127.0.0.1:7447` 與 `zenoh-router` Sidecar 通訊，外層容器與內層 `mig-podman` 直接互通且對 CNI 零組播外洩；需要跨 Pod 或跨實體機器人互通時，使用純 Zenoh `ros-bridge` CLI 透過單一 Ingress `wss://<user>.selkies.local/zenoh` 或共用 `zenoh-hub` 連線：
 
 | 指令語法 | 作用與場景 |
 | --- | --- |
-| `ros-bridge serve [--allow REGEX] [--namespace NS] [--domain ID]` | 在本機 `127.0.0.1:7447` 啟動 `zenoh-bridge-ros2dds` Router，自動透過 `zenoh-ws` (`:7448`) 與個人 Ingress `wss://<user>.selkies.local/zenoh` 對外開放橋接 |
-| `ros-bridge connect <wss://peer.selkies.local/zenoh \| tcp/ip:port> [--allow REGEX] [-n NS] [-u user:pass] [-k]` | 將本 Pod（含內層 `mig-podman`）的 CycloneDDS 橋接至另一位使用者的 Pod 或外部機器人（`-k` 允許內網自簽 Wildcard TLS） |
-| `ros-bridge hub [--allow REGEX] [-n NS] [-u user:pass] [-k]` | 自動讀取 `k8s/components/cross-pod-ros` 注入的 `ROS_BRIDGE_HUB_ENDPOINT` / `ROS_BRIDGE_HUB_WSS_URL` 加入共用星狀 Hub，**使用者完全免查 K8s Service** |
-| `ros-bridge status` / `logs` / `stop` | 檢視狀態、日誌或停止橋接行程 |
+| `ros-bridge hub [--allow REGEX] [--image-hz HZ] [-u user:pass] [-k]` | 自動讀取 `k8s/components/cross-pod-ros` 注入的 `ROS_BRIDGE_HUB_ENDPOINT` / `WSS_URL` 加入共用星狀 `zenoh-hub`（支援 `--image-hz` 影像降採樣），**使用者完全免查 K8s Service** |
+| `ros-bridge connect <wss://peer.selkies.local/zenoh \| tcp/ip:port> [--allow REGEX] [--image-hz HZ] [-u user:pass] [-k]` | 將本 Pod（含內層 `mig-podman`）的 Zenoh Router 橋接至另一位使用者的 Pod 或外部機器人（`-k` 允許內網自簽 Wildcard TLS） |
+| `ros-bridge serve [--allow REGEX] [--image-hz HZ]` | 透過本機 `zenoh-router` 與 `zenoh-ws-auth-proxy.py` (`:7448`) 及個人 Ingress `wss://<user>.selkies.local/zenoh` 對外開放橋接 |
+| `ros-bridge status` / `stop` | 檢視目前 Zenoh 橋接狀態或停止橋接行程 |
 
 ```bash
-# 範例 1：Peer-to-Peer 跨 Pod（alice 的 DOMAIN 12 與 dio 的 DOMAIN 11 透過 Ingress 443 互通）
+# 範例 1：Peer-to-Peer 跨 Pod（alice 與 dio 透過 Ingress 443 WSS 互通）
 # 在 alice Pod 內：
-ros-bridge serve --allow "/chatter|/shared/.*"
+ros-bridge serve --allow "/chatter|/shared/.*" --image-hz 3
 # 在 dio Pod（或外部筆電／實體機器人）內：
 ros-bridge connect wss://alice.selkies.local/zenoh -k
 
-# 範例 2：多人星狀共用 Hub（需 Helm 開啟 rosZenohHub.enabled=true 並套用 components/cross-pod-ros）
-ros-bridge hub
+# 範例 2：多人星狀共用 zenoh-hub（需 Helm 開啟 rosZenohHub.enabled=true 並套用 components/cross-pod-ros）
+ros-bridge hub --image-hz 3
 
 # 提示：在 Single-UID Rootless Podman 內若需臨時 apt-get 安裝套件，請加 -o APT::Sandbox::User=root
 ```

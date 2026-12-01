@@ -527,7 +527,7 @@
     const COMP_TO_MANUAL_ID = {
       selkies: 'selkies-desktop',
       ssh: 'rootless-ssh-ws',
-      fastdds: 'ros2-fastdds-isolation',
+      zenoh: 'ros2-zenoh-isolation',
       zenoh: 'ros-bridge-zenoh',
       podman: 'mig-podman'
     };
@@ -626,20 +626,20 @@ cat /proc/net/udp | grep -i C351   # 確認 50001 (0xC351) UDP Mux 埠`,
         ]
       },
       {
-        id: 'fastdds',
+        id: 'zenoh-rmw',
         icon: 'shield',
         color: 'var(--emerald)',
-        name: 'Fast DDS + config/fastdds.xml',
+        name: '統一 Zenoh (rmw_zenoh_cpp) + Sidecar',
         role: 'Pod 內部與 mig-podman 預設 ROS 2 傳輸',
-        v5: '統一 ROS_DOMAIN_ID=0 + 127.0.0.1 白名單，物理封鎖 eth0 多播。',
-        principle: '單節點 Flannel 上所有 Pod 同處一個 L2 網段，Fast DDS 預設會送 SUBNET 多播導致跨 Pod 互通。v5 將全體統一為 ROS_DOMAIN_ID=0 與 RMW_IMPLEMENTATION=rmw_fastrtps_cpp，並透過 config/fastdds.xml（/etc/ros/fastdds.xml）將 UDPv4 白名單硬鎖於 127.0.0.1 + SHM（共享記憶體），從傳輸層物理封鎖 eth0 多播。',
-        howToUse: '容器與 mig-podman 內層容器預設自動繼承此設定：同一 Pod 內的原生環境與官方 ros:jazzy-ros-base 零設定即可互通，跨 Pod 則預設 100% 完全隔離。',
-        cmd: `echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE PROFILE=$FASTDDS_DEFAULT_PROFILES_FILE"
+        v5: '零組播隔離（無須改 NetworkPolicy）+ 雙容器 Pod Sidecar + mig-podman Overlay 自動注入。',
+        principle: '捨棄 Fast DDS / CycloneDDS 多播探索，全面採用 rmw_zenoh_cpp。每個 Pod 包含 selkies-desktop 與獨立 zenoh-router Sidecar（512Mi、readOnlyRootFilesystem、無 /dev/shm），所有通訊收斂至 tcp/127.0.0.1:7447，對 eth0 產生 0 pps 廣播外洩，並原生相容 L7 Ingress WSS。',
+        howToUse: 'mig-podman 自動注入 Jazzy rmw_zenoh_cpp Overlay（/opt/robot-infra/zenoh-overlay/jazzy）、私有 IPC（--shm-size=2g，可設 MIG_PODMAN_SHARE_IPC=1 切換）與 oom_score_adj / nice / --ulimit 護欄，標準 ros:jazzy-ros-base 開箱即與外層互通。',
+        cmd: `echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION SESSION=$ZENOH_SESSION_CONFIG_URI"
 ros2 topic list`,
         keyConfigs: [
-          { key: 'ROS_DOMAIN_ID=0 + LOCALHOST', note: 'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST，免除開發者手動分配 Domain ID' },
-          { key: 'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds.xml', note: '強制只走 lo (127.0.0.1) 與 SHM，未開 ros-bridge 時跨 Pod 絕不互見 Topic' },
-          { key: 'RMW_IMPLEMENTATION=rmw_fastrtps_cpp', note: '與官方 docker.io/library/ros:jazzy-ros-base 原生預設 RMW 一致，內外層零設定互通' }
+          { key: 'RMW_IMPLEMENTATION=rmw_zenoh_cpp', note: '統一 Zenoh 傳輸層，零組播外洩且原生支援 L7 Ingress WSS' },
+          { key: 'ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5', note: '直連本機 zenoh-router Sidecar (tcp/127.0.0.1:7447)' },
+          { key: 'config/zenoh-router-pod.json5', note: 'Pod Sidecar Router 設定（禁用多播偵測、512Mi、readOnlyRootFilesystem）' }
         ]
       },
       {
@@ -1032,7 +1032,7 @@ kubectl exec -n robotics "$ALICE_POD" -- bash -c 'source /opt/ros/jazzy/setup.ba
       { no: '3', name: '8080 Basic Auth 與鍵盤', check: '無帳密回 401、帶帳密回 200；瀏覽器桌面終端執行 DISPLAY=:20 xev -event keyboard 確認成對 KeyPress + KeyRelease 無卡鍵' },
       { no: '4', name: 'GPU 與 VirtualGL 顯示', check: 'nvidia-smi、vulkaninfo --summary 見實體 NVIDIA；:egl 以 DISPLAY=:20 vglrun glxinfo -B 確認 NVIDIA OpenGL renderer' },
       { no: '5', name: '非 Root SSH 與 WebSocket 2223', check: '2222 直連與 websocat -b ws://127.0.0.1:12223/ 均登入成功，且空白 PVC 下非互動式 SSH 印出 ROS_DISTRO / RMW / DISPLAY' },
-      { no: '6', name: 'ROS 2 Jazzy 與 Zenoh 7448', check: '本機 /verify_ping pub/echo 5 秒內回傳 data: ok；7448 無帳密回 401；which ros-bridge zenoh-bridge-ros2dds 存在' },
+      { no: '6', name: 'ROS 2 Jazzy 與 Zenoh 7448', check: '本機 /verify_ping pub/echo 5 秒內回傳 data: ok；7448 無帳密回 401；which ros-bridge zenohd 存在' },
       { no: '7', name: 'Rootless Podman 與 mig-podman', check: 'podman info 正常、podman run --rm -v /proc:/proc alpine:3.20 輸出 PODMAN_OK、/usr/local/bin/mig-podman 可執行' }
     ];
 
@@ -1085,7 +1085,7 @@ docker exec verify-\${TAG} bash -lc '
   timeout 6 ros2 topic echo /verify_ping --once
 '
 curl -s -o /dev/null -w "7448 no-auth=%{http_code}\\n" http://127.0.0.1:17448/
-docker exec verify-\${TAG} which ros-bridge zenoh-bridge-ros2dds
+docker exec verify-\${TAG} which ros-bridge zenohd
 
 # [7] Rootless Podman（-v /proc:/proc 繞過 /proc/driver/nvidia 子掛載）與 mig-podman
 docker exec verify-\${TAG} podman info --format '{{.Store.GraphDriverName}} / rootless={{.Host.Security.Rootless}}'
@@ -1197,7 +1197,7 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
         cat: 'ROS 2 與隔離',
         title: '7. ROS 2 所有 Domain 被打通，跨 Pod 未開 Zenoh 卻互相看到 Topic',
         cause: '單節點 Flannel 上所有 Pod 同處一個 L2 網段，Fast DDS 預設會送 SUBNET 多播。',
-        fix: 'v5 新增 config/fastdds.xml 硬鎖 127.0.0.1 + SHM，物理封鎖 eth0，跨 Pod 強制只走經 Basic Auth + --allow 卡控的 Zenoh。'
+        fix: '統一 Zenoh (rmw_zenoh_cpp) 透過 config/zenoh-session.json5 與 zenoh-router-pod.json5 鎖定 127.0.0.1:7447，零組播外洩，跨 Pod 強制只走經 Basic Auth + --allow 卡控的純 Zenoh ros-bridge。'
       },
       {
         id: 8,
@@ -1275,7 +1275,7 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
       { name: 'ROS_DOMAIN_ID', def: '0', cat: 'ROS 2 & DDS', desc: '全體統一為 0，Pod 間靠 Fast DDS 127.0.0.1 隔離。' },
       { name: 'RMW_IMPLEMENTATION', def: 'rmw_fastrtps_cpp', cat: 'ROS 2 & DDS', desc: '預設 Fast DDS，與官方 ros:jazzy-ros-base 原生互通。' },
       { name: 'ROS_AUTOMATIC_DISCOVERY_RANGE', def: 'LOCALHOST', cat: 'ROS 2 & DDS', desc: '限制 ROS 2 探索僅限本機 lo。' },
-      { name: 'FASTDDS_DEFAULT_PROFILES_FILE', def: '/etc/ros/fastdds.xml', cat: 'ROS 2 & DDS', desc: '硬鎖 UDPv4 僅限 127.0.0.1 + SHM，物理封鎖 eth0 多播。' },
+      { name: 'ZENOH_SESSION_CONFIG_URI', def: '/etc/ros/zenoh-session.json5', cat: 'ROS 2 & Zenoh', desc: 'Pod 內 ROS 2 Node 使用的 Zenoh Session 設定（直連 127.0.0.1:7447）。' },
       { name: 'ROS_BRIDGE_HUB_ENDPOINT', def: 'ws://robotics-infra-zenoh-hub:7448', cat: 'Zenoh Hub', desc: '指向同 Namespace 認證 Zenoh Hub 代理。' },
       { name: 'SELKIES_MODE', def: 'webrtc', cat: 'Selkies', desc: '可選 webrtc 或 websockets（SELKIES_ENABLE_DUAL_MODE=true）。' },
       { name: 'SELKIES_WEBRTC_UDP_MUX_PORT', def: '50001', cat: 'Selkies', desc: '每位使用者唯一 UDP Mux 埠（須與 hostPort 一致）。' },
@@ -1732,7 +1732,7 @@ docker build -t fritingo/robot-infra:v5 .`,
           nodeOrder: { dio: 1, zenoh: 2, alice: 3 },
           activeNodes: new Set(['dio', 'zenoh', 'alice']),
           hops: [
-            { step: '01', node: 'dio Pod（發布端 ·含 mig-podman）', proto: 'Fast DDS 127.0.0.1 + SHM', detail: 'fastdds.xml 物理封鎖 eth0 多播；私有 /private/* 留在本機，僅 ros-bridge 讀取 --allow 白名單。' },
+            { step: '01', node: 'dio Pod（發布端 ·含 mig-podman）', proto: 'rmw_zenoh_cpp 127.0.0.1:7447', detail: 'zenoh-router Sidecar 零組播隔離；私有 /private/* 留在本機，僅 ros-bridge 讀取 --allow 白名單與 --image-hz。' },
             { step: '02', node: 'robotics-infra-zenoh-hub', proto: 'WS :7448 (Basic Auth)', detail: '拒絕未認證與裸 :7447 連線（401 Unauthorized）；通過驗證後轉送至 127.0.0.1:7447 路由器。' },
             { step: '03', node: 'alice Pod（純 CPU 接收端）', proto: 'Zenoh Bridge → Fast DDS', detail: '授權訂閱者僅收到 /shared/* 白名單 Topic，完成跨 GPU/CPU Pod 安全互通。' }
           ]
@@ -2248,7 +2248,7 @@ docker build -t fritingo/robot-infra:v5 .`,
                 <rect x="20" y="276" width="256" height="156" rx="14" fill="${isDark ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.85)'}" stroke="${strokeDefault}" stroke-width="1"/>
                 <text x="36" y="302" fill="${txtMain}" font-size="12.5" font-weight="700">V5 隔離與雙版本原則</text>
                 <text x="36" y="326" fill="${txtSub}" font-size="11">1. 統一 ROS_DOMAIN_ID=0，</text>
-                <text x="48" y="342" fill="${txtSub}" font-size="11">fastdds.xml 物理隔離跨 Pod。</text>
+                <text x="48" y="342" fill="${txtSub}" font-size="11">rmw_zenoh_cpp 零組播隔離跨 Pod。</text>
                 <text x="36" y="366" fill="${txtSub}" font-size="11">2. 跨 Pod 僅走認證 Zenoh 白名單。</text>
                 <text x="36" y="390" fill="${txtSub}" font-size="11">3. Helm v1.2.0 支援 :selkies / :egl</text>
                 <text x="48" y="406" fill="${txtSub}" font-size="11">自動偵測埠號、探針與 GPU 降級。</text>
@@ -3541,7 +3541,7 @@ docker build -t fritingo/robot-infra:v5 .`,
           ${renderCallout(
             'blue',
             'v5 版本演進與儲存庫文件對照提醒',
-            'Robot-Infra v5 預設 RMW 已全面採用 <code>Fast DDS (rmw_fastrtps_cpp)</code> 搭配 <code>/etc/ros/fastdds.xml</code> 本機鎖定，以及 <code>rosZenohHub</code> 認證橋接（取代早期 v3 README 與 GitHub About 欄位中提及的 CycloneDDS 敘述）。建議同步更新儲存庫 About 與舊版 <code>project-overview.html</code> 以保持全站一致。'
+            'Robot-Infra 預設 RMW 已全面採用 <code>統一 Zenoh (rmw_zenoh_cpp)</code> 搭配 <code>/etc/ros/zenoh-session.json5</code> 本機鎖定、雙容器 Pod（<code>selkies-desktop</code> + <code>zenoh-router</code> Sidecar），以及純 Zenoh <code>ros-bridge</code> 與中央 <code>zenoh-hub</code>（取代早期 Fast DDS / CycloneDDS 敘述）。'
           )}
         </section>
       `;

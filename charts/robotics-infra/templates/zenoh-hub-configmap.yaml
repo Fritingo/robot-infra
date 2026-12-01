@@ -1,0 +1,81 @@
+{{- if and .Values.rosZenohHub .Values.rosZenohHub.enabled }}
+{{- $authEnabled := not (eq (dig "auth" "enabled" true .Values.rosZenohHub) false) -}}
+{{- $tcpPort := .Values.rosZenohHub.tcpPort | default 7447 -}}
+{{- $domainId := .Values.rosZenohHub.domainId | default 0 -}}
+{{- $aclEnabled := not (eq (dig "acl" "enabled" true .Values.rosZenohHub) false) -}}
+{{- $dsEnabled := not (eq (dig "downsampling" "enabled" true .Values.rosZenohHub) false) -}}
+{{- $imageHz := dig "downsampling" "imageHz" 3.0 .Values.rosZenohHub -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "robotics-infra.fullname" . }}-zenoh-hub-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robotics-infra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: zenoh-hub
+data:
+  zenoh-hub.json5: |
+    {
+      mode: "router",
+      listen: {
+        endpoints: [
+          {{- if $authEnabled }}
+          "tcp/127.0.0.1:{{ $tcpPort }}"
+          {{- else }}
+          "tcp/0.0.0.0:{{ $tcpPort }}"
+          {{- end }}
+        ]
+      },
+      scouting: {
+        multicast: {
+          enabled: false
+        },
+        gossip: {
+          enabled: false
+        }
+      },
+      transport: {
+        shared_memory: {
+          enabled: false
+        }
+      },
+      {{- if $aclEnabled }}
+      access_control: {
+        enabled: true,
+        default_permission: "deny",
+        rules: [
+          {
+            id: "hub-allow",
+            messages: ["put", "delete", "declare_subscriber", "query", "declare_queryable", "reply", "liveliness_token", "declare_liveliness_subscriber", "liveliness_query"],
+            flows: ["ingress", "egress"],
+            permission: "allow",
+            key_exprs: [
+              "@ros2_lv/{{ $domainId }}/**"{{- range .Values.rosZenohHub.acl.allowedTopics }},
+              {{ . | quote }}{{- end }}{{- range .Values.rosZenohHub.acl.allowedServices }},
+              {{ . | quote }}{{- end }}
+            ]
+          }
+        ],
+        policies: [
+          {
+            rules: ["hub-allow"],
+            subjects: ["*"]
+          }
+        ]
+      },
+      {{- end }}
+      {{- if $dsEnabled }}
+      downsampling: [
+        {
+          flows: ["egress"],
+          messages: ["put"],
+          rules: [
+            { key_expr: "**/Image_/**", freq: {{ $imageHz }} },
+            { key_expr: "**/CompressedImage_/**", freq: {{ $imageHz }} },
+            { key_expr: "**/PointCloud2_/**", freq: {{ $imageHz }} }
+          ]
+        }
+      ],
+      {{- end }}
+    }
+{{- end }}

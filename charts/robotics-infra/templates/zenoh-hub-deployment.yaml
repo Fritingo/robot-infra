@@ -25,6 +25,8 @@ spec:
       app.kubernetes.io/component: zenoh-hub
   template:
     metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/zenoh-hub-configmap.yaml") . | sha256sum }}
       labels:
         {{- include "robotics-infra.labels" . | nindent 8 }}
         app.kubernetes.io/component: zenoh-hub
@@ -32,6 +34,7 @@ spec:
       hostNetwork: false
       hostPID: false
       hostIPC: false
+      shareProcessNamespace: false
       {{- with .Values.rosZenohHub.image.pullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -105,16 +108,21 @@ spec:
             # 確保在 GPU 節點上絕不暴露或佔用任何 GPU / MIG 裝置
             - name: NVIDIA_VISIBLE_DEVICES
               value: "void"
+            - name: ZENOH_ROUTER_CONFIG_URI
+              value: "/etc/ros/zenoh-hub.json5"
+            - name: HOME
+              value: "/tmp"
           command:
-            - /usr/local/bin/zenoh-bridge-ros2dds
-            - --no-multicast-scouting
-            - -l
-            {{- if $authEnabled }}
-            - "tcp/127.0.0.1:{{ $tcpPort }}"
-            {{- else }}
-            - "tcp/0.0.0.0:{{ $tcpPort }}"
-            {{- end }}
-            - router
+            - /bin/bash
+            - -c
+            - "source /opt/ros/jazzy/setup.bash && exec ros2 run rmw_zenoh_cpp rmw_zenohd"
+          volumeMounts:
+            - name: zenoh-hub-config
+              mountPath: /etc/ros/zenoh-hub.json5
+              subPath: zenoh-hub.json5
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
           {{- if not $authEnabled }}
           ports:
             - name: zenoh-tcp
@@ -265,7 +273,16 @@ spec:
             - name: metrics-exporter-script
               mountPath: /opt/monitoring
               readOnly: true
+        {{- end }}
       volumes:
+        - name: zenoh-hub-config
+          configMap:
+            name: {{ include "robotics-infra.fullname" . }}-zenoh-hub-config
+            defaultMode: 0444
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- if and .Values.monitoring .Values.monitoring.exporterConfigMap .Values.monitoring.exporterConfigMap.enabled }}
         - name: metrics-exporter-script
           configMap:
             name: {{ .Values.monitoring.exporterConfigMap.name | default "selkies-metrics-exporter" }}

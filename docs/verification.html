@@ -72,8 +72,8 @@ kubectl exec -n robotics "$ALICE_POD" -- curl -sSI http://robotics-infra-zenoh-h
 kubectl exec -n robotics "$ALICE_POD" -- curl -sSI -u "ros-hub:WrongPass" http://robotics-infra-zenoh-hub:7448/ | head -n 1
 
 # Gate 7: 啟動授權橋接並驗證白名單 Topic 跨 Pod 互通
-kubectl exec -n robotics "$DIO_POD" -- ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
-kubectl exec -n robotics "$ALICE_POD" -- ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*'
+kubectl exec -n robotics "$DIO_POD" -- ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*' --image-hz 3
+kubectl exec -n robotics "$ALICE_POD" -- ros-bridge hub -u 'ros-hub:ChangeMeZenohHubAuth!2026' --allow '/shared/.*' --image-hz 3
 kubectl exec -n robotics "$DIO_POD" -- mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
   bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic pub -r 2 --times 12 /shared/from_podman std_msgs/msg/String "{data: \"hello from podman\"}"' &
 kubectl exec -n robotics "$ALICE_POD" -- bash -c 'source /opt/ros/jazzy/setup.bash && timeout 12 ros2 topic echo /shared/from_podman --once'</code></pre>
