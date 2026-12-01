@@ -33,6 +33,21 @@ if [ -n "${BASH_VERSION:-}" ] && [ -f "/opt/ros/${ROS_DISTRO}/setup.bash" ]; the
     . "/opt/ros/${ROS_DISTRO}/setup.bash"
 fi
 
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    for _wsock in "${XDG_RUNTIME_DIR}"/wayland-*; do
+        case "$_wsock" in
+            *.lock) continue ;;
+        esac
+        if [ -S "$_wsock" ]; then
+            export WAYLAND_DISPLAY="${_wsock##*/}"
+            break
+        fi
+    done
+    unset _wsock
+fi
+
 if [ -z "${DISPLAY:-}" ]; then
     for _xsock in /tmp/.X11-unix/X*; do
         if [ -S "$_xsock" ]; then
@@ -44,15 +59,15 @@ if [ -z "${DISPLAY:-}" ]; then
 fi
 
 if [ -z "${XAUTHORITY:-}" ]; then
-    _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
     for _xauth_candidate in \
-        "${_xdg_dir}/Xauthority" \
-        "${_xdg_dir}"/selkies-*/Xauthority \
+        "${XDG_RUNTIME_DIR}/Xauthority" \
+        "${XDG_RUNTIME_DIR}"/selkies-*/Xauthority \
+        "${XDG_RUNTIME_DIR}"/.mutter-Xwaylandauth.* \
         /tmp/selkies-*/Xauthority; do
         if [ -f "$_xauth_candidate" ]; then
             export XAUTHORITY="$_xauth_candidate"
             break
         fi
     done
-    unset _xdg_dir _xauth_candidate
+    unset _xauth_candidate
 fi
