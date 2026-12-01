@@ -35,15 +35,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     uidmap \
     fuse-overlayfs \
     containernetworking-plugins \
-    xz-utils \
-    libxi6 \
-    libxxf86vm1 \
-    libxrender1 \
-    libsm6 \
-    libxfixes3 \
-    libxkbcommon0 \
-    libglu1-mesa \
-    libgomp1 \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 

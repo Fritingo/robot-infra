@@ -44,24 +44,27 @@ rm -f "${TAR_PATH}"
 
 TAGS=()
 CHUNK_COUNT=0
+BUILD_CTX="${WORKDIR}/ctx"
 for CHUNK_FILE in "${WORKDIR}"/chunk_*; do
   SUFFIX="${CHUNK_FILE##*chunk_}"
   B64_NAME="${TAG_PREFIX}${SUFFIX}.b64"
-  base64 "${CHUNK_FILE}" > "${WORKDIR}/${B64_NAME}"
+  rm -rf "${BUILD_CTX}"
+  mkdir -p "${BUILD_CTX}"
+  base64 "${CHUNK_FILE}" > "${BUILD_CTX}/${B64_NAME}"
   rm -f "${CHUNK_FILE}"
 
-  cat <<EOF > "${WORKDIR}/Dockerfile"
+  cat <<EOF > "${BUILD_CTX}/Dockerfile"
 FROM busybox:1.38-musl
 COPY ${B64_NAME} /opt/data/${B64_NAME}
 EOF
 
   TAG="${TARGET_REPO}:${TAG_PREFIX}${SUFFIX}"
-  docker build --platform linux/amd64 --provenance=false --sbom=false -t "${TAG}" -f "${WORKDIR}/Dockerfile" "${WORKDIR}"
+  docker build --platform linux/amd64 --provenance=false --sbom=false -t "${TAG}" -f "${BUILD_CTX}/Dockerfile" "${BUILD_CTX}"
   if [ "${NO_PUSH}" = false ]; then
     docker push "${TAG}"
   fi
 
-  rm -f "${WORKDIR}/${B64_NAME}" "${WORKDIR}/Dockerfile"
+  rm -rf "${BUILD_CTX}"
   TAGS+=("${TAG}")
   CHUNK_COUNT=$((CHUNK_COUNT + 1))
 done
