@@ -43,6 +43,11 @@ def patch_input_handler_py() -> None:
                               if self.keyboard is not None else None)
                     if not rel_kc:
                         rel_kc = self.xdisplay.keysym_to_keycode(keysym)
+                    if not rel_kc and self.keyboard is not None:
+                        try:
+                            rel_kc = self.keyboard._resolve(keysym)[0]
+                        except Exception:
+                            pass
                     if rel_kc:
                         siblings = []
                         if self.keyboard is not None:
@@ -53,7 +58,10 @@ def patch_input_handler_py() -> None:
                         for ks in list(self.pressed_keys):
                             if ks != keysym and ks not in siblings:
                                 try:
-                                    if self.xdisplay.keysym_to_keycode(ks) == rel_kc:
+                                    ks_kc = self.xdisplay.keysym_to_keycode(ks)
+                                    if not ks_kc and self.keyboard is not None:
+                                        ks_kc = self.keyboard._resolve(ks)[0]
+                                    if ks_kc == rel_kc:
                                         siblings.append(ks)
                                 except Exception:
                                     pass
