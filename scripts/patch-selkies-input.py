@@ -66,6 +66,9 @@ def patch_input_handler_py() -> None:
                                 self.keyboard._pressed_kc.pop(ks, None)
                                 for m in reversed(self.keyboard._synth_mods.pop(ks, ())):
                                     xtest.fake_input(self.xdisplay, Xlib.X.KeyRelease, m)
+                        if siblings and xtest is not None:
+                            xtest.fake_input(self.xdisplay, Xlib.X.KeyRelease, rel_kc)
+                            self.xdisplay.flush()
                 except Exception:
                     pass"""
     text = replace_exact(text, target_2a, replacement_2a, "input_handler.py ku")
@@ -136,7 +139,7 @@ def patch_selkies_core_js() -> None:
         (
             "selkies-core.js #2 _startKeyHeartbeat",
             "if(Object.prototype.hasOwnProperty.call(Nt,e)?r=Nt[e]:Object.prototype.hasOwnProperty.call(Pt,e)&&(r=Pt[e]),n)this._keyDownList[t]=r;else{if(!(t in this._keyDownList))return;r=this._keyDownList[t],delete this._keyDownList[t]}this.send((n?`kd,`:`ku,`)+r),n?(this._noteChordKey(r),this._startKeyHeartbeat()):Object.keys(this._keyDownList).length===0&&this._stopKeyHeartbeat()}_startKeyHeartbeat(){this._keyHeartbeatTimer===null&&(this._keyHeartbeatTimer=setInterval(()=>{let e=Object.values(this._keyDownList);e.length===0?this._stopKeyHeartbeat():this.send(`kh,`+e.join(`,`))},this._KEY_HEARTBEAT_INTERVAL))}",
-            "if(Object.prototype.hasOwnProperty.call(Nt,e)?r=Nt[e]:Object.prototype.hasOwnProperty.call(Pt,e)&&(r=Pt[e]),n)this._keyDownList[t]=r,this._keyLastActivity[t]=performance.now();else{if(!(t in this._keyDownList))return;r=this._keyDownList[t],delete this._keyDownList[t],delete this._keyLastActivity[t]}this.send((n?`kd,`:`ku,`)+r),n?(this._noteChordKey(r),this._startKeyHeartbeat()):Object.keys(this._keyDownList).length===0&&this._stopKeyHeartbeat()}_startKeyHeartbeat(){this._keyHeartbeatTimer===null&&(this._keyHeartbeatTimer=setInterval(()=>{if(typeof document.hasFocus==`function`&&!document.hasFocus()){this.releaseInput();return}if(!this.gamingMode){let t=performance.now(),n=Object.keys(this._keyDownList),r=n.filter(e=>!St[e]),i=r.length>1?3e3:850;for(let e of r)t-(this._keyLastActivity[e]||0)>i&&this._releaseLostKey(e)}let e=Object.values(this._keyDownList);e.length===0?this._stopKeyHeartbeat():this.send(`kh,`+e.join(`,`))},this._KEY_HEARTBEAT_INTERVAL))}",
+            "if(Object.prototype.hasOwnProperty.call(Nt,e)?r=Nt[e]:Object.prototype.hasOwnProperty.call(Pt,e)&&(r=Pt[e]),n)this._keyDownList[t]=r,this._keyLastActivity[t]=performance.now();else{if(!(t in this._keyDownList))return;r=this._keyDownList[t],delete this._keyDownList[t],delete this._keyLastActivity[t]}this.send((n?`kd,`:`ku,`)+r),n?(this._noteChordKey(r),this._startKeyHeartbeat()):Object.keys(this._keyDownList).length===0&&this._stopKeyHeartbeat()}_startKeyHeartbeat(){this._keyHeartbeatTimer===null&&(this._keyHeartbeatTimer=setInterval(()=>{if(typeof document.hasFocus==`function`&&!document.hasFocus()){this.releaseInput();return}if(!this.gamingMode){let t=performance.now(),n=Object.keys(this._keyDownList),r=n.filter(e=>!St[e]),i=r.length>1?1500:450;for(let e of r)t-(this._keyLastActivity[e]||0)>i&&this._releaseLostKey(e)}let e=Object.values(this._keyDownList);e.length===0?this._stopKeyHeartbeat():this.send(`kh,`+e.join(`,`))},this._KEY_HEARTBEAT_INTERVAL))}",
         ),
         (
             "selkies-core.js #3 repeat activity",
