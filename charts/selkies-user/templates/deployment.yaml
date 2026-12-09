@@ -530,23 +530,25 @@ spec:
               value: {{ (dig "wsBridgePort" 7448 .Values.rosBridge) | quote }}
             - name: ZENOH_TCP_PORT
               value: {{ .Values.zenohRouter.tcpPort | default 7447 | quote }}
-            {{- if and .Values.rosBridge .Values.rosBridge.hubAutoConnect }}
-            - name: ROS_BRIDGE_HUB_AUTO_CONNECT
-              value: "true"
+            {{- if and .Values.rosBridge .Values.rosBridge.enabled }}
+            - name: SELKIES_ENABLE_BASIC_AUTH
+              value: {{ .Values.selkies.enableBasicAuth | quote }}
+            - name: SELKIES_BASIC_AUTH_USER
+              value: {{ .Values.user.auth.webUsername | default .Values.user.name | quote }}
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret }}
+                  key: WEB_PASSWORD
             {{- end }}
-            {{- if and .Values.rosBridge .Values.rosBridge.hubWssUrl }}
-            - name: ROS_BRIDGE_HUB_WSS_URL
+            {{- if and .Values.rosBridge .Values.rosBridge.enabled .Values.rosBridge.hubAutoConnect .Values.rosBridge.hubWssUrl }}
+            - name: ZENOH_HUB_WSS_URL
               value: {{ .Values.rosBridge.hubWssUrl | quote }}
-            {{- end }}
-            {{- if and .Values.rosBridge .Values.rosBridge.hubEndpoint }}
-            - name: ROS_BRIDGE_HUB_ENDPOINT
-              value: {{ .Values.rosBridge.hubEndpoint | quote }}
-            {{- end }}
-            {{- if and .Values.rosBridge .Values.rosBridge.insecureTls }}
+            {{- if .Values.rosBridge.insecureTls }}
             - name: ROS_BRIDGE_INSECURE_TLS
               value: "1"
             {{- end }}
-            {{- if and .Values.rosBridge .Values.rosBridge.hubAuthSecretName }}
+            {{- if .Values.rosBridge.hubAuthSecretName }}
             - name: ROS_BRIDGE_AUTH_USER
               valueFrom:
                 secretKeyRef:
@@ -557,6 +559,7 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.rosBridge.hubAuthSecretName | quote }}
                   key: ROS_BRIDGE_AUTH_PASSWORD
+            {{- end }}
             {{- end }}
           {{- if and .Values.rosBridge .Values.rosBridge.enabled }}
           ports:

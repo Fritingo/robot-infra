@@ -173,7 +173,7 @@ spec:
             - name: dev-net-tun
               mountPath: /dev/net/tun
         - name: zenoh-router
-          image: docker.io/fritingo/selkies-desktop:v3
+          image: docker.io/fritingo/robot-infra:selkies
           imagePullPolicy: IfNotPresent
           command:
             - /usr/local/bin/start-zenoh-sidecar.sh
@@ -192,6 +192,15 @@ spec:
               value: "7448"
             - name: ZENOH_TCP_PORT
               value: "7447"
+            - name: SELKIES_ENABLE_BASIC_AUTH
+              value: "true"
+            - name: SELKIES_BASIC_AUTH_USER
+              value: "ubuntu"
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: selkies-auth
+                  key: WEB_PASSWORD
           readinessProbe:
             exec:
               command:
