@@ -19,7 +19,7 @@
 
 `fritingo/robot-infra:selkies-v8`（預設）與 `fritingo/robot-infra:egl-v8` 雙風味映像檔皆預裝以下工具鏈：
 - **Node.js 22.23.5 LTS**：內建 `node` / `npm` / `npx`。
-- **Blender 4.5.17 LTS** + **`mcp-for-blender` 2.4.1**（`/usr/local/bin/mcp-for-blender`、`blender-mcp`、`uv`、`uvx`），並預裝自動啟用之 `blender_mcp_addon.py`（TCP `127.0.0.1:9876`）與一鍵啟動腳本 `blender-mcp-launch`。
+- **Blender 4.5.17 LTS** + **`mcp-for-blender`：pip 套件 2.4.1，MCP serverInfo 回報 1.30.0**（`/usr/local/bin/mcp-for-blender`、`blender-mcp`、`uv`、`uvx`），並預裝自動啟用之 `blender_mcp_addon.py`（TCP `127.0.0.1:9876`）與一鍵啟動腳本 `blender-mcp-launch`。
 - **端對端工作流程**：AI Agent ↔ `mcp-for-blender` ↔ Blender 4.5.17 LTS → 匯出 OpenUSD (`.usd`/`.usda`) 或 URDF + Mesh → Isaac Sim 6.2（Articulation + OmniGraph ROS 2 Bridge）↔ ROS 2 Jazzy（`/joint_states`、`/joint_command`、`ros2_control`、MoveIt 2）。
 - 完整設定、MCP Client JSON 範例與實測指令請參閱：[8. Blender + MCP → Isaac Sim → ROS 2 控制](./blender-isaac-ros.html)。
 
