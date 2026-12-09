@@ -73,8 +73,13 @@ if [ "${ZENOH_WS_ENABLED:-false}" = "true" ] || [ "${ZENOH_WS_ENABLED:-0}" = "1"
     PIDS+=("$WS_PROXY_PID")
 fi
 
-# Launch rmw_zenohd
-ros2 run rmw_zenoh_cpp rmw_zenohd &
+# Launch rmw_zenohd directly (avoid ros2 Python wrapper so SIGTERM terminates rmw_zenohd cleanly)
+ZENOHD_BIN="/opt/ros/${ROS_DISTRO:-jazzy}/lib/rmw_zenoh_cpp/rmw_zenohd"
+if [ -x "$ZENOHD_BIN" ]; then
+    "$ZENOHD_BIN" &
+else
+    ros2 run rmw_zenoh_cpp rmw_zenohd &
+fi
 ZENOHD_PID=$!
 PIDS+=("$ZENOHD_PID")
 
