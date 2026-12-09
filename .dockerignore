@@ -18,10 +18,5 @@ restore*.sh
 v5_parts/
 selkies_parts/
 node_modules/
-bun.lock
-server.js
-package.json
-metadata.json
-project-overview.html
-**/__pycache__
+**/__pycache__/
 *.pyc

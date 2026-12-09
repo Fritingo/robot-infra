@@ -442,7 +442,7 @@
           </a>
         </div>
         <div class="flex items-center justify-between text-[11px] px-1" style="color: var(--text-muted);">
-          <span>fritingo/robot-infra:v5</span>
+          <span>fritingo/robot-infra:selkies-v8</span>
           <span class="inline-flex items-center gap-1" style="color: var(--emerald);">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
             0 Cluster-Scoped
@@ -559,7 +559,7 @@
         title: 'dio Pod（GPU GFX 開發環境）',
         badge: 'GFX + GPU • ROS_DOMAIN_ID=0',
         color: '#34d399',
-        summary: '具實體 GPU（NVENC 硬體編碼）與無特權 mig-podman 支援，Fast DDS 鎖定 127.0.0.1 + SHM，私有 Topic 絕不外洩。',
+        summary: '具實體 GPU（NVENC 硬體編碼）與無特權 mig-podman 支援，統一 Zenoh（rmw_zenoh_cpp）鎖定 tcp/127.0.0.1:7447，私有 Topic 絕不外洩。',
         specs: [
           'Selkies NVENC + Rootless sshd (:2222) + mig-podman (--pid=host --cgroups=no-conmon)',
           '標準 ros:jazzy-ros-base 與外層 Pod 零設定互通，/private/* 物理隔離',
@@ -584,7 +584,7 @@
         summary: '套用 gpu-none Kustomize 積木，自動清除 GPU 配額與 rtx-gfx 標籤，改採 Mesa llvmpipe 軟體渲染，仍可與 dio 安全互通。',
         specs: [
           '自動清除 gpu.capability/rtx-gfx 標籤，0 GPU 配額即可運行 X11 :20 桌面',
-          'Fast DDS 同樣鎖定 127.0.0.1，未開 ros-bridge 時與 dio 完全隔離',
+          'Zenoh 同樣鎖定 tcp/127.0.0.1:7447，未開 ros-bridge 時與 dio 完全隔離',
           '開啟授權 ros-bridge 後，可與 dio（含內層 Podman）雙向收發 /shared/* Topic'
         ]
       }
@@ -595,7 +595,7 @@
         id: 'selkies',
         icon: 'monitor',
         color: 'var(--accent)',
-        name: 'Selkies v2.2.1 桌面',
+        name: 'Selkies 2.3.0 (Rust) 桌面',
         role: '瀏覽器低延遲遠端桌面（WebRTC / WebSockets 雙模）',
         v5: '支援 GPU NVENC 與純 CPU 軟體渲染；init-perms.sh 自動修正 PVC .local 權限。',
         principle: '透過 supervisord（desktop.conf、selkies.conf）啟動 X11 (:20) / XFCE4 桌面與 Selkies 串流服務 (:8080)。具 GPU 時採用 NVENC 硬體編碼與 EGL 渲染；套用純 CPU 模式（gpu-none 或 LIBGL_ALWAYS_SOFTWARE=1）時自動切換為 Mesa llvmpipe 軟體渲染。啟動前由 init-perms.sh 遞迴修正 Kubelet 掛載第二 PVC 導致的 .local / .local/share / .local/state 權限。',
@@ -632,7 +632,7 @@ cat /proc/net/udp | grep -i C351   # 確認 50001 (0xC351) UDP Mux 埠`,
         name: '統一 Zenoh (rmw_zenoh_cpp) + Sidecar',
         role: 'Pod 內部與 mig-podman 預設 ROS 2 傳輸',
         v5: '零組播隔離（無須改 NetworkPolicy）+ 雙容器 Pod Sidecar + mig-podman Overlay 自動注入。',
-        principle: '捨棄 Fast DDS / CycloneDDS 多播探索，全面採用 rmw_zenoh_cpp。每個 Pod 包含 selkies-desktop 與獨立 zenoh-router Sidecar（512Mi、readOnlyRootFilesystem、無 /dev/shm），所有通訊收斂至 tcp/127.0.0.1:7447，對 eth0 產生 0 pps 廣播外洩，並原生相容 L7 Ingress WSS。',
+        principle: '全面採用統一 Zenoh（rmw_zenoh_cpp，config/zenoh-session.json5 + zenoh-router-pod.json5），無 DDS 多播探索。每個 Pod 包含 selkies-desktop 與獨立 zenoh-router Sidecar（512Mi、readOnlyRootFilesystem、無 /dev/shm），所有通訊收斂至 tcp/127.0.0.1:7447，對 eth0 產生 0 pps 廣播外洩，並原生相容 L7 Ingress WSS。',
         howToUse: 'mig-podman 自動注入 Jazzy rmw_zenoh_cpp Overlay（/opt/robot-infra/zenoh-overlay/jazzy）、私有 IPC（--shm-size=2g，可設 MIG_PODMAN_SHARE_IPC=1 切換）與 oom_score_adj / nice / --ulimit 護欄，標準 ros:jazzy-ros-base 開箱即與外層互通。',
         cmd: `echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION SESSION=$ZENOH_SESSION_CONFIG_URI"
 ros2 topic list`,
@@ -692,8 +692,8 @@ mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
         {
           title: 'GPU 版最小啟動（Linux Bash）',
           lang: 'bash',
-          code: `docker rm -f selkies-v5 2>/dev/null || true
-docker run -d --name selkies-v5 \\
+          code: `docker rm -f selkies-v8 2>/dev/null || true
+docker run -d --name selkies-v8 \\
   --gpus all --shm-size=4g \\
   --cap-drop=ALL \\
   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \\
@@ -705,7 +705,7 @@ docker run -d --name selkies-v5 \\
   -e SELKIES_BASIC_AUTH_USER="dio" \\
   -e SELKIES_BASIC_AUTH_PASSWORD="TestPassword123!" \\
   -e SELKIES_MODE="websockets" \\
-  fritingo/robot-infra:v5`
+  fritingo/robot-infra:selkies-v8`
         },
         {
           title: '純 CPU 版最小啟動（免 GPU）',
@@ -719,7 +719,7 @@ docker run -d --name selkies-v5 \\
   -e NVIDIA_VISIBLE_DEVICES="void" \\
   -e NVIDIA_DRIVER_VERSION="none" \\
   -e LIBGL_ALWAYS_SOFTWARE="1" \\
-  fritingo/robot-infra:v5`
+  fritingo/robot-infra:selkies-v8`
         },
         {
           title: 'Docker Compose 含 Prometheus + Grafana 監控',
@@ -805,11 +805,11 @@ kubectl apply -k k8s/users/alice
 # images:
 #   - name: docker.io/fritingo/robot-infra
 #     newName: registry.local/robotics/robot-infra
-#     newTag: v5
+#     newTag: selkies-v8
 
 # 方式 2：無 Registry 時直接打包匯入節點 containerd
-docker save fritingo/robot-infra:v5 -o robot-infra-v5.tar
-sudo ctr -n k8s.io images import robot-infra-v5.tar`
+docker save fritingo/robot-infra:selkies-v8 -o robot-infra-selkies-v8.tar
+sudo ctr -n k8s.io images import robot-infra-selkies-v8.tar`
         }
       ]
     };
@@ -860,7 +860,7 @@ kubectl exec -it -n robotics "$DIO_POD" -- bash
 
 # 3. 檢查日誌與環境變數
 kubectl logs -n robotics "$DIO_POD" --tail=50
-kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_" | sort
+kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|ZENOH_|SELKIES_" | sort
 
 # 4. 單人零中斷生命週期管理
 ./deploy/manage-user.sh preflight
@@ -877,8 +877,8 @@ kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_
           {
             title: 'ROS 2 Jazzy — 統一 Domain ID=0、預設跨 Pod 隔離與 Zenoh 白名單互通',
             lang: 'bash',
-            code: `# 1. 確認容器內預設環境 (全體統一 ROS_DOMAIN_ID=0 + Fast DDS 鎖 127.0.0.1)
-echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE PROFILE=$FASTDDS_DEFAULT_PROFILES_FILE"
+            code: `# 1. 確認容器內預設環境 (全體統一 ROS_DOMAIN_ID=0 + 統一 Zenoh rmw_zenoh_cpp 鎖 127.0.0.1)
+echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE ZENOH_CFG=$ZENOH_SESSION_CONFIG_URI"
 ros2 topic list
 
 # 2. 【預設隔離驗證】未開 ros-bridge 時，dio 與 alice 即使同為 DOMAIN 0 也完全隔離
@@ -947,10 +947,10 @@ cat /proc/net/udp | grep -i C351   # 50001 的十六進位為 C351
           {
             title: 'mig-podman GPU 與 ROS 2 同 Domain ID=0 運行指令',
             lang: 'bash',
-            code: `# 1. 拉取標準官方 ROS 2 映像檔 (原生僅含 Fast DDS，零設定直通)
+            code: `# 1. 拉取標準官方 ROS 2 映像檔 (原生預設 Fast DDS；mig-podman overlay 僅對 jazzy + noble 映像注入 rmw_zenoh_cpp)
 mig-podman pull docker.io/library/ros:jazzy-ros-base
 
-# 2. 驗證 GPU 直通與繼承 ROS_DOMAIN_ID=0 / rmw_fastrtps_cpp
+# 2. 驗證 GPU 直通與繼承 ROS_DOMAIN_ID=0 / rmw_zenoh_cpp（overlay 注入）
 mig-podman run --rm docker.io/library/ros:jazzy-ros-base \\
   bash -c 'echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION"; nvidia-smi --query-gpu=name --format=csv,noheader'
 
@@ -1004,7 +1004,7 @@ kubectl exec -n robotics "$ALICE_POD" -- bash -c 'source /opt/ros/jazzy/setup.ba
         item: '8080 串流與埠號隔離',
         expected: 'supervisord 常駐 :8080，/api/health 回 200',
         egl: 'NGINX_PORT=8080 反代 SELKIES_PORT=8081（指標 9081）；/health 與 /api/health 免認證回 200',
-        selkies: '/usr/bin/selkies（v2.2.1）直聽 :8080；支援 UDP Mux / WebSockets / Subfolder'
+        selkies: '/usr/bin/selkies（2.3.0 (Rust)）直聽 :8080；支援 UDP Mux / WebSockets / Subfolder'
       },
       {
         item: 'Basic Auth 與 Helm v1.2.0',
@@ -1048,7 +1048,7 @@ docker run -d --name verify-\${TAG} --gpus all --shm-size=4g \\
   -e BASIC_AUTH_USER=dio -e BASIC_AUTH_PASSWORD=testpass \\
   -e SELKIES_BASIC_AUTH_USER=dio -e SELKIES_BASIC_AUTH_PASSWORD=testpass \\
   -e ZENOH_WS_AUTH_USER=ros-hub -e ZENOH_WS_AUTH_PASSWORD=testzenoh \\
-  -e ROS_DOMAIN_ID=0 -e RMW_IMPLEMENTATION=rmw_fastrtps_cpp \\
+  -e ROS_DOMAIN_ID=0 -e RMW_IMPLEMENTATION=rmw_zenoh_cpp \\
   --cap-drop=ALL \\
   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \\
   --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \\
@@ -1196,7 +1196,7 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
         id: 7,
         cat: 'ROS 2 與隔離',
         title: '7. ROS 2 所有 Domain 被打通，跨 Pod 未開 Zenoh 卻互相看到 Topic',
-        cause: '單節點 Flannel 上所有 Pod 同處一個 L2 網段，Fast DDS 預設會送 SUBNET 多播。',
+        cause: '單節點 Flannel 上所有 Pod 同處一個 L2 網段，傳統 DDS（Fast DDS / CycloneDDS）預設會送 SUBNET 多播。',
         fix: '統一 Zenoh (rmw_zenoh_cpp) 透過 config/zenoh-session.json5 與 zenoh-router-pod.json5 鎖定 127.0.0.1:7447，零組播外洩，跨 Pod 強制只走經 Basic Auth + --allow 卡控的純 Zenoh ros-bridge。'
       },
       {
@@ -1272,8 +1272,8 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
     ];
 
     const PARAMETERS = [
-      { name: 'ROS_DOMAIN_ID', def: '0', cat: 'ROS 2 & DDS', desc: '全體統一為 0，Pod 間靠 Fast DDS 127.0.0.1 隔離。' },
-      { name: 'RMW_IMPLEMENTATION', def: 'rmw_fastrtps_cpp', cat: 'ROS 2 & DDS', desc: '預設 Fast DDS，與官方 ros:jazzy-ros-base 原生互通。' },
+      { name: 'ROS_DOMAIN_ID', def: '0', cat: 'ROS 2 & DDS', desc: '全體統一為 0，Pod 間靠統一 Zenoh（tcp/127.0.0.1:7447）隔離。' },
+      { name: 'RMW_IMPLEMENTATION', def: 'rmw_zenoh_cpp', cat: 'ROS 2 & Zenoh', desc: '統一 Zenoh RMW（config/zenoh-session.json5）；Isaac Sim 內建 ROS 2 bridge 預設仍用 Fast DDS（ISAAC_ROS2_RMW=auto）。' },
       { name: 'ROS_AUTOMATIC_DISCOVERY_RANGE', def: 'LOCALHOST', cat: 'ROS 2 & DDS', desc: '限制 ROS 2 探索僅限本機 lo。' },
       { name: 'ZENOH_SESSION_CONFIG_URI', def: '/etc/ros/zenoh-session.json5', cat: 'ROS 2 & Zenoh', desc: 'Pod 內 ROS 2 Node 使用的 Zenoh Session 設定（直連 127.0.0.1:7447）。' },
       { name: 'ROS_BRIDGE_HUB_ENDPOINT', def: 'ws://robotics-infra-zenoh-hub:7448', cat: 'Zenoh Hub', desc: '指向同 Namespace 認證 Zenoh Hub 代理。' },
@@ -1382,21 +1382,21 @@ kubectl apply -k k8s/users/alice`,
         layer: '容器內設定與服務',
         icon: 'settings',
         color: 'var(--amber)',
-        badge: '7 個系統與 DDS 設定檔',
-        summary: '存放容器內 ROS 2 DDS 隔離設定、Rootless Podman 引擎設定與 XFCE4 桌面視窗設定。',
+        badge: '系統、Zenoh 與 Podman 設定檔',
+        summary: '存放容器內 ROS 2 統一 Zenoh 設定、Rootless Podman 引擎設定與 XFCE4 桌面視窗設定。',
         files: [
-          'fastdds.xml：V5 預設 Fast DDS 設定，硬鎖 UDPv4 127.0.0.1 + SHM，物理封鎖 eth0 多播',
-          'cyclonedds.xml：CycloneDDS 設定檔（保留供相容切換）',
+          'zenoh-session.json5：rmw_zenoh_cpp 客戶端 Session 設定（連 tcp/127.0.0.1:7447，鎖定本機、無多播）',
+          'zenoh-router-pod.json5：Pod 內 zenoh-router Sidecar 設定；zenoh-hub.json5：中央 Hub（ACL / 影像降採樣）',
           'containers.conf、storage.conf、registries.conf：Rootless Podman overlay、ignore_chown_errors 與內網 Registry 設定',
           'xfwm4.conf、xfwm4.xml：XFCE4 視窗管理員預設組態'
         ],
-        howToUse: '由 Dockerfile 建置階段複製至映像對應路徑（如 /etc/ros/fastdds.xml）；執行期可透過環境變數或 K8s ConfigMap 掛載覆寫。',
-        exampleCmd: `# 檢查容器內生效的 Fast DDS 隔離設定路徑
-echo "$RMW_IMPLEMENTATION | $FASTDDS_DEFAULT_PROFILES_FILE"
-cat /etc/ros/fastdds.xml`,
+        howToUse: '由 Dockerfile 建置階段複製至映像對應路徑（如 /etc/ros/zenoh-session.json5）；執行期可透過環境變數或 K8s ConfigMap 掛載覆寫。',
+        exampleCmd: `# 檢查容器內生效的 Zenoh 設定路徑
+echo "$RMW_IMPLEMENTATION | $ZENOH_SESSION_CONFIG_URI"
+cat /etc/ros/zenoh-session.json5`,
         toggles: [
-          { key: 'FASTDDS_DEFAULT_PROFILES_FILE', def: '/etc/ros/fastdds.xml', how: '指向 fastdds.xml 即啟用本機 127.0.0.1 隔離；可透過掛載自訂 XML 覆寫' },
-          { key: 'RMW_IMPLEMENTATION', def: 'rmw_fastrtps_cpp', how: '預設使用 Fast DDS，若需切換可改為其他 RMW 實作' },
+          { key: 'ZENOH_SESSION_CONFIG_URI', def: '/etc/ros/zenoh-session.json5', how: '指向 Zenoh Session 設定即啟用本機 127.0.0.1:7447 隔離；可透過掛載自訂 json5 覆寫' },
+          { key: 'RMW_IMPLEMENTATION', def: 'rmw_zenoh_cpp', how: '統一 Zenoh；Isaac Sim 內建 ROS 2 bridge 預設使用 Fast DDS（ISAAC_ROS2_RMW=auto），詳見 Isaac 章節' },
           { key: 'registries.conf', def: '映像內建', how: '可覆寫短名稱搜尋與私有 Harbor / Registry 鏡像規則' }
         ]
       },
@@ -1437,7 +1437,7 @@ mig-podman run --rm docker.io/library/ros:jazzy-ros-base nvidia-smi`,
         summary: '定義容器內所有常駐背景行程，由 entrypoint.sh 啟動 supervisord 統一監控、重啟與收集日誌。',
         files: [
           'init-perms.conf：啟動前先執行 PVC 權限修正',
-          'desktop.conf、selkies.conf：X11 / XFCE4 桌面與 Selkies v2.2.1 串流服務',
+          'desktop.conf、selkies.conf：X11 / XFCE4 桌面與 Selkies 2.3.0 (Rust) 串流服務',
           'sshd.conf、ssh-ws.conf：Rootless OpenSSH (:2222) 與 WebSocket SSH 代理 (:2223)',
           'zenohd.conf、zenoh-ws.conf：Zenoh Router 與認證版 WebSocket 代理'
         ],
@@ -1486,7 +1486,7 @@ docker compose -f monitoring/docker-compose.yml down`,
         summary: '供純內網（Air-Gapped）環境自行建置修補版 Coturn 4.6.2 映像檔（基於最新 alpine:latest 多階段編譯並保留原本 entrypoint）。',
         files: [
           'docker/Dockerfile.egl：EGL 映像（nvidia-egl-desktop:24.04 KDE + selkies-gstreamer + nginx）',
-          'docker/Dockerfile.selkies：Selkies 映像（ubuntu:24.04 + XFCE + 官方 Selkies v2.2.1 .deb，~1.6 GB）',
+          'docker/Dockerfile.selkies：Selkies 映像（ubuntu:24.04 + XFCE + 官方 Selkies 2.3.0 (Rust) .deb，~1.6 GB）',
           'coturn/Dockerfile.coturn：Coturn 4.6.2-alpine 修補版多階段建置檔'
         ],
         howToUse: '僅當網路環境無法直連 WebRTC UDP Mux，需改走 TURN 中繼時，使用 docker build 建置並推送至內網 Registry，供 charts/coturn-infra 使用。',
@@ -1509,13 +1509,13 @@ docker push registry.local/robotics/coturn:4.6.2-alpine-patched`,
         files: [
           'docker-publish.yml：Build & Push Docker Image 工作流程（需設定 DOCKERHUB_USERNAME 與 DOCKERHUB_TOKEN Secrets）'
         ],
-        howToUse: '推送 v* 格式的 Git Tag 會自動觸發建置，亦可於 GitHub Actions 頁面手動執行 workflow_dispatch（預設 tag 輸入為 "v5"）。',
+        howToUse: '推送 v* 格式的 Git Tag 會自動觸發建置，亦可於 GitHub Actions 頁面手動執行 workflow_dispatch（flavor 輸入預設為 all，可選 egl / selkies）。',
         exampleCmd: `# 推送版本標籤以自動觸發 GitHub Actions 建置並推送 Docker Hub
-git tag v5
-git push origin v5`,
+git tag v8
+git push origin v8`,
         toggles: [
           { key: 'GitHub Actions → Disable / Enable workflow', def: '啟用（依事件觸發）', how: '可於 GitHub Repository 的 Actions 頁籤隨時停用或重新啟用自動建置' },
-          { key: 'workflow_dispatch input: tag', def: '"v5"', how: '手動觸發時可指定建置與推送的映像檔標籤版本' }
+          { key: 'workflow_dispatch input: flavor', def: 'all', how: '手動觸發時可選擇只建置 egl 或 selkies（tag 為 selkies / egl，推送 v* tag 時另加 <tag>-<flavor>）' }
         ]
       },
       {
@@ -1544,19 +1544,19 @@ python3 -m http.server 8000 --directory docs`,
         layer: 'CI/CD・文件與根目錄',
         icon: 'file-text',
         color: 'var(--text-muted)',
-        badge: '5 個核心專案根檔案',
+        badge: '核心專案根檔案',
         summary: '定義主容器映像建置流程、版本控制排除規則與專案總覽說明。',
         files: [
-          'Dockerfile：主映像建置檔（整合 Ubuntu 24.04、Selkies v2.2.1、ROS 2 Jazzy、MoveIt 2、Podman、config/、scripts/、supervisor/）',
+          'docker/Dockerfile.selkies、docker/Dockerfile.egl：雙風味映像建置檔（Selkies 2.3.0 (Rust)、ROS 2 Jazzy、MoveIt 2、Podman、config/、scripts/、supervisor/）；舊版根目錄 Dockerfile 已移除',
           '.dockerignore / .gitignore：排除建置暫存檔、大型壓縮檔與敏感檔案',
           'README.md：完整 12 章繁體中文操作與參數參考手冊',
-          'project-overview.html：舊版單檔純 HTML 離線互動專案說明頁'
+          'docs/index.html：多頁式手冊入口（舊 project-overview.html 已移除）'
         ],
-        howToUse: '需要客製化底層套件時修改 Dockerfile 並以 docker buildx build 建置；查閱完整細節可搭配 README.md。',
+        howToUse: '需要客製化底層套件時修改 docker/Dockerfile.selkies（或 Dockerfile.egl）並以 docker buildx build -f 建置；查閱完整細節可搭配 README.md。',
         exampleCmd: `# 本機建置客製化映像檔
-docker build -t fritingo/robot-infra:v5 .`,
+docker build -f docker/Dockerfile.selkies -t fritingo/robot-infra:selkies-v8 .`,
         toggles: [
-          { key: 'Dockerfile 建置參數 / 映像基底', def: '標準 v5 映像', how: '僅需客製映像時重新建置；一般部署直接拉取 fritingo/robot-infra:v5 即可' }
+          { key: 'Dockerfile 建置參數 / 映像基底', def: '標準 selkies-v8 映像', how: '僅需客製映像時重新建置；一般部署直接拉取 fritingo/robot-infra:selkies-v8 即可' }
         ]
       }
     ];
@@ -1734,7 +1734,7 @@ docker build -t fritingo/robot-infra:v5 .`,
           hops: [
             { step: '01', node: 'dio Pod（發布端 ·含 mig-podman）', proto: 'rmw_zenoh_cpp 127.0.0.1:7447', detail: 'zenoh-router Sidecar 零組播隔離；私有 /private/* 留在本機，僅 ros-bridge 讀取 --allow 白名單與 --image-hz。' },
             { step: '02', node: 'robotics-infra-zenoh-hub', proto: 'WS :7448 (Basic Auth)', detail: '拒絕未認證與裸 :7447 連線（401 Unauthorized）；通過驗證後轉送至 127.0.0.1:7447 路由器。' },
-            { step: '03', node: 'alice Pod（純 CPU 接收端）', proto: 'Zenoh Bridge → Fast DDS', detail: '授權訂閱者僅收到 /shared/* 白名單 Topic，完成跨 GPU/CPU Pod 安全互通。' }
+            { step: '03', node: 'alice Pod（純 CPU 接收端）', proto: 'Zenoh ros-bridge → rmw_zenoh_cpp', detail: '授權訂閱者僅收到 /shared/* 白名單 Topic，完成跨 GPU/CPU Pod 安全互通。' }
           ]
         };
       }
@@ -1800,7 +1800,7 @@ docker build -t fritingo/robot-infra:v5 .`,
           hops: [
             { step: '01', node: '開發者瀏覽器 (Client)', proto: 'HTTPS 443 (Basic Auth)', detail: '連線 https://alice.selkies.local/，經單一 443 埠驗證帳號密碼進入桌面。' },
             { step: '02', node: 'Ingress-NGINX (443)', proto: '/ → alice-selkies :8080', detail: '終結 TLS 憑證並將根路徑流量分流至 alice Pod 的 8080 埠（/api/health 免認證探針回 200）。' },
-            { step: '03', node: 'alice Pod（gpu-none · 0 GPU）', proto: 'Mesa llvmpipe + x264enc / --use-cpu', detail: '自動清除 GPU 配額並啟用軟體編碼渲染，Fast DDS 仍硬鎖 127.0.0.1 確保跨 Pod 隔離。' }
+            { step: '03', node: 'alice Pod（gpu-none · 0 GPU）', proto: 'Mesa llvmpipe + x264enc / --use-cpu', detail: '自動清除 GPU 配額並啟用軟體編碼渲染，Zenoh 仍鎖定 tcp/127.0.0.1:7447 確保跨 Pod 隔離。' }
           ]
         };
       }
@@ -1901,7 +1901,7 @@ docker build -t fritingo/robot-infra:v5 .`,
         badge: 'STEP 3 / 5 · GPU 開發工作區',
         title: 'dio Pod（GPU · :selkies / :egl 雙版本）',
         role: '承載實體 GPU 硬體加速、Isaac Sim 6.2 模擬與非特權 Rootless Podman。',
-        detail: 'Helm v1.2.0 支援 selkies.flavor: "auto" 自動切換 :selkies（內建 Vulkan ICD）與防卡鍵 :egl（nginx :8080 反代 :8081）。Pod 內 Fast DDS 硬鎖 127.0.0.1 + SHM，私有 /private/* 絕不外洩。',
+        detail: 'Helm v1.2.0 支援 selkies.flavor: "auto" 自動切換 :selkies（內建 Vulkan ICD）與防卡鍵 :egl（nginx :8080 反代 :8081）。Pod 內 Zenoh 鎖定 tcp/127.0.0.1:7447，私有 /private/* 絕不外洩。',
         takeaway: 'NVENC + Vulkan RTX 模擬 · mig-podman 零設定互通 · 跨 Pod 預設隔離'
       },
       {
@@ -2065,7 +2065,7 @@ docker build -t fritingo/robot-infra:v5 .`,
           <!-- Interactive SVG Topology Canvas + Guided Tour Overlay -->
           <div id="topoCanvasContainer" class="relative p-3 sm:p-4">
             <div class="overflow-x-auto">
-            <svg viewBox="0 0 960 468" class="w-full h-auto min-w-[700px]" role="img" aria-label="Robot-Infra v5 互動式資料流系統架構拓撲圖">
+            <svg viewBox="0 0 960 468" class="w-full h-auto min-w-[700px]" role="img" aria-label="Robot-Infra v8 互動式資料流系統架構拓撲圖">
               <defs>
                 <pattern id="gridPattern" width="24" height="24" patternUnits="userSpaceOnUse">
                   <path d="M 24 0 L 0 0 0 24" fill="none" stroke="${isDark ? 'rgba(148,163,184,0.06)' : 'rgba(15,23,42,0.05)'}" stroke-width="1"/>
@@ -2220,7 +2220,7 @@ docker build -t fritingo/robot-infra:v5 .`,
                 <rect x="370" y="290" width="176" height="20" rx="6" fill="rgba(52,211,153,0.18)"/>
                 <text x="458" y="304" text-anchor="middle" fill="#34d399" font-size="10.5" font-weight="700">GPU · :selkies / :egl</text>
                 <text x="370" y="331" fill="${txtMain}" font-size="14.5" font-weight="700">dio Pod（GPU 開發環境）</text>
-                <text x="370" y="351" fill="${txtSub}" font-size="11">• Fast DDS 鎖 127.0.0.1 + SHM</text>
+                <text x="370" y="351" fill="${txtSub}" font-size="11">• Zenoh 鎖 tcp/127.0.0.1:7447</text>
                 <text x="370" y="369" fill="${txtSub}" font-size="11">• NVENC + Vulkan ICD (Isaac Sim 6.2)</text>
                 <text x="370" y="387" fill="${txtSub}" font-size="11">• :egl 隔離 nginx :8080 → :8081</text>
                 <text x="370" y="405" fill="${txtSub}" font-size="11">• mig-podman 與私有 /private/* 隔離</text>
@@ -2236,7 +2236,7 @@ docker build -t fritingo/robot-infra:v5 .`,
                 <rect x="678" y="290" width="178" height="20" rx="6" fill="rgba(251,113,133,0.18)"/>
                 <text x="767" y="304" text-anchor="middle" fill="#fb7185" font-size="10.5" font-weight="700">純 CPU gpu-none • DOMAIN=0</text>
                 <text x="678" y="331" fill="${txtMain}" font-size="14.5" font-weight="700">alice Pod（純 CPU 環境）</text>
-                <text x="678" y="351" fill="${txtSub}" font-size="11">• Fast DDS 鎖 127.0.0.1（封鎖 eth0）</text>
+                <text x="678" y="351" fill="${txtSub}" font-size="11">• Zenoh 鎖 127.0.0.1（0 pps 外洩）</text>
                 <text x="678" y="369" fill="${txtSub}" font-size="11">• 自動降級 x264enc / --use-cpu=true</text>
                 <text x="678" y="387" fill="${txtSub}" font-size="11">• Mesa llvmpipe 軟體渲染桌面</text>
                 <text x="678" y="405" fill="${txtSub}" font-size="11">• 經 Zenoh Hub 與 dio 雙向互通</text>
@@ -2411,18 +2411,18 @@ docker build -t fritingo/robot-infra:v5 .`,
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold mb-4"
                style="background-color: var(--accent-soft); color: var(--accent);">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-            <span>Robot-Infra v5 官方技術架構與操作手冊</span>
+            <span>Robot-Infra v8 官方技術架構與操作手冊</span>
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-            Robot-Infra v5 — 多使用者 GPU/CPU 機器人開發平台
+            Robot-Infra v8 — 多使用者 GPU/CPU 機器人開發平台
           </h1>
           <p class="mt-3 text-sm sm:text-base leading-relaxed max-w-3xl" style="color: var(--text-secondary);">
-            Ubuntu 24.04 + Selkies v2.2.1 EGL/Software 桌面 + ROS 2 Jazzy + MoveIt 2 + Fast DDS 本機鎖定（<code>127.0.0.1 + SHM</code>，跨 Pod 全 Domain 隔離）+ 受控 Zenoh 跨 Pod 橋接（Basic Auth + <code>--allow</code> 白名單）+ Rootless Podman + WebSocket SSH + Prometheus &amp; Grafana。
+            Ubuntu 24.04 + Selkies 2.3.0 (Rust) EGL/Software 桌面 + ROS 2 Jazzy + MoveIt 2 + 統一 Zenoh rmw_zenoh_cpp 本機鎖定（<code>127.0.0.1 + SHM</code>，跨 Pod 全 Domain 隔離）+ 受控 Zenoh 跨 Pod 橋接（Basic Auth + <code>--allow</code> 白名單）+ Rootless Podman + WebSocket SSH + Prometheus &amp; Grafana。
           </p>
 
           <!-- Badges -->
           <div class="mt-5 flex flex-wrap gap-2">
-            <span class="px-3 py-1 rounded-full text-xs font-medium surface-subtle">Docker Hub: <code>fritingo/robot-infra:v5</code></span>
+            <span class="px-3 py-1 rounded-full text-xs font-medium surface-subtle">Docker Hub: <code>fritingo/robot-infra:selkies-v8</code></span>
             <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--emerald-soft); color: var(--emerald);">Helm 100% 單一 Namespace 隔離</span>
             <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--indigo-soft); color: var(--indigo);">GPU GFX + 純 CPU 混部彈性</span>
             <span class="px-3 py-1 rounded-full text-xs font-medium" style="background-color: var(--amber-soft); color: var(--amber);">ROS_DOMAIN_ID=0 統一 + 跨 Pod 隔離</span>
@@ -2827,7 +2827,7 @@ docker build -t fritingo/robot-infra:v5 .`,
             2. 完整功能使用手冊（功能定位 × 底層原理 × 實戰操作）
           </h1>
           <p class="mt-3 text-sm sm:text-base leading-relaxed max-w-4xl" style="color: var(--text-secondary);">
-            本手冊完整拆解 Robot-Infra v5 的 ${FEATURE_MANUAL.length} 大子系統與驗證方法。每個模組皆依循「<strong>功能定位 → 資料流路徑 → Linux / K8s / DDS 底層運作原理 → 步驟化操作指令 → 參數對照表 → 排錯速查</strong>」六大段落撰寫，所有細節皆直接對應專案原始腳本與實測紀錄。
+            本手冊完整拆解 Robot-Infra v8 的 ${FEATURE_MANUAL.length} 大子系統與驗證方法。每個模組皆依循「<strong>功能定位 → 資料流路徑 → Linux / K8s / DDS 底層運作原理 → 步驟化操作指令 → 參數對照表 → 排錯速查</strong>」六大段落撰寫，所有細節皆直接對應專案原始腳本與實測紀錄。
           </p>
 
           <!-- Filter Toolbar -->
@@ -2851,7 +2851,7 @@ docker build -t fritingo/robot-infra:v5 .`,
             <div class="relative">
               <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
               <input id="manualSearchInput" type="text" value="${escapeHtml(state.manualSearch)}"
-                     placeholder="即時搜尋功能模組、原理關鍵字、指令、參數或錯誤訊息（例如：fastdds、401、/proc、MIG、9108、Isaac）..."
+                     placeholder="即時搜尋功能模組、原理關鍵字、指令、參數或錯誤訊息（例如：zenoh、401、/proc、MIG、9108、Isaac）..."
                      class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm surface-subtle focus:outline-none focus:ring-2"
                      style="color: var(--text-primary);" />
             </div>
@@ -3263,7 +3263,7 @@ docker build -t fritingo/robot-infra:v5 .`,
                     <th class="px-4 py-3 whitespace-nowrap">介面項目</th>
                     <th class="px-4 py-3">robot-infra 既有期待</th>
                     <th class="px-4 py-3"><code>:egl</code>（NVIDIA EGL + nginx）</th>
-                    <th class="px-4 py-3"><code>:selkies</code>（Ubuntu 24.04 + v2.2.1）</th>
+                    <th class="px-4 py-3"><code>:selkies</code>（Ubuntu 24.04 + 2.3.0 (Rust)）</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3465,7 +3465,7 @@ docker build -t fritingo/robot-infra:v5 .`,
             <div class="relative">
               <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
               <input id="paramSearchInput" type="text" value="${escapeHtml(state.paramSearch)}"
-                     placeholder="篩選參數名稱、預設值或說明（例如：FASTDDS、ROS_、SELKIES_、rosZenohHub）..."
+                     placeholder="篩選參數名稱、預設值或說明（例如：ZENOH_、ROS_、SELKIES_、rosZenohHub）..."
                      class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm surface-subtle outline-none focus:ring-2 focus:ring-sky-500/40"
                      style="color: var(--text-primary);" />
             </div>
@@ -3540,8 +3540,8 @@ docker build -t fritingo/robot-infra:v5 .`,
 
           ${renderCallout(
             'blue',
-            'v5 版本演進與儲存庫文件對照提醒',
-            'Robot-Infra 預設 RMW 已全面採用 <code>統一 Zenoh (rmw_zenoh_cpp)</code> 搭配 <code>/etc/ros/zenoh-session.json5</code> 本機鎖定、雙容器 Pod（<code>selkies-desktop</code> + <code>zenoh-router</code> Sidecar），以及純 Zenoh <code>ros-bridge</code> 與中央 <code>zenoh-hub</code>（取代早期 Fast DDS / CycloneDDS 敘述）。'
+            'v8 版本演進與儲存庫文件對照提醒',
+            'Robot-Infra 預設 RMW 已全面採用 <code>統一 Zenoh (rmw_zenoh_cpp)</code> 搭配 <code>/etc/ros/zenoh-session.json5</code> 本機鎖定、雙容器 Pod（<code>selkies-desktop</code> + <code>zenoh-router</code> Sidecar），以及純 Zenoh <code>ros-bridge</code> 與中央 <code>zenoh-hub</code>（取代早期 DDS 敘述）。注意：Isaac Sim 內建 ROS 2 bridge 預設使用 Fast DDS（ISAAC_ROS2_RMW=auto，launch-isaac-sim 新增切換開關）；mig-podman Overlay 僅對 jazzy + noble 映像注入 rmw_zenoh_cpp。'
           )}
         </section>
       `;

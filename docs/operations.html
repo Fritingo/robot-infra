@@ -11,7 +11,7 @@
     <a class="brand" href="index.html">
       <div class="brand-logo">R6</div>
       <div>
-        <div class="brand-title">Robot-Infra v6</div>
+        <div class="brand-title">Robot-Infra v8</div>
         <div class="brand-sub">Dual-Flavor 技術手冊</div>
       </div>
     </a>
@@ -60,7 +60,7 @@ kubectl exec -it -n robotics "$DIO_POD" -- bash
 
 # 3. 檢查日誌與環境變數
 kubectl logs -n robotics "$DIO_POD" --tail=50
-kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_" | sort
+kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|ZENOH_|SELKIES_" | sort
 
 # 4. 單人零中斷生命週期管理
 ./deploy/manage-user.sh preflight
@@ -75,8 +75,8 @@ kubectl exec -n robotics "$DIO_POD" -- env | grep -E "ROS_|RMW_|FASTDDS|SELKIES_
       <div class="tab-panel" data-panel="op-ros2">
         <div class="code-block">
           <div class="code-header"><span>ROS 2 Jazzy — 統一 Domain ID=0、預設跨 Pod 隔離與 Zenoh 白名單互通</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 確認容器內預設環境（全體統一 ROS_DOMAIN_ID=0 + Fast DDS 鎖 127.0.0.1）
-echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE PROFILE=$FASTDDS_DEFAULT_PROFILES_FILE"
+          <pre><code># 1. 確認容器內預設環境（全體統一 ROS_DOMAIN_ID=0 + 統一 Zenoh rmw_zenoh_cpp 鎖 127.0.0.1）
+echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION RANGE=$ROS_AUTOMATIC_DISCOVERY_RANGE ZENOH_CFG=$ZENOH_SESSION_CONFIG_URI"
 ros2 topic list
 
 # 2. 【預設隔離驗證】未開 ros-bridge 時，dio 與 alice 即使同為 DOMAIN 0 也完全隔離
@@ -138,10 +138,10 @@ cat /proc/net/udp | grep -i C351   # 50001 的十六進位為 C351
         </div>
         <div class="code-block">
           <div class="code-header"><span>mig-podman GPU 與 ROS 2 同 Domain ID=0 運行指令</span><button class="copy-btn">複製</button></div>
-          <pre><code># 1. 拉取標準官方 ROS 2 映像檔（原生僅含 Fast DDS，零設定直通）
+          <pre><code># 1. 拉取標準官方 ROS 2 映像檔（原生預設 Fast DDS；mig-podman overlay 僅對 jazzy + noble 映像注入 rmw_zenoh_cpp）
 mig-podman pull docker.io/library/ros:jazzy-ros-base
 
-# 2. 驗證 GPU 直通與繼承 ROS_DOMAIN_ID=0 / rmw_fastrtps_cpp
+# 2. 驗證 GPU 直通與繼承 ROS_DOMAIN_ID=0 / rmw_zenoh_cpp（overlay 注入）
 mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
   bash -c 'echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION"; nvidia-smi --query-gpu=name --format=csv,noheader'
 
@@ -149,7 +149,7 @@ mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
 mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
   bash -c 'source /opt/ros/jazzy/setup.bash && ros2 topic pub -r 2 --times 12 /shared/from_podman std_msgs/msg/String "{data: \"hello from podman\"}"'
 
-# （註）v4 舊映像請手動加 --pid=host --cgroups=no-conmon；v5 映像已內建自動偵測。
+# （註）v4 舊映像請手動加 --pid=host --cgroups=no-conmon；v5 起映像已內建自動偵測。
 # （註）不可使用 --device ://nvidia.com（非法語法），請一律使用 mig-podman。</code></pre>
         </div>
       </div>

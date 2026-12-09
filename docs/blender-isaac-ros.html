@@ -11,7 +11,7 @@
     <a class="brand" href="index.html">
       <div class="brand-logo">R6</div>
       <div>
-        <div class="brand-title">Robot-Infra v6</div>
+        <div class="brand-title">Robot-Infra v8</div>
         <div class="brand-sub">Dual-Flavor 技術手冊</div>
       </div>
     </a>
@@ -36,7 +36,7 @@
   <main class="main">
     <div class="hero">
       <h1>8. Blender + MCP → Isaac Sim → ROS 2 控制</h1>
-      <p>v6 映像檔完整整合 AI Agent、Blender 4.5.17 LTS、mcp-for-blender、Isaac Sim 6.2 與 ROS 2 Jazzy，實現從自然語言建模到物理模擬與即時關節控制的端對端工作流程。</p>
+      <p>v8 映像檔完整整合 AI Agent、Blender 4.5.17 LTS、mcp-for-blender、Isaac Sim 6.2 與 ROS 2 Jazzy，實現從自然語言建模到物理模擬與即時關節控制的端對端工作流程。</p>
     </div>
 
     <section>
@@ -58,13 +58,13 @@ Isaac Sim 6.2 (Articulation Root + Physics Scene + OmniGraph ROS 2 Bridge)
 ROS 2 Jazzy (ros2_control / MoveIt 2 / Unified Zenoh rmw_zenoh_cpp)</code></pre>
       </div>
       <div class="callout callout-warn" style="margin-top: 12px; padding: 12px 16px; border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); border-radius: 6px;">
-        <strong>RMW 相容性提醒（Isaac Sim 6.2）：</strong><code>launch-isaac-sim</code> 預設匯出 <code>RMW_IMPLEMENTATION=rmw_zenoh_cpp</code>（Unified Zenoh），但 Isaac Sim 6.2 內建的 <code>isaacsim.ros2.bridge</code> 自帶 <code>ros2.core/jazzy/lib</code>（Fast DDS），若與系統 <code>rmw_zenoh_cpp</code> 發生 C++/Protobuf/Zenoh ABI 衝突，建議於啟動 bridge 時改用 <code>RMW_IMPLEMENTATION=rmw_fastrtps_cpp</code>（鎖定 <code>127.0.0.1</code>）。
+        <strong>RMW 相容性提醒（Isaac Sim 6.2）：</strong><code>launch-isaac-sim</code> 預設匯出 <code>RMW_IMPLEMENTATION=rmw_zenoh_cpp</code>（Unified Zenoh），但 Isaac Sim 6.2 內建的 <code>isaacsim.ros2.bridge</code> 自帶 <code>ros2.core/jazzy/lib</code>，預設使用 Fast DDS（<code>ISAAC_ROS2_RMW=auto</code>；<code>launch-isaac-sim</code> 正新增此切換開關）。若 bridge 與系統 <code>rmw_zenoh_cpp</code> 發生 C++/Protobuf/Zenoh ABI 衝突，請讓 bridge 維持內建 Fast DDS（鎖定 <code>127.0.0.1</code>），與外部 Zenoh 節點改經 <code>ros-bridge</code> / zenoh-hub 互通。
       </div>
     </section>
 
     <section>
-      <h2><span class="sec-num">2</span>v6 映像檔內建工具與版本</h2>
-      <p><code>fritingo/robot-infra:selkies-v7</code> 與 <code>fritingo/robot-infra:egl-v7</code> 雙風味皆完整預裝以下工具鏈，開箱即用：</p>
+      <h2><span class="sec-num">2</span>v8 映像檔內建工具與版本</h2>
+      <p><code>fritingo/robot-infra:selkies-v8</code> 與 <code>fritingo/robot-infra:egl-v8</code> 雙風味皆完整預裝以下工具鏈，開箱即用：</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>元件</th><th>版本 / 路徑</th><th>說明</th></tr></thead>
@@ -181,16 +181,16 @@ rviz2</code></pre>
     </section>
 
     <section>
-      <h2><span class="sec-num">5</span>v6 新 Tag 與離線 Base64 分塊還原指南</h2>
-      <p>v6 映像檔提供雙風味公開 Tag：<code>fritingo/robot-infra:selkies-v7</code> 與 <code>fritingo/robot-infra:egl-v7</code>。</p>
-      <p>在完全離線（Air-Gapped）環境中，可將分塊編碼檔（<code>selkies-v7_00..NN</code> 或 <code>egl-v7_00..NN</code>）依以下指令還原為 Docker Tarball 並載入：</p>
-      <pre><code># 以 selkies-v7 為例（egl-v7 同理將前綴改為 egl-v7）
-cat selkies-v7_* | base64 -d > robot-infra-selkies-v7.tar
-sha256sum robot-infra-selkies-v7.tar
-docker load -i robot-infra-selkies-v7.tar</code></pre>
+      <h2><span class="sec-num">5</span>v8 新 Tag 與離線 Base64 分塊還原指南</h2>
+      <p>v8 映像檔提供雙風味公開 Tag：<code>fritingo/robot-infra:selkies-v8</code> 與 <code>fritingo/robot-infra:egl-v8</code>。</p>
+      <p>在完全離線（Air-Gapped）環境中，可將分塊編碼檔（<code>selkies-v8_00..NN</code> 或 <code>egl-v8_00..NN</code>）依以下指令還原為 Docker Tarball 並載入：</p>
+      <pre><code># 以 selkies-v8 為例（egl-v8 同理將前綴改為 egl-v8）
+cat selkies-v8_* | base64 -d > robot-infra-selkies-v8.tar
+sha256sum robot-infra-selkies-v8.tar
+docker load -i robot-infra-selkies-v8.tar</code></pre>
       <ul>
-        <li><code>fritingo/robot-infra:selkies-v7_00..02</code>（共 3 個分塊，完整 tar SHA256：<code>3cdef003ffa9de5d6a758370b4d8fd1acdcf9451b64bba4e6cd1bd6822f7c186</code>）</li>
-        <li><code>fritingo/robot-infra:egl-v7_00..07</code>（共 8 個分塊，完整 tar SHA256：<code>84d2fd0a9f46742976e8808f73ab8aad4108b84f3fb90eb1fa6235fd6e0d8d23</code>）</li>
+        <li><code>fritingo/robot-infra:selkies-v8_00..02</code>（共 3 個分塊，完整 tar SHA256：<code>&lt;填入發佈後 SHA256&gt;</code>）</li>
+        <li><code>fritingo/robot-infra:egl-v8_00..07</code>（共 8 個分塊，完整 tar SHA256：<code>&lt;填入發佈後 SHA256&gt;</code>）</li>
       </ul>
     </section>
 

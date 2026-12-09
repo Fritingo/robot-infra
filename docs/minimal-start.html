@@ -11,7 +11,7 @@
     <a class="brand" href="index.html">
       <div class="brand-logo">R6</div>
       <div>
-        <div class="brand-title">Robot-Infra v6</div>
+        <div class="brand-title">Robot-Infra v8</div>
         <div class="brand-sub">Dual-Flavor 技術手冊</div>
       </div>
     </a>
@@ -68,8 +68,8 @@
       <div class="tab-panel active" data-panel="ms-docker">
         <div class="code-block">
           <div class="code-header"><span>GPU 版最小啟動（Linux Bash）</span><button class="copy-btn">複製</button></div>
-          <pre><code>docker rm -f selkies-v5 2>/dev/null || true
-docker run -d --name selkies-v5 \
+          <pre><code>docker rm -f selkies-v8 2>/dev/null || true
+docker run -d --name selkies-v8 \
   --gpus all --shm-size=4g \
   --cap-drop=ALL \
   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
@@ -177,11 +177,11 @@ kubectl apply -k k8s/users/alice
 # images:
 #   - name: docker.io/fritingo/robot-infra
 #     newName: registry.local/robotics/robot-infra
-#     newTag: v5
+#     newTag: selkies-v8
 
 # 方式 2：無 Registry 時直接打包匯入節點 containerd
 docker save fritingo/robot-infra:selkies fritingo/robot-infra:egl -o robot-infra-dual-flavor.tar
-sudo ctr -n k8s.io images import robot-infra-v5.tar</code></pre>
+sudo ctr -n k8s.io images import robot-infra-selkies-v8.tar</code></pre>
         </div>
       </div>
     </section>

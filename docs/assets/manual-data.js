@@ -1,5 +1,5 @@
 // =============================================================================
-// Robot-Infra v6 Dual-Flavor (selkies-v6 & egl-v6) — 完整功能使用手冊資料集（12 大模組）
+// Robot-Infra v8 Dual-Flavor (selkies-v8 & egl-v8) — 完整功能使用手冊資料集（12 大模組）
 // 100% 對應實際程式碼庫（docker/Dockerfile.{egl,selkies}, scripts/, config/, supervisor/, charts/, k8s/, deploy/, monitoring/）
 // =============================================================================
 window.FEATURE_MANUAL_MODULES = [
@@ -9,14 +9,14 @@ window.FEATURE_MANUAL_MODULES = [
     category: '桌面與存取',
     icon: 'monitor',
     color: 'var(--accent)',
-    title: 'Selkies v2.2.1 / EGL 雙風味遠端桌面、Wayland 與三模串流引擎',
-    subtitle: 'selkies-v6 (XFCE / Wayland labwc) & egl-v6 (KDE) · WebRTC UDP Mux / Coturn / WebSockets · 3 層防卡鍵',
+    title: 'Selkies 2.3.0 (Rust) / EGL 雙風味遠端桌面、Wayland 與三模串流引擎',
+    subtitle: 'selkies-v8 (XFCE / Wayland labwc) & egl-v8 (KDE) · WebRTC UDP Mux / Coturn / WebSockets · 3 層防卡鍵',
     audience: '開發者 · 維運工程師',
     overview:
-      '提供零外掛瀏覽器遠端 Linux 桌面，支援 fritingo/robot-infra:selkies-v6（乾淨 Ubuntu 24.04 + XFCE4 或 SELKIES_WAYLAND=true 啟用 labwc + xwayland + 官方 Selkies v2.2.1）與 fritingo/robot-infra:egl-v6（KDE + VirtualGL/EGL + nginx:8080/selkies:8081）雙風味。專為純內網（Air-Gapped）與單一 Ingress IP 環境設計，並內建 3 層卡鍵／黏滯按鍵防護。',
+      '提供零外掛瀏覽器遠端 Linux 桌面，支援 fritingo/robot-infra:selkies-v8（乾淨 Ubuntu 24.04 + XFCE4 或 SELKIES_WAYLAND=true 啟用 labwc + xwayland + 官方 Selkies 2.3.0 (Rust)）與 fritingo/robot-infra:egl-v8（KDE + VirtualGL/EGL + nginx:8080/selkies:8081）雙風味。專為純內網（Air-Gapped）與單一 Ingress IP 環境設計，並內建 3 層卡鍵／黏滯按鍵防護。',
     capabilities: [
       '三種純內網傳輸模式：webrtc-udp-mux（0 中繼、最低延遲）、webrtc-coturn（跨隔離私網中繼）、websockets（UDP 全封鎖保底），且預設開啟 SELKIES_ENABLE_DUAL_MODE=true 讓使用者於側邊欄即時切換。',
-      'Wayland 支援與 3 層防卡鍵保護：:selkies-v6 設 SELKIES_WAYLAND=true 即自動切換 labwc + xwayland；同時結合 Xvfb -r、input_handler.py keysym 重置與 selkies-core.js 焦點遺失釋放徹底防止卡鍵。',
+      'Wayland 支援與 3 層防卡鍵保護：:selkies-v8 設 SELKIES_WAYLAND=true 即自動切換 labwc + xwayland；同時結合 Xvfb -r、input_handler.py keysym 重置與 selkies-core.js 焦點遺失釋放徹底防止卡鍵。',
       '硬體 / 軟體渲染自適應：具備 RTX GPU / +gfx MIG 時透過 EGL + NVENC 以 60 FPS / 12 Mbps 串流；套用 gpu-none 時自動切換 Mesa llvmpipe 軟體渲染與 x264。',
       '100% 離線防外洩：強制掛載 selkies-airgap-rtc-config（{"iceServers": []}），杜絕瀏覽器與串流端嘗試連線 Google/Cloudflare 公網 STUN。',
       '動態解析度調整（SELKIES_ENABLE_RESIZE=true）、剪貼簿同步、PipeWire/PulseAudio 音訊串流與免認證本機健康探針 /api/health。'
@@ -144,7 +144,7 @@ kubectl -n robotics cp dio-selkies-<pod-hash>:/usr/local/bin/websocat ~/.local/b
 chmod +x ~/.local/bin/websocat
 
 # 或從本機 Docker 容器複製
-docker cp selkies-v5:/usr/local/bin/websocat ~/.local/bin/websocat`
+docker cp selkies-v8:/usr/local/bin/websocat ~/.local/bin/websocat`
       },
       {
         stepTitle: '步驟 2：設定 ~/.ssh/config 供終端機與 VS Code Remote-SSH 共用',
@@ -198,7 +198,7 @@ ssh -p 2222 ubuntu@localhost`
     subtitle: '零組播隔離（無須改 NetworkPolicy）・雙容器 Pod Sidecar・mig-podman Overlay 自動注入',
     audience: '開發者 · 系統架構師',
     overview:
-      '捨棄 Fast DDS / CycloneDDS 多播探索，全面採用統一 Zenoh（rmw_zenoh_cpp）架構。每個使用者 Pod 由 selkies-desktop 與獨立 zenoh-router Sidecar（512Mi、readOnlyRootFilesystem、無 /dev/shm）組成，透過 tcp/127.0.0.1:7447 通訊，對 K8s CNI 產生 0 pps 廣播外洩，並原生相容 L7 Ingress WSS 與 Podman 隔離。',
+      '全面採用統一 Zenoh（rmw_zenoh_cpp）架構。每個使用者 Pod 由 selkies-desktop 與獨立 zenoh-router Sidecar（512Mi、readOnlyRootFilesystem、無 /dev/shm）組成，透過 tcp/127.0.0.1:7447 通訊，對 K8s CNI 產生 0 pps 廣播外洩，並原生相容 L7 Ingress WSS 與 Podman 隔離。',
     capabilities: [
       '零組播隔離（Zero-Multicast）：完全不依賴 UDP Multicast，無須修改 K8s NetworkPolicy 即可在同節點多 Pod 間達到 100% 物理隔離。',
       'L7 Ingress WSS 原生相容：zenohd 原生支援 WebSocket，可直接走單一 Ingress 443（wss://<user>.selkies.local/zenoh）跨 Pod 連線。',
@@ -213,8 +213,8 @@ ssh -p 2222 ubuntu@localhost`
     ],
     principles: [
       {
-        heading: 'Fast DDS vs Cyclone DDS vs Zenoh 決策理由',
-        body: 'Fast DDS 與 Cyclone DDS 預設依賴 UDP Multicast 進行節點探索，在單節點 Flannel 或同子網 L2 網路上極易發生跨 Pod 串擾，且難以直接穿透 L7 Ingress WebSocket。改用統一 Zenoh（rmw_zenoh_cpp）後，所有通訊收斂至 tcp/127.0.0.1:7447，無須修改 K8s NetworkPolicy 即可實現零組播隔離，同時原生支援 L7 Ingress WSS 與中央 Hub Egress 影像降採樣。'
+        heading: '為何選用統一 Zenoh 而非 DDS 多播',
+        body: '傳統 DDS（Fast DDS / CycloneDDS）預設依賴 UDP Multicast 進行節點探索，在單節點 Flannel 或同子網 L2 網路上極易發生跨 Pod 串擾，且難以直接穿透 L7 Ingress WebSocket。改用統一 Zenoh（rmw_zenoh_cpp）後，所有通訊收斂至 tcp/127.0.0.1:7447，無須修改 K8s NetworkPolicy 即可實現零組播隔離，同時原生支援 L7 Ingress WSS 與中央 Hub Egress 影像降採樣。'
       },
       {
         heading: 'mig-podman 自動 Overlay 注入與私有 IPC',
@@ -279,7 +279,7 @@ CMAKE_BUILD_PARALLEL_LEVEL=8 colcon build --symlink-install`
     subtitle: '強制 HTTP Basic Auth (401) + --allow 白名單 + --image-hz 3 Hz 降採樣・L7 Ingress WSS',
     audience: '開發者 · 維運工程師',
     overview:
-      '在統一 Zenoh（rmw_zenoh_cpp）架構下，ros-bridge 進化為純 Zenoh CLI，無須 zenoh-bridge-ros2dds 轉譯。透過單一 Ingress 443（L7 WSS）或中央 zenoh-hub（ACL 含 @ros2_lv/0/** Liveliness Token、3 Hz 影像降採樣），實現受控跨 Pod 與跨實體機器人互通。',
+      '在統一 Zenoh（rmw_zenoh_cpp）架構下，ros-bridge 進化為純 Zenoh CLI，無須額外的 DDS 橋接程式轉譯。透過單一 Ingress 443（L7 WSS）或中央 zenoh-hub（ACL 含 @ros2_lv/0/** Liveliness Token、3 Hz 影像降採樣），實現受控跨 Pod 與跨實體機器人互通。',
     capabilities: [
       '純 Zenoh CLI 指令：支援 hub、connect、serve、status、stop，並提供 --allow 正規白名單與 --image-hz 影像降採樣參數。',
       '中央 zenoh-hub：採用 config/zenoh-hub.json5，內建 ACL（含 @ros2_lv/0/** 讓 ROS 2 Graph 探索正常運作）、3 Hz 影像降採樣與 L7 Ingress WSS。',
@@ -378,14 +378,14 @@ ros-bridge stop`
       '零特權安全執行：不需 privileged: true、不需掛載宿主機 Docker Socket（杜絕容器逃逸），完全相容客製 podman-rootless-seccomp.json。',
       'K8s 非特權 /proc 遮罩自動適配：自動偵測環境並注入 --pid=host --cgroups=no-conmon，徹底消除 mount proc: Operation not permitted 錯誤。',
       '全自動硬體與圖形直通：自動掃描並掛載實體 GPU / MIG 字元裝置、NVIDIA 驅動 .so、EGL/Vulkan ICD 與 X11 Socket，內層容器可直接跑 nvidia-smi、rviz2、Gazebo 與 PyTorch CUDA。',
-      '外層 ROS 2 無縫互通：自動共享 Pod 內部 network/ipc（非 Worker Node 宿主機）並唯讀掛載 /etc/ros/fastdds.xml 與 /etc/ros/cyclonedds.xml。',
+      '外層 ROS 2 無縫互通：自動共享 Pod 內部 network/ipc（非 Worker Node 宿主機）並對 jazzy + noble 映像自動唯讀掛載 Zenoh overlay（rmw_zenoh_cpp + /etc/ros/zenoh-session.json5）。',
       '獨立持久化儲存：第二顆 80Gi PVC 獨立掛載於 ~/.local/share/containers，避免拉取大型 AI 映像塞爆個人家目錄。'
     ],
     architectureFlow: [
       { stage: '1. 指令攔截與尊重覆寫', target: 'mig-podman run / create', detail: 'pull/build/ps/images 直接透傳原生 podman；run/create 先掃描使用者參數，絕不覆蓋已手動指定的 --network/--ipc/--pid' },
       { stage: '2. K8s 環境偵測', target: '/proc/self/mountinfo 掃描', detail: '偵測到 K8s 遮罩 /proc/(acpi|kcore|keys|scsi) 時自動注入 --pid=host --cgroups=no-conmon（僅共享本 Pod PID NS）' },
       { stage: '3. GPU / X11 自動組裝', target: '/dev/nvidia* + libcuda.so* + /tmp/.X11-unix', detail: '動態檢查存在的裝置與 ICD JSON 並唯讀掛載（同時相容 Linux MIG 與本機 WSL2 /dev/dxg）' },
-      { stage: '4. ROS 2 設定透傳', target: 'FASTDDS / CYCLONEDDS / ZENOH_*', detail: '解析 file:// 路徑並自動以 :ro 掛載 XML 設定檔，確保內層容器同樣鎖定 127.0.0.1' }
+      { stage: '4. ROS 2 設定透傳', target: 'ZENOH_* / RMW_IMPLEMENTATION', detail: '解析 file:// 路徑並自動以 :ro 掛載 json5 設定檔；overlay 僅對 jazzy + noble 映像注入，確保內層容器同樣鎖定 127.0.0.1' }
     ],
     principles: [
       {
@@ -412,7 +412,7 @@ mig-podman pull docker.io/library/ros:jazzy-ros-base
 # 驗證內層容器同時擁有 GPU 存取與外層 ROS 2 環境變數
 mig-podman run --rm docker.io/library/ros:jazzy-ros-base \
   bash -c 'nvidia-smi --query-gpu=name,memory.total --format=csv,noheader && \
-           echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION PROFILE=$FASTDDS_DEFAULT_PROFILES_FILE"'`
+           echo "DOMAIN=$ROS_DOMAIN_ID RMW=$RMW_IMPLEMENTATION ZENOH_CFG=$ZENOH_SESSION_CONFIG_URI"'`
       },
       {
         stepTitle: '步驟 2：Dry-Run 預覽自動注入參數與進階模式（無頭 / 隔離網路）',
@@ -487,7 +487,7 @@ mig-podman build -t my-robot-dev:latest .`
       },
       {
         heading: 'ROS 2 Bridge 函式庫防衝突載入順序',
-        body: 'Isaac Sim 內建了自己的 ros2.core 函式庫。腳本僅在尚未設定 AMENT_PREFIX_PATH 時才 source /opt/ros/jazzy/setup.bash，並維持系統統一的 RMW_IMPLEMENTATION=rmw_fastrtps_cpp 與 LOCALHOST 設定，確保開啟 ISAAC_ENABLE_ROS2_BRIDGE=1 後可與外層 MoveIt 2 及內層 mig-podman 穩定互通。'
+        body: 'Isaac Sim 內建了自己的 ros2.core 函式庫。腳本僅在尚未設定 AMENT_PREFIX_PATH 時才 source /opt/ros/jazzy/setup.bash，並維持系統統一的 RMW_IMPLEMENTATION=rmw_zenoh_cpp 與 LOCALHOST 設定；注意 Isaac Sim 內建 ROS 2 bridge 預設使用 Fast DDS（ISAAC_ROS2_RMW=auto，launch-isaac-sim 新增切換開關）。確保開啟 ISAAC_ENABLE_ROS2_BRIDGE=1 後可與外層 MoveIt 2 及內層 mig-podman 穩定互通。'
       }
     ],
     usageSteps: [
@@ -878,7 +878,7 @@ ls -ld /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share/containers /tm
     subtitle: '等價 K8s 本機沙盒 7 項煙霧測試・Helm 契約對齊・Podman 三層核心鎖・BuildKit / SSH 環境防呆',
     audience: '平台維運工程師 · 映像建置維護者 · QA',
     overview:
-      '當平台維護多個桌面基礎映像變體（例如基於 NVIDIA EGL Desktop + nginx 的 fritingo/robot-infra:egl，與基於乾淨 Ubuntu 24.04 + Selkies v2.2.1 的 fritingo/robot-infra:selkies）時，在推上 Kubernetes 叢集前必須先通過「兩階段相容性驗證」：階段一於本機刻意以等價 K8s 安全限縮與空白 PVC 執行 7 項煙霧測試，提早暴露權限、/proc 掛載、建置產物與 SSH 環境問題；階段二再驗證 Helm 模板變數、健康探針與 Ingress 端對端路由。',
+      '當平台維護多個桌面基礎映像變體（例如基於 NVIDIA EGL Desktop + nginx 的 fritingo/robot-infra:egl，與基於乾淨 Ubuntu 24.04 + Selkies 2.3.0 (Rust) 的 fritingo/robot-infra:selkies）時，在推上 Kubernetes 叢集前必須先通過「兩階段相容性驗證」：階段一於本機刻意以等價 K8s 安全限縮與空白 PVC 執行 7 項煙霧測試，提早暴露權限、/proc 掛載、建置產物與 SSH 環境問題；階段二再驗證 Helm 模板變數、健康探針與 Ingress 端對端路由。',
     capabilities: [
       '映像介面契約核對：逐一確認 8080 串流、Basic Auth 變數（BASIC_AUTH_* vs SELKIES_BASIC_AUTH_*）、2222 / 2223 / 7448 埠號與 GPU Vulkan/OpenGL 渲染路徑。',
       '等價 K8s 安全沙盒復現：本機 docker run 主動套用 --cap-drop=ALL、6 項必要 Capability、客製 Seccomp Profile、AppArmor / systempaths 與空白 /home/ubuntu 掛載，避免「本機特權能跑、上 K8s 就爆」。',
@@ -935,7 +935,7 @@ docker run -d --name verify-\${TAG} --gpus all --shm-size=4g \\
   -e SELKIES_BASIC_AUTH_USER=dio -e SELKIES_BASIC_AUTH_PASSWORD=testpass \\
   -e SELKIES_DISABLE_INTERNAL_TURN=true \\
   -e ZENOH_WS_AUTH_USER=ros-hub -e ZENOH_WS_AUTH_PASSWORD=testzenoh \\
-  -e ROS_DOMAIN_ID=0 -e RMW_IMPLEMENTATION=rmw_fastrtps_cpp \\
+  -e ROS_DOMAIN_ID=0 -e RMW_IMPLEMENTATION=rmw_zenoh_cpp \\
   --cap-drop=ALL \\
   --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \\
   --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \\
@@ -984,7 +984,7 @@ docker exec verify-\${TAG} bash -lc '
   timeout 6 ros2 topic echo /verify_ping --once
 '
 curl -s -o /dev/null -w "zenoh-no-auth=%{http_code}\\n" http://127.0.0.1:17448/
-docker exec verify-\${TAG} which ros-bridge zenoh-bridge-ros2dds
+docker exec verify-\${TAG} which ros-bridge zenohd
 
 # 測試 7：Rootless Podman（搭配 -v /proc:/proc 繞過 NVIDIA /proc/driver/nvidia 子掛載鎖）與 mig-podman
 docker exec verify-\${TAG} podman info --format '{{.Store.GraphDriverName}} / {{.Host.Security.Rootless}}'
@@ -1041,13 +1041,13 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
     subtitle: 'AI Agent 自然語言建模（MCP 127.0.0.1:9876）· OpenUSD / URDF 匯出 · OmniGraph ROS 2 控制與離線 Base64 還原',
     audience: '機器人演算法工程師 · 模擬開發者 · AI Agent 使用者',
     overview:
-      'v6 雙風味映像（fritingo/robot-infra:selkies-v6 與 egl-v6）透過 scripts/install-blender-mcp.sh 預裝 Node.js 22.23.5 LTS、Blender 4.5.17 LTS 與 mcp-for-blender 2.4.1，讓外部或容器內 AI Agent 經由 Model Context Protocol (MCP) 直接驅動 Blender 建模並匯出 OpenUSD/URDF，無縫載入 Isaac Sim 6.2 與 ROS 2 Jazzy 進行閉迴路關節控制。',
+      'v6 雙風味映像（fritingo/robot-infra:selkies-v8 與 egl-v8）透過 scripts/install-blender-mcp.sh 預裝 Node.js 22.23.5 LTS、Blender 4.5.17 LTS 與 mcp-for-blender 2.4.1，讓外部或容器內 AI Agent 經由 Model Context Protocol (MCP) 直接驅動 Blender 建模並匯出 OpenUSD/URDF，無縫載入 Isaac Sim 6.2 與 ROS 2 Jazzy 進行閉迴路關節控制。',
     capabilities: [
       '預裝開箱工具鏈：Node.js 22.23.5 LTS（node/npm/npx）、Blender 4.5.17 LTS（/usr/local/bin/blender）、mcp-for-blender 2.4.1（/usr/local/bin/mcp-for-blender、blender-mcp、uv、uvx）。',
       '自動啟用 MCP Addon：建置期已將 blender_mcp_addon.py 與 99_enable_blender_mcp.py 安裝至 Blender startup，透過 blender-mcp-launch 一鍵啟動即可監聽 TCP 127.0.0.1:9876。',
       '雙路線模型匯出：支援 OpenUSD（.usd/.usda，保留 PBR 材質與階層供 Isaac Sim 原生載入）與 URDF + .stl/.dae（先以 robot_state_publisher 驗 TF 再交由 URDF Importer）。',
-      'OmniGraph ROS 2 Bridge 閉迴路控制：對接預設 ROS_DOMAIN_ID=0 與 Fast DDS 127.0.0.1，透過 /joint_states 與 /joint_command 即時銜接 ros2_control 與 MoveIt 2。',
-      '支援離線 Base64 分塊還原（scripts/split-push-b64.sh）：selkies-v6_00..02 與 egl-v6_00..07 皆附完整 tar SHA256 校驗碼，滿足完全氣隙內網交付。'
+      'OmniGraph ROS 2 Bridge 閉迴路控制：對接預設 ROS_DOMAIN_ID=0 與統一 Zenoh（127.0.0.1:7447；Isaac 內建 bridge 預設 Fast DDS，ISAAC_ROS2_RMW=auto），透過 /joint_states 與 /joint_command 即時銜接 ros2_control 與 MoveIt 2。',
+      '支援離線 Base64 分塊還原（scripts/split-push-b64.sh）：selkies-v8_00..02 與 egl-v8_00..07 皆附完整 tar SHA256 校驗碼（發佈後填入 <填入發佈後 SHA256>），滿足完全氣隙內網交付。'
     ],
     architectureFlow: [
       { stage: '1. AI Agent (MCP Client)', target: 'stdio → /usr/local/bin/mcp-for-blender', detail: 'Claude / Cursor / Antigravity 在容器內本機或透過 docker exec -i 呼叫 MCP Server' },
@@ -1066,7 +1066,7 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
       },
       {
         heading: 'Air-Gapped 離線 Base64 分塊還原機制（scripts/split-push-b64.sh）',
-        body: '針對對單一檔案大小或 Registry 單層體積有限制的離線內網，scripts/split-push-b64.sh 先執行 docker save 計算完整 tar SHA256，再以 split -b 800M 切分並 base64 編碼，封裝成極簡 busybox:1.38-musl 分塊映像（selkies-v6_00..02 共 3 塊、egl-v6_00..07 共 8 塊）。內網取出 /opt/data/*.b64 後以 cat ... | base64 -d 還原並比對 SHA256 即可 100% 無損匯入。'
+        body: '針對對單一檔案大小或 Registry 單層體積有限制的離線內網，scripts/split-push-b64.sh 先執行 docker save 計算完整 tar SHA256，再以 split -b 800M 切分並 base64 編碼，封裝成極簡 busybox:1.38-musl 分塊映像（selkies-v8_00..02 共 3 塊、egl-v8_00..07 共 8 塊）。內網取出 /opt/data/*.b64 後以 cat ... | base64 -d 還原並比對 SHA256 即可 100% 無損匯入。'
       }
     ],
     usageSteps: [
