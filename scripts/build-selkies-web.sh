@@ -16,12 +16,12 @@ git clone --depth=1 --branch "${SELKIES_VERSION}" https://github.com/selkies-pro
 python3 /tmp/patch-selkies-web-input.py "${SRC_DIR}/web/selkies-web-core/lib/input.ts"
 
 pushd "${SRC_DIR}/web/selkies-web-core"
-npm ci
+npm install --no-audit --no-fund
 npm run build
 popd
 
 pushd "${SRC_DIR}/web/selkies-dashboard"
-npm ci
+npm install --no-audit --no-fund
 npm run build
 popd
 
