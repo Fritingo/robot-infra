@@ -35,7 +35,7 @@ selkies
   {{- if eq $flavor "egl" -}}
     {{- if .Values.gpu.enabled -}}nvh264enc{{- else -}}x264enc{{- end -}}
   {{- else -}}
-h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg
+h264enc,h265enc,vp9enc,av1enc,jpeg
   {{- end -}}
 {{- else -}}
 {{- $enc -}}
