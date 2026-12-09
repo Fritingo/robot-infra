@@ -19,8 +19,8 @@
 
 | Flavor | 映像標籤 | 基底與串流引擎 | Base64 分塊 | 完整 tar SHA256 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Selkies（預設）** | `fritingo/robot-infra:selkies-v6` | `ubuntu:24.04` + XFCE4 + **Selkies 2.3.0 (Rust)**（支援 `SELKIES_WAYLAND=true`） | `selkies-v6_00` ~ `02`（3 塊） | `ae58ac79ee23939f8c693b8961c10ff9dedf0e1144521f2643baec8431e9a1d6` |
-| **EGL（備用）** | `fritingo/robot-infra:egl-v6` | `nvidia-egl-desktop:24.04` + `selkies-gstreamer` + `nginx` | `egl-v6_00` ~ `07`（8 塊） | `3738b360361d109b2dc754f7d36b1bac5c24423f25830c942e6ad386bfdf2f8b` |
+| **Selkies（預設）** | `fritingo/robot-infra:selkies-v7` | `ubuntu:24.04` + XFCE4 + **Selkies 2.3.0 (Rust)**（支援 `SELKIES_WAYLAND=true`） | `selkies-v7_00` ~ `02`（3 塊） | `3cdef003ffa9de5d6a758370b4d8fd1acdcf9451b64bba4e6cd1bd6822f7c186` |
+| **EGL（備用）** | `fritingo/robot-infra:egl-v7` | `nvidia-egl-desktop:24.04` + `selkies-gstreamer` + `nginx` | `egl-v7_00` ~ `07`（8 塊） | `84d2fd0a9f46742976e8808f73ab8aad4108b84f3fb90eb1fa6235fd6e0d8d23` |
 
 ---
 
@@ -36,13 +36,13 @@
 
 ## 快速開始（Quick Start）
 
-### 1. 單機 Docker（`selkies-v6`）
+### 1. 單機 Docker（`selkies-v7`）
 ```bash
-# 若為離線 Base64 分塊還原：cat selkies-v6_* | base64 -d | docker load
+# 若為離線 Base64 分塊還原：cat selkies-v7_* | base64 -d | docker load
 docker run -d --name robot-dev --gpus all \
   -p 8080:8080 -p 7447:7447 \
   -e NVIDIA_DRIVER_CAPABILITIES=all \
-  fritingo/robot-infra:selkies-v6
+  fritingo/robot-infra:selkies-v7
 # 瀏覽器開啟 http://localhost:8080，健康檢查：curl http://localhost:8080/api/health
 ```
 
@@ -50,7 +50,7 @@ docker run -d --name robot-dev --gpus all \
 ```bash
 helm upgrade --install robotics-infra ./charts/robotics-infra -n robotics --create-namespace
 helm upgrade --install user-alice ./charts/selkies-user -n robotics \
-  --set selkies.flavor=selkies --set image.tag=selkies-v6
+  --set selkies.flavor=selkies --set image.tag=selkies-v7
 ```
 
 ### 3. Blender + MCP → Isaac Sim 6.2 → ROS 2
@@ -66,7 +66,7 @@ ros2 topic list             # 透過 Unified Zenoh (rmw_zenoh_cpp) 檢視話題
 
 | 目錄 | 用途 |
 | :--- | :--- |
-| [docker/](./docker/) | `Dockerfile.selkies`（`selkies-v6`）與 `Dockerfile.egl`（`egl-v6`）建置檔 |
+| [docker/](./docker/) | `Dockerfile.selkies`（`selkies-v7`）與 `Dockerfile.egl`（`egl-v7`）建置檔 |
 | [charts/](./charts/) | Helm Charts（`robotics-infra`、`selkies-user`、`coturn-infra`） |
 | [k8s/](./k8s/) | Kustomize 基底與元件（`flavor-egl`、`seccomp-podman-localhost`、`apparmor-unconfined`） |
 | [config/](./config/) | `zenoh-session.json5`、`zenoh-router-pod.json5`、`zenoh-hub.json5`、Vulkan/EGL ICD、環境設定 |

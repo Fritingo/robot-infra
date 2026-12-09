@@ -11,7 +11,7 @@
 
 ### 1.1 Dual-Flavor 映像規格
 
-| 項目 | `fritingo/robot-infra:selkies-v6`（預設） | `fritingo/robot-infra:egl-v6`（備用） |
+| 項目 | `fritingo/robot-infra:selkies-v7`（預設） | `fritingo/robot-infra:egl-v7`（備用） |
 | :--- | :--- | :--- |
 | **建置檔** | [docker/Dockerfile.selkies](./docker/Dockerfile.selkies) | [docker/Dockerfile.egl](./docker/Dockerfile.egl) |
 | **基底映像** | `ubuntu:24.04`（純淨系統） | `ghcr.io/selkies-project/nvidia-egl-desktop:24.04-20250427` |
@@ -27,7 +27,7 @@
 ### `FR-01` 瀏覽器遠端桌面與輸入防護（Selkies 2.3.0 Rust）
 - **需求**：提供低延遲 WebRTC / WebSockets 遠端桌面，支援 3D/GL/Vulkan 硬體加速渲染，並防止瀏覽器端卡鍵（Stuck Keyboard）。
 - **實作**：
-  - `selkies-v6` 採用 Selkies 2.3.0（Rust）搭配 `SELKIES_WEB_ROOT=/opt/selkies/web-patched`（`selkies-core.js` 含焦點遺失 / IME 組字 / 心跳釋放保護）。
+  - `selkies-v7` 採用 Selkies 2.3.0（Rust）搭配 `SELKIES_WEB_ROOT=/opt/selkies/web-patched`（`selkies-core.js` 含焦點遺失 / IME 組字 / 心跳釋放保護）。
   - X11 模式以 `Xvfb -r` 停用原生雙重自動重複，並透過 XFCE `keyboards.xml` 統一鍵盤重複行為；亦支援 `SELKIES_WAYLAND=true` 切換至 `labwc` + `xwayland`。
   - 內建 `config/nvidia_icd.json`、`config/10_nvidia.json` 與 `config/nvidia_layers.json`，並由 `config/99-robotics-env.sh` 自動偵測 `${XDG_RUNTIME_DIR}/selkies-*/Xauthority`。
 
@@ -64,7 +64,7 @@
 ### `FR-07` Air-Gapped Base64 分塊離線交付
 - **需求**：在無 Docker Registry 連線的離線內網中，提供可驗證完整性的分塊映像交付機制。
 - **實作**：
-  - `selkies-v6` 切分為 `selkies-v6_00` ~ `selkies-v6_02`（共 3 塊）；`egl-v6` 切分為 `egl-v6_00` ~ `egl-v6_07`（共 8 塊），皆附帶 SHA256 校驗碼，透過 `cat <prefix>_* | base64 -d | docker load` 還原。
+  - `selkies-v7` 切分為 `selkies-v7_00` ~ `selkies-v7_02`（共 3 塊）；`egl-v7` 切分為 `egl-v7_00` ~ `egl-v7_07`（共 8 塊），皆附帶 SHA256 校驗碼，透過 `cat <prefix>_* | base64 -d | docker load` 還原。
 
 ### `FR-08` 可觀測性與監控匯出
 - **需求**：提供 Zenoh Router、WebRTC/Turn 與 GPU/Pod 狀態指標。
@@ -79,8 +79,8 @@
 
 | Port | 協定 | 服務 | 說明 |
 | :--- | :--- | :--- | :--- |
-| `8080` | TCP (HTTP/WS) | Selkies 2.3.0 / `nginx` (`egl-v6`) | 瀏覽器遠端桌面入口與 `/api/health` |
-| `8081` | TCP | `selkies-gstreamer` (`egl-v6` 內部) | `egl-v6` 內部串流埠（避免與 `nginx` 8080 碰撞） |
+| `8080` | TCP (HTTP/WS) | Selkies 2.3.0 / `nginx` (`egl-v7`) | 瀏覽器遠端桌面入口與 `/api/health` |
+| `8081` | TCP | `selkies-gstreamer` (`egl-v7` 內部) | `egl-v7` 內部串流埠（避免與 `nginx` 8080 碰撞） |
 | `7447` | TCP | `zenohd` / `rmw_zenohd` | 本地與叢集 Zenoh Router 通訊埠 |
 | `7448` | TCP (WS) | `zenohd` WebSocket | Zenoh WebSocket 橋接埠 |
 | `50000-51000` | UDP | WebRTC ICE/RTP | 客戶端直連節點媒體串流範圍 |
@@ -101,7 +101,7 @@
 - `RMW_IMPLEMENTATION=rmw_zenoh_cpp`
 - `ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5`
 - `SELKIES_WEB_ROOT=/opt/selkies/web-patched`
-- `SELKIES_WAYLAND=true|false`（`selkies-v6` 切換 `labwc` + `xwayland`）
+- `SELKIES_WAYLAND=true|false`（`selkies-v7` 切換 `labwc` + `xwayland`）
 - `SELKIES_USE_CPU=true|false`（無 GPU 測試/CPU fallback）
 - `MIG_PODMAN_ZENOH=1`（強制為容器注入 Jazzy Zenoh Overlay）
 - `ISAAC_ENABLE_ROS2_BRIDGE=1`（啟用 Isaac Sim 6.2 ROS 2 Bridge 環境）
@@ -135,7 +135,7 @@
 ## 6. 實測驗證摘要（`2bbc746`）
 
 - **靜態與 Chart 檢查**：`bash -n`、`py_compile`、`helm lint`（3 個 Charts）、`helm template`、`kustomize`、`verify-helm-namespace-scope.sh`（0 個 cluster-scoped 資源）全數 **PASS**。
-- **Docker 建置**：`docker build -t fritingo/robot-infra:selkies-v6 -f docker/Dockerfile.selkies .` **PASS**。
+- **Docker 建置**：`docker build -t fritingo/robot-infra:selkies-v7 -f docker/Dockerfile.selkies .` **PASS**。
 - **活體容器測試（`SELKIES_USE_CPU=true`）**：`selkies 2.3.0`、`/api/health`、`auto repeat: off`、`rmw_zenoh_cpp` + `rmw_zenohd` pub/sub、`Blender 4.5.17 LTS`、`mcp-for-blender 1.30.0`、`SELKIES_WAYLAND=true`（`labwc`）全數 **PASS**。（註：測試宿主機因 `nvidia-container-cli` 驅動版本不匹配而跳過 `--gpus all` 硬體測試）。
 
 ---
@@ -165,7 +165,7 @@
    - **現況**：根目錄仍存在舊版 `Dockerfile`（`v5` / `SELKIES_VERSION=2.2.1`）、`scripts/patch-selkies-input.py`（及 `scripts/__pycache__/`），以及未被 `docker/Dockerfile.*` 使用的 `package.json`、`server.js`、`project-overview.html`。
    - **改進方向**：將上述遺留檔案移至 `legacy/` 或移除，保持倉庫整潔。
 6. **Helm `Chart.yaml` 元資料過時**：
-   - **現況**：`charts/selkies-user/Chart.yaml`（`L3,6`）與 `charts/robotics-infra/Chart.yaml`（`L6`）仍標示 `Selkies v2.2.1` 與 `appVersion: "5.0.0"`，與 `selkies-v6`（2.3.0）及 `v6` 架構不符。
+   - **現況**：`charts/selkies-user/Chart.yaml`（`L3,6`）與 `charts/robotics-infra/Chart.yaml`（`L6`）仍標示 `Selkies v2.2.1` 與 `appVersion: "5.0.0"`，與 `selkies-v7`（2.3.0）及 `v6` 架構不符。
    - **改進方向**：將 `Chart.yaml` 的 `appVersion` 與 `description` 更新為 `v6` / `Selkies 2.3.0`。
 7. **部分 HTML 靜態文件仍有舊版 Fast DDS / 2.2.1 殘留**：
    - **現況**：`docs/index.html`、`docs/reference.html`、`docs/operations.html` 與 `docs/assets/manual-data.js` 仍存有 `rmw_fastrtps_cpp`、`fastdds.xml` 與 `Selkies v2.2.1` 敘述。

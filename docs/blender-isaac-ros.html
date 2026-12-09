@@ -64,7 +64,7 @@ ROS 2 Jazzy (ros2_control / MoveIt 2 / Unified Zenoh rmw_zenoh_cpp)</code></pre>
 
     <section>
       <h2><span class="sec-num">2</span>v6 映像檔內建工具與版本</h2>
-      <p><code>fritingo/robot-infra:selkies-v6</code> 與 <code>fritingo/robot-infra:egl-v6</code> 雙風味皆完整預裝以下工具鏈，開箱即用：</p>
+      <p><code>fritingo/robot-infra:selkies-v7</code> 與 <code>fritingo/robot-infra:egl-v7</code> 雙風味皆完整預裝以下工具鏈，開箱即用：</p>
       <div class="table-wrap">
         <table>
           <thead><tr><th>元件</th><th>版本 / 路徑</th><th>說明</th></tr></thead>
@@ -182,15 +182,15 @@ rviz2</code></pre>
 
     <section>
       <h2><span class="sec-num">5</span>v6 新 Tag 與離線 Base64 分塊還原指南</h2>
-      <p>v6 映像檔提供雙風味公開 Tag：<code>fritingo/robot-infra:selkies-v6</code> 與 <code>fritingo/robot-infra:egl-v6</code>。</p>
-      <p>在完全離線（Air-Gapped）環境中，可將分塊編碼檔（<code>selkies-v6_00..NN</code> 或 <code>egl-v6_00..NN</code>）依以下指令還原為 Docker Tarball 並載入：</p>
-      <pre><code># 以 selkies-v6 為例（egl-v6 同理將前綴改為 egl-v6）
-cat selkies-v6_* | base64 -d > robot-infra-selkies-v6.tar
-sha256sum robot-infra-selkies-v6.tar
-docker load -i robot-infra-selkies-v6.tar</code></pre>
+      <p>v6 映像檔提供雙風味公開 Tag：<code>fritingo/robot-infra:selkies-v7</code> 與 <code>fritingo/robot-infra:egl-v7</code>。</p>
+      <p>在完全離線（Air-Gapped）環境中，可將分塊編碼檔（<code>selkies-v7_00..NN</code> 或 <code>egl-v7_00..NN</code>）依以下指令還原為 Docker Tarball 並載入：</p>
+      <pre><code># 以 selkies-v7 為例（egl-v7 同理將前綴改為 egl-v7）
+cat selkies-v7_* | base64 -d > robot-infra-selkies-v7.tar
+sha256sum robot-infra-selkies-v7.tar
+docker load -i robot-infra-selkies-v7.tar</code></pre>
       <ul>
-        <li><code>fritingo/robot-infra:selkies-v6_00..02</code>（共 3 個分塊，完整 tar SHA256：<code>d0d906264d8335269ed53cba36279774b82f9a4b292c8eb02560d817944bc396</code>）</li>
-        <li><code>fritingo/robot-infra:egl-v6_00..07</code>（共 8 個分塊，完整 tar SHA256：<code>3738b360361d109b2dc754f7d36b1bac5c24423f25830c942e6ad386bfdf2f8b</code>）</li>
+        <li><code>fritingo/robot-infra:selkies-v7_00..02</code>（共 3 個分塊，完整 tar SHA256：<code>3cdef003ffa9de5d6a758370b4d8fd1acdcf9451b64bba4e6cd1bd6822f7c186</code>）</li>
+        <li><code>fritingo/robot-infra:egl-v7_00..07</code>（共 8 個分塊，完整 tar SHA256：<code>84d2fd0a9f46742976e8808f73ab8aad4108b84f3fb90eb1fa6235fd6e0d8d23</code>）</li>
       </ul>
     </section>
 

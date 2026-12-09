@@ -17,22 +17,22 @@
 
 ## v6 更新亮點：Blender 4.5.17 LTS + `mcp-for-blender` + Isaac Sim → ROS 2 全流程
 
-`fritingo/robot-infra:selkies-v6`（預設）與 `fritingo/robot-infra:egl-v6` 雙風味映像檔皆預裝以下工具鏈：
+`fritingo/robot-infra:selkies-v7`（預設）與 `fritingo/robot-infra:egl-v7` 雙風味映像檔皆預裝以下工具鏈：
 - **Node.js 22.23.5 LTS**：內建 `node` / `npm` / `npx`。
 - **Blender 4.5.17 LTS** + **`mcp-for-blender` 2.4.1**（`/usr/local/bin/mcp-for-blender`、`blender-mcp`、`uv`、`uvx`），並預裝自動啟用之 `blender_mcp_addon.py`（TCP `127.0.0.1:9876`）與一鍵啟動腳本 `blender-mcp-launch`。
 - **端對端工作流程**：AI Agent ↔ `mcp-for-blender` ↔ Blender 4.5.17 LTS → 匯出 OpenUSD (`.usd`/`.usda`) 或 URDF + Mesh → Isaac Sim 6.2（Articulation + OmniGraph ROS 2 Bridge）↔ ROS 2 Jazzy（`/joint_states`、`/joint_command`、`ros2_control`、MoveIt 2）。
 - 完整設定、MCP Client JSON 範例與實測指令請參閱：[8. Blender + MCP → Isaac Sim → ROS 2 控制](./blender-isaac-ros.html)。
 
-### 離線 Base64 分塊還原指南（`selkies-v6` / `egl-v6`）
+### 離線 Base64 分塊還原指南（`selkies-v7` / `egl-v7`）
 
 ```bash
-# 以 selkies-v6 為例（egl-v6 同理將前綴改為 egl-v6）
-cat selkies-v6_* | base64 -d > robot-infra-selkies-v6.tar
-sha256sum robot-infra-selkies-v6.tar
-docker load -i robot-infra-selkies-v6.tar
+# 以 selkies-v7 為例（egl-v7 同理將前綴改為 egl-v7）
+cat selkies-v7_* | base64 -d > robot-infra-selkies-v7.tar
+sha256sum robot-infra-selkies-v7.tar
+docker load -i robot-infra-selkies-v7.tar
 ```
-- `fritingo/robot-infra:selkies-v6_00..02`（共 3 個分塊，完整 tar SHA256：`ae58ac79ee23939f8c693b8961c10ff9dedf0e1144521f2643baec8431e9a1d6`）
-- `fritingo/robot-infra:egl-v6_00..07`（共 8 個分塊，完整 tar SHA256：`3738b360361d109b2dc754f7d36b1bac5c24423f25830c942e6ad386bfdf2f8b`）
+- `fritingo/robot-infra:selkies-v7_00..02`（共 3 個分塊，完整 tar SHA256：`3cdef003ffa9de5d6a758370b4d8fd1acdcf9451b64bba4e6cd1bd6822f7c186`）
+- `fritingo/robot-infra:egl-v7_00..07`（共 8 個分塊，完整 tar SHA256：`84d2fd0a9f46742976e8808f73ab8aad4108b84f3fb90eb1fa6235fd6e0d8d23`）
 
 ---
 
