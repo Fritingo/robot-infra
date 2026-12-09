@@ -12,22 +12,25 @@ if [ -z "${SELKIES_BASIC_AUTH_PASSWORD:-}" ] && [ -n "${PASSWD:-}" ]; then
 fi
 
 # 根據 SELKIES_WAYLAND 自動選擇預設桌面（labwc 或 xfce）
-if [ "${SELKIES_WAYLAND:-false}" = "true" ]; then
-  SESSION="${SELKIES_SESSION:-labwc}"
-  if [ -z "${SESSION}" ] || [ "${SESSION}" = "auto" ] || [ "${SESSION}" = "xfce" ]; then
-    SESSION="labwc"
-  fi
-else
-  SESSION="${SELKIES_SESSION:-xfce}"
-  if [ -z "${SESSION}" ] || [ "${SESSION}" = "auto" ] || [ "${SESSION}" = "labwc" ]; then
-    SESSION="xfce"
+X11_SESSION="xfce"
+WAYLAND_SESSION="labwc"
+if [ -n "${SELKIES_SESSION:-}" ] && [ "${SELKIES_SESSION}" != "auto" ]; then
+  if [ "${SELKIES_WAYLAND:-false}" = "true" ]; then
+    if [ "${SELKIES_SESSION}" != "xfce" ]; then
+      WAYLAND_SESSION="${SELKIES_SESSION}"
+    fi
+  else
+    if [ "${SELKIES_SESSION}" != "labwc" ]; then
+      X11_SESSION="${SELKIES_SESSION}"
+    fi
   fi
 fi
 
 # selkies session 自動拉起 Xvfb（或 --wayland=true 無頭 Wayland）、PulseAudio 與桌面環境
 ARGS=(
   "session"
-  "--session=${SESSION}"
+  "--session=${X11_SESSION}"
+  "--wayland-session=${WAYLAND_SESSION}"
   "--port=${SELKIES_PORT:-8080}"
   "--quarantine-xdg=${SELKIES_QUARANTINE_XDG:-off}"
 )
