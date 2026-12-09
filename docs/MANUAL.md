@@ -10,29 +10,29 @@
 
 > 線上多頁式技術與操作手冊（GitHub Pages）：**https://fritingo.github.io/robot-infra/**
 > - [1. 系統總架構](./index.html) | [2. 最小啟動方案](./minimal-start.html) | [3. K8s 功能地圖與 Namespace 隔離](./k8s-architecture.html) | [4. 操作與測試指令大全](./operations.html) | [5. 端對端驗證指南](./verification.html) | [6. 實戰排解大全](./lessons-and-troubleshooting.html) | [7. 參數字典與 CVE](./reference.html) | [8. Blender + MCP → Isaac Sim → ROS 2](./blender-isaac-ros.html)
-> - 本機文件預覽伺服器：`npm start` 或 `node server.js` → `http://localhost:3000`
+> - 本機預覽文件：`python3 -m http.server 3000 --directory docs` → `http://localhost:3000`
 > - Helm Namespace 隔離稽核：`../deploy/verify-helm-namespace-scope.sh`
 
 ---
 
-## v6 更新亮點：Blender 4.5.17 LTS + `mcp-for-blender` + Isaac Sim → ROS 2 全流程
+## v8 更新亮點：Blender 4.5.17 LTS + `mcp-for-blender` + Isaac Sim → ROS 2 全流程
 
-`fritingo/robot-infra:selkies-v7`（預設）與 `fritingo/robot-infra:egl-v7` 雙風味映像檔皆預裝以下工具鏈：
+`fritingo/robot-infra:selkies-v8`（預設）與 `fritingo/robot-infra:egl-v8` 雙風味映像檔皆預裝以下工具鏈：
 - **Node.js 22.23.5 LTS**：內建 `node` / `npm` / `npx`。
 - **Blender 4.5.17 LTS** + **`mcp-for-blender` 2.4.1**（`/usr/local/bin/mcp-for-blender`、`blender-mcp`、`uv`、`uvx`），並預裝自動啟用之 `blender_mcp_addon.py`（TCP `127.0.0.1:9876`）與一鍵啟動腳本 `blender-mcp-launch`。
 - **端對端工作流程**：AI Agent ↔ `mcp-for-blender` ↔ Blender 4.5.17 LTS → 匯出 OpenUSD (`.usd`/`.usda`) 或 URDF + Mesh → Isaac Sim 6.2（Articulation + OmniGraph ROS 2 Bridge）↔ ROS 2 Jazzy（`/joint_states`、`/joint_command`、`ros2_control`、MoveIt 2）。
 - 完整設定、MCP Client JSON 範例與實測指令請參閱：[8. Blender + MCP → Isaac Sim → ROS 2 控制](./blender-isaac-ros.html)。
 
-### 離線 Base64 分塊還原指南（`selkies-v7` / `egl-v7`）
+### 離線 Base64 分塊還原指南（`selkies-v8` / `egl-v8`）
 
 ```bash
-# 以 selkies-v7 為例（egl-v7 同理將前綴改為 egl-v7）
-cat selkies-v7_* | base64 -d > robot-infra-selkies-v7.tar
-sha256sum robot-infra-selkies-v7.tar
-docker load -i robot-infra-selkies-v7.tar
+# 以 selkies-v8 為例（egl-v8 同理將前綴改為 egl-v8）
+cat selkies-v8_* | base64 -d > robot-infra-selkies-v8.tar
+sha256sum robot-infra-selkies-v8.tar
+docker load -i robot-infra-selkies-v8.tar
 ```
-- `fritingo/robot-infra:selkies-v7_00..02`（共 3 個分塊，完整 tar SHA256：`3cdef003ffa9de5d6a758370b4d8fd1acdcf9451b64bba4e6cd1bd6822f7c186`）
-- `fritingo/robot-infra:egl-v7_00..07`（共 8 個分塊，完整 tar SHA256：`84d2fd0a9f46742976e8808f73ab8aad4108b84f3fb90eb1fa6235fd6e0d8d23`）
+- `fritingo/robot-infra:selkies-v8_00..02`（共 `<填入發佈後>` 個分塊，完整 tar SHA256：`<填入發佈後 SHA256>`）
+- `fritingo/robot-infra:egl-v8_00..07`（共 `<填入發佈後>` 個分塊，完整 tar SHA256：`<填入發佈後 SHA256>`）
 
 ---
 
@@ -69,12 +69,12 @@ docker load -i robot-infra-selkies-v7.tar
 4. **新增「推上生產前必確認的 6 大環境檢核清單」**（詳見第 7.5 節，亦可直接執行 `../deploy/manage-user.sh preflight` 一鍵唯讀檢查）。
 
 ### 歷代核心架構基石（統一 Zenoh `rmw_zenoh_cpp` 架構）
-- **Fast DDS vs Cyclone DDS vs Zenoh 決策理由**：
+- **為何預設採用 Zenoh（而非 Fast DDS / Cyclone DDS 組播）**：
   - **零組播隔離（Zero-Multicast）**：`rmw_zenoh_cpp` 完全不依賴 UDP Multicast，透過本機 `tcp/127.0.0.1:7447` 與 `zenoh-router` Sidecar 通訊，無須修改 K8s `NetworkPolicy` 即可達到 **0 pps 廣播外洩**。
   - **L7 Ingress WSS 原生相容**：`zenohd` 原生支援 WebSocket 傳輸，可直接走單一 Ingress 443（`wss://<user>.selkies.local/zenoh`）進行跨 Pod 與跨實體機連線。
   - **Podman 隔離與記憶體安全**：`mig-podman` 預設採私有 IPC（`--shm-size=2g`）並自動掛載 `/opt/robot-infra/zenoh-overlay/jazzy` Overlay，避免容器間 `/dev/shm` 互相干擾，同時以 `oom_score_adj` / `nice` / `--ulimit` 保護桌面不卡頓。
   - **Egress 影像降採樣（3 Hz）**：中央 `zenoh-hub` 與 `ros-bridge --image-hz` 支援影像話題降採樣（預設 3 Hz），避免高頻 Raw Image 塞爆跨 Pod / Ingress 頻寬。
-- **K8s 雙容器 Pod + 中央 `zenoh-hub`**：每個使用者 Pod 包含 `selkies-desktop` 與獨立 `zenoh-router` Sidecar（`512Mi`、`readOnlyRootFilesystem`、不掛載 `/dev/shm`）；跨 Pod 透過中央 `zenoh-hub`（ACL 含 `@ros2_lv/0/**` Liveliness Token、3 Hz 影像降採樣、L7 Ingress WSS）互通。
+- **K8s 雙容器 Pod + 中央 `zenoh-hub`**：每個使用者 Pod 包含 `selkies-desktop` 與獨立 `zenoh-router` Sidecar（`512Mi`、`readOnlyRootFilesystem`、不掛載 `/dev/shm`）；跨 Pod 透過中央 `zenoh-hub`（ACL 含 `@ros2_lv/<domain>/**` Liveliness Token、3 Hz 影像降採樣、L7 Ingress WSS）互通。
 - **RTX PRO 6000 三重硬體鎖定**：`nodeSelector` + `nodeAffinity NotIn(A100/H100/H200/B200/B300/GB200/GB300)` + `+gfx` MIG；無純 CPU 節點時基礎元件集中於 PRO 6000 節點並設 `NVIDIA_VISIBLE_DEVICES=void`（佔 **0 GPU**）。
 
 ---
@@ -99,7 +99,7 @@ docker load -i robot-infra-selkies-v7.tar
 ## 1. 快速取得專案包與映像檔（Docker Hub）
 
 本專案已於 Docker Hub 同步發布：
-- **v5 主執行映像檔（★ 推薦）**：`docker.io/fritingo/robot-infra:v5`（含 `config/fastdds.xml` 全 Domain 跨 Pod 隔離、`init-perms.sh` 自動修正 PVC `.local` 權限與 `/tmp/pod-robotics.env`、WebSocket SSH 保活、`mig-podman` K8s `/proc` 自動適配、`rosZenohHub` 強制 Basic Auth）
+- **v8 主執行映像檔（★ 推薦）**：`docker.io/fritingo/robot-infra:selkies-v8`（預設）與 `egl-v8`（Selkies 2.3.0 Rust、Unified Zenoh `rmw_zenoh_cpp`、`init-perms.sh` 自動修正 PVC 權限、WebSocket SSH 保活、`mig-podman` K8s `/proc` 自動適配與 Jazzy/noble overlay 防呆、`rosZenohHub` 強制 Basic Auth）
 - **v4 完整專案設定與文件壓縮包**：`docker.io/fritingo/robot-infra:v4-bundle`（基於 `busybox:1.38-musl`，內含 `/opt/bundle/robot-infra-v4-bundle.zip` 與 `SHA256SUMS`；亦完整保留既有 `v3`、`v3-bundle`、`v2` 與 `v2-bundle`）
 
 ### 從 Docker Hub 取出專案壓縮包（`v4-bundle`）
@@ -140,13 +140,11 @@ cd robot-infra-v4
 
 ```text
 robot-infra/
-├── Dockerfile                                    # 主映像建置檔（v3：CycloneDDS + ros-bridge + 完整 CVE 修補）
 ├── docker/
 │   ├── Dockerfile.egl                            # ★ EGL 雙映像之一：nvidia-egl-desktop:24.04 KDE + selkies-gstreamer + nginx
 │   └── Dockerfile.selkies                        # ★ Selkies 雙映像之一：ubuntu:24.04 + XFCE + 官方 Selkies 2.3.0 .deb (~1.6 GB)
 ├── .dockerignore                                 # 排除大型壓縮檔與暫存目錄
-├── README.md                                     # 本完整操作與參數參考手冊
-├── project-overview.html                         # 導向 docs/index.html 的多頁式手冊入口
+├── README.md                                     # 專案總覽與架構說明（完整手冊為 docs/MANUAL.md、規格為 SPEC.md）
 ├── docs/
 │   ├── index.html                                # 1. 系統總架構與雙映像比較（GitHub Pages 入口）
 │   ├── minimal-start.html                        # 2. 最小啟動方案（Docker / Helm / Kustomize）
@@ -161,7 +159,7 @@ robot-infra/
 │   ├── 99-robotics-env.sh                        # ★ ROS 2 Jazzy / rmw_zenoh_cpp / Podman 全域環境變數
 │   ├── zenoh-session.json5                       # ★ Pod 內 ROS 2 Node 使用的 Zenoh Session 設定（直連 127.0.0.1:7447）
 │   ├── zenoh-router-pod.json5                    # ★ Pod 內 zenoh-router Sidecar 設定（監聽 127.0.0.1:7447、零組播）
-│   ├── zenoh-hub.json5                           # ★ 中央 zenoh-hub 設定（ACL @ros2_lv/0/**、3 Hz 影像降採樣、L7 WSS）
+│   ├── zenoh-hub.json5                           # ★ 中央 zenoh-hub 設定範本（__ROS_DOMAIN_ID__ 參數化 ACL、3 Hz 影像降採樣、L7 WSS）
 │   ├── containers.conf                           # Podman 引擎參數（pasta、cgroups=disabled、keyring=false）
 │   ├── storage.conf                              # Podman overlay 與 ignore_chown_errors 設定
 │   └── registries.conf                           # 短名稱搜尋與內網私有 Registry 設定範本
@@ -215,14 +213,13 @@ robot-infra/
 
 ## 3. 容器啟動參數與環境變數完整字典
 
-### 3.1 `Dockerfile` 建置參數（`--build-arg`）
+### 3.1 `docker/Dockerfile.selkies` / `Dockerfile.egl` 建置參數（`--build-arg`）
 
 | 參數名稱 | 預設值 | 說明 |
 | --- | --- | --- |
 | `ROS_DISTRO` | `jazzy` | 安裝之 ROS 2 發行版（對應 Ubuntu 24.04） |
 | `SELKIES_VERSION` | `2.3.0` | 從官方 GitHub Releases 下載並驗證 SHA256 之 Selkies `.deb` 版本 |
 | `WEBSOCAT_VERSION` | `v1.14.1` | Ingress `/ssh` 與 `/zenoh` WebSocket 隧道橋接二進位版本 |
-| `ZENOH_BRIDGE_VERSION` | `1.10.2` | 跨 Pod / 跨實體機 CycloneDDS 橋接用 `zenoh-bridge-ros2dds` 版本 |
 | `YQ_VERSION` | `v4.54.3` | 升級取代基底舊版之 `/usr/bin/yq` 版本（消除 Go stdlib CVE） |
 | `DEBIAN_FRONTEND` | `noninteractive` | 避免 `apt-get` 建置過程跳出互動式提示 |
 
@@ -230,9 +227,9 @@ robot-infra/
 ```bash
 docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
   --build-arg SELKIES_VERSION=2.3.0 \
-  --build-arg ZENOH_BRIDGE_VERSION=1.10.2 \
   --build-arg YQ_VERSION=v4.54.3 \
-  -t fritingo/robot-infra:v5 --load .
+  -f docker/Dockerfile.selkies \
+  -t fritingo/robot-infra:selkies-v8 --load .
 ```
 
 ### 3.2 Selkies 2.3.0 串流、認證與網路環境變數（`docker run -e` / K8s `env`）
@@ -405,6 +402,23 @@ supervisorctl tail -f sshd stderr
 
 ---
 
+### 4.5 v8 新增開關與防呆（`ISAAC_ROS2_RMW` / `MIG_PODMAN_ZENOH_FORCE` / `ISAAC_DRY_RUN` / Hub domain）
+
+| 開關 | 作用 |
+| --- | --- |
+| `ISAAC_ROS2_RMW=auto\|fastrtps\|zenoh`（`launch-isaac-sim`） | Isaac Sim 6.2 內建 ROS 2 bridge 隨附 **Fast DDS**（`exts/isaacsim.ros2.core/jazzy/lib`），不含 `rmw_zenoh_cpp`。`auto` + `ISAAC_ENABLE_ROS2_BRIDGE=1` → 自動切為 `rmw_fastrtps_cpp`（清除 `AMENT_PREFIX_PATH`/`ZENOH_*`、`LD_LIBRARY_PATH` 去除 `/opt/ros` 與 zenoh overlay，並產生僅 `127.0.0.1` 的 Fast DDS XML）；未啟用 bridge 時維持原行為；`zenoh` 強制沿用 Zenoh 並輸出 WARN。跨 RMW 需同 `ROS_DOMAIN_ID` 的 pod 內 `rmw_fastrtps_cpp` 節點，或一個「一端 fastrtps、一端 zenoh」的中繼節點。 |
+| `ISAAC_DRY_RUN=1`（`launch-isaac-sim`） | 只印出將使用的 RMW 與環境，不啟動 Isaac Sim；可搭配 `ISAAC_SKIP_PREFLIGHT=1`。 |
+| `MIG_PODMAN_ZENOH_FORCE=1`（`mig-podman`） | 預設僅在映像為 `ROS_DISTRO=jazzy` **且** Ubuntu noble（24.04）時掛載 `/opt/robot-infra/zenoh-overlay/jazzy` 並注入 `AMENT_PREFIX_PATH`/`LD_LIBRARY_PATH`；否則 stderr 警告並略過（映像含 `librmw_zenoh_cpp.so` 時仍只傳 RMW/ZENOH 環境變數）。設 `1` 強制注入；`MIG_PODMAN_ZENOH=0` 完全停用。 |
+| Hub `ROS_DOMAIN_ID` 參數化 | [config/zenoh-hub.json5](../config/zenoh-hub.json5) 為範本（`__ROS_DOMAIN_ID__`），由 `start-zenoh-sidecar.sh` / supervisor 以 `sed` 渲染至 `$XDG_RUNTIME_DIR` 或 `/tmp`（`ROS_DOMAIN_ID` 預設 `0`，僅接受數字）；Helm 的 `rosZenohHub.domainId` 同步套用，`allowedTopics` 為 domain 相對路徑（如 `cmd_vel/**`）。 |
+| `rosZenohHub.acl.tenants` | 選配租戶隔離：`[{name, topicPrefix[, username]}]`，每租戶僅能存取 `<domain>/<topicPrefix>/**` 與共用白名單；**必須**搭配 `transport.auth.usrpwd` 字典 Secret（`usrpwdSecretName`），缺少時 Helm 直接失敗。限制：未提供憑證則無租戶區分；`@ros2_lv/<domain>/**` 探索資訊仍為 domain 共用（node/topic 名稱可見）。 |
+
+### 4.6 Seccomp 行為（`podman.enabled` 與 Localhost Profile）
+
+- 預設（Helm `selkies-user` 與 `k8s/base`）：`seccompProfile.type: RuntimeDefault`。
+- `podman.enabled=true`：改用 `podman.seccompProfile`（預設 `Localhost` / `podman-rootless-seccomp.json`），因 Rootless Podman 需 `clone(CLONE_NEWUSER)`。明確設 `{type: Unconfined}` 為 opt-in（不建議，`localhostProfile` 會被忽略）。
+- Kustomize 使用者：加入 `components/seccomp-podman-localhost`。
+- 節點需先發佈 Profile（路徑相對於 kubelet seccomp 根目錄）：`/var/lib/kubelet/seccomp/podman-rootless-seccomp.json`（來源 [podman-rootless-seccomp.json](../charts/robotics-infra/files/podman-rootless-seccomp.json)），未發佈則 Pod 會因找不到 Profile 無法啟動。
+
 ## 5. 本機 Docker 建置與快速測試
 
 ### 5.1 本機建置雙映像（必須啟用 BuildKit）
@@ -545,9 +559,9 @@ kubectl -n robotics create secret tls selkies-wildcard-tls \
   --cert=wildcard.selkies.local.crt --key=wildcard.selkies.local.key
 
 # 2. 分發客製 Seccomp Profile 至每台 GPU Worker Node
-sudo mkdir -p /var/lib/kubelet/seccomp/profiles
+sudo mkdir -p /var/lib/kubelet/seccomp
 sudo cp charts/robotics-infra/files/podman-rootless-seccomp.json \
-  /var/lib/kubelet/seccomp/profiles/podman-rootless.json
+  /var/lib/kubelet/seccomp/podman-rootless-seccomp.json
 
 # 3. 以 Helm 部署基礎設施層
 helm upgrade --install robotics-infra ../charts/robotics-infra \
@@ -590,7 +604,7 @@ kubectl -n robotics get configmap,networkpolicy,limitrange
 | `../../components/gpu-mig-2g-48gb-gfx` | 將 `nvidia.com/gpu: 1` 切換為 `nvidia.com/mig-2g.48gb.gfx: 1` | RTX PRO 6000 MIG 2g.48gb+gfx 切片環境 |
 | `../../components/gpu-none` | 移除 `nvidia.com/gpu` 與 `gpu.capability/rtx-gfx` 標籤並設定純 CPU 軟體渲染 | 純 CPU 開發／測試環境 |
 | `../../components/node-pin-pro6000` | 套用 RTX PRO 6000 `nodeSelector` 與排除 A100/H100/H200/B200/B300 的 `nodeAffinity` | 多卡混部生產叢集 |
-| `../../components/seccomp-podman-localhost` | 將 `seccompProfile` 由 `Unconfined` 切換為 `type: Localhost`、`localhostProfile: profiles/podman-rootless.json` | **Linux 生產環境強烈建議必開**（前提：已將 JSON 放到 PRO 6000 節點 `/var/lib/kubelet/seccomp/profiles/`） |
+| `../../components/seccomp-podman-localhost` | 將 `seccompProfile` 由預設 `RuntimeDefault` 切換為 `type: Localhost`、`localhostProfile: podman-rootless-seccomp.json` | **Linux 生產環境強烈建議必開**（前提：已將 JSON 放到 PRO 6000 節點 `/var/lib/kubelet/seccomp/podman-rootless-seccomp.json`） |
 | `../../components/smarter-device-tun` | 移除 `hostPath: /dev/net/tun` 並改於 `resources` 申請 `smarter-devices/net_tun: 1` | **OPA Gatekeeper 禁止 `hostPath` 的 Linux K8s 叢集必開**（`smarter-device-manager` 僅鎖定 PRO 6000 節點） |
 | `../../components/cross-pod-ros` | 注入 `ROS_BRIDGE_HUB_ENDPOINT`、`ROS_BRIDGE_HUB_WSS_URL`、`ROS_BRIDGE_INSECURE_TLS=1` | 搭配 `robotics-infra` 之 `rosZenohHub.enabled=true`，使用者輸入 `ros-bridge hub` 免查 K8s Service |
 | `../../components/monitoring` | 開啟 `SELKIES_ENABLE_METRICS_HTTP=true` 並掛載 `:9108` Read-Only Sidecar（複用同映像、0 GPU、清洗高基數 `webrtc_statistics_info`） | 納入生產 `kube-prometheus-stack`（Prometheus + Grafana）監控 FPS、RTT 延遲、記憶體、`/dev/shm`、PVC 與服務健康 |
@@ -626,7 +640,7 @@ kubectl -n robotics get configmap,networkpolicy,limitrange
    ```
 
 4. **叢集資安門檻（PSA / OPA / AppArmor）**：
-   - PRO 6000 節點作業系統是否為 Ubuntu 24.04（決定是否必開 `components/apparmor-unconfined`）？並將 `podman-rootless-seccomp.json` 複製至 PRO 6000 節點 `/var/lib/kubelet/seccomp/profiles/podman-rootless.json` 後啟用 `components/seccomp-podman-localhost`。
+   - PRO 6000 節點作業系統是否為 Ubuntu 24.04（決定是否必開 `components/apparmor-unconfined`）？並將 `podman-rootless-seccomp.json` 複製至 PRO 6000 節點 `/var/lib/kubelet/seccomp/podman-rootless-seccomp.json` 後啟用 `components/seccomp-podman-localhost`。
    - 叢集 OPA / Kyverno 是否允許 `robotics` Namespace 使用 UDP `hostPort`（`50001..50050`）與 `/dev/net/tun` `hostPath`（禁止的話改開 `components/transport-websockets` 與 `components/smarter-device-tun`）？
    ```bash
    # 在 PRO 6000 節點唯讀確認核心參數：
@@ -768,7 +782,7 @@ Host dio-robot
 接著執行 `ssh dio-robot` 或以 VS Code Remote-SSH 選擇 `dio-robot` 即可連線（支援密碼或將公鑰放入 `~/.ssh/authorized_keys`）。
 
 ### 10.2 ROS 2 Jazzy、Python 與 `sudo`
-- 終端機自動載入 ROS 2 Jazzy + 預設 **`rmw_cyclonedds_cpp`**（`/etc/ros/cyclonedds.xml` 鎖定 `lo`，與內層 `mig-podman`/Docker 直接互通且零跨 Pod 外洩）：直接執行 `ros2 topic list`、`colcon build`；跨 Pod 或跨實體機互通請用 `ros-bridge serve` / `connect` / `hub`。
+- 終端機自動載入 ROS 2 Jazzy + 預設 **`rmw_zenoh_cpp`**（`ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5` 連線 Pod 內 `127.0.0.1:7447` router，與內層 `mig-podman`/Docker 直接互通且零跨 Pod 組播外洩）：直接執行 `ros2 topic list`、`colcon build`；跨 Pod 或跨實體機互通請用 `ros-bridge serve` / `connect` / `hub`。
 - Python 3.12 已預裝 `python3-venv`、`python3-full`、`pipx` 與 `/etc/pip.conf`（`break-system-packages = true`）：支援 `python3 -m venv ~/venvs/dev` 與直接 `pip3 install`。
 - `sudo` 為安全更新後的真實 setuid-root `sudo`。
 
@@ -837,7 +851,7 @@ docker compose -f monitoring/docker-compose.yml down -v
 - 非 Root：`USER ubuntu`（`runAsUser/runAsGroup/fsGroup: 1000`）
 - 零特權與零宿主命名空間共享：`privileged: false`、`hostNetwork/PID/IPC: false`
 - 最小 Capabilities 白名單：`drop: ["ALL"]`，僅保留 `SETUID`、`SETGID`、`CHOWN`、`FOWNER`、`DAC_OVERRIDE`、`AUDIT_WRITE`
-- 客製 Seccomp Profile：[podman-rootless-seccomp.json](../charts/robotics-infra/files/podman-rootless-seccomp.json) 封鎖 45 項高危 syscall（`bpf`、`io_uring_*`、`ptrace`、`kexec_load`、`keyctl`/`add_key`/`request_key`、`init_module` 等）
+- Seccomp：預設 `RuntimeDefault`；僅 `podman.enabled=true` 時改用 `Localhost` 客製 Profile [podman-rootless-seccomp.json](../charts/robotics-infra/files/podman-rootless-seccomp.json) 封鎖 45 項高危 syscall（`bpf`、`io_uring_*`、`ptrace`、`kexec_load`、`keyctl`/`add_key`/`request_key`、`init_module` 等）
 - 租戶隔離 `NetworkPolicy`（禁止跨使用者 Pod 互連、封鎖 `169.254.169.254/32`）與 `LimitRange`
 
 ### 11.2 Trivy CVE 修補成果（`fritingo/robot-infra:v4`）
@@ -867,7 +881,7 @@ docker compose -f monitoring/docker-compose.yml down -v
 4. **`egl` 離線環境 `cuda_nvrtc` 中止與多餘內部 `turnserver`**：純內網無網際網路時，`egl` 基底映像預設會嘗試啟動內部 `turnserver` 或觸發 `cuda_nvrtc` 相關異常。**解法**：在 `Dockerfile.egl` 與 Helm/Kustomize 預設環境變數中停用內部 `turnserver` 並修正離線環境參數。
 5. **多租戶 `selkies` `OSError: [Errno 24] inotify instance limit reached`**：宿主機預設 `fs.inotify.max_user_instances=128` 在多租戶環境容易耗盡。**解法**：Selkies 2.3.0（Rust）已取代舊版 Python `watchdog` inotify 監聽機制；生產節點仍建議設定 sysctl `fs.inotify.max_user_instances=1024` 以應對多租戶工作負載。
 5. **WebRTC 黑畫面或持續轉圈**：確認防火牆放行客戶端直連節點 UDP `50000-51000`；可先在網頁側邊欄切至 **WebSockets** 保底，並確認 `selkies-airgap-rtc-config` 存在。
-6. **Podman 報 `cannot clone: Operation not permitted` 或 `create keyring: Operation not permitted`**：確認節點已放置 `/var/lib/kubelet/seccomp/profiles/podman-rootless.json`（Ubuntu 24.04 若受 AppArmor 限制請一併啟用 `components/apparmor-unconfined`），且 `config/containers.conf` 維持 `keyring = false` 與 `default_sysctls = []`。
+6. **Podman 報 `cannot clone: Operation not permitted` 或 `create keyring: Operation not permitted`**：確認節點已放置 `/var/lib/kubelet/seccomp/podman-rootless-seccomp.json`（Ubuntu 24.04 若受 AppArmor 限制請一併啟用 `components/apparmor-unconfined`），且 `config/containers.conf` 維持 `keyring = false` 與 `default_sysctls = []`。
 7. **Podman 報 `fuse: device not found`**：確認 `/home/ubuntu/.local/share/containers` 已獨立掛載實體 ext4/xfs PVC（`selkies-podman-pvc`）或本機 Docker Volume。
 8. **`launch-isaac-sim` 報找不到 NVIDIA Vulkan 裝置**：確認 Pod 申請的是 RTX PRO 6000 **`+gfx` MIG Profile** 且注入了 `NVIDIA_DRIVER_CAPABILITIES=all`。
 9. **`robot-infra:selkies` 中 `nvidia-smi` 正常，但 Isaac Sim 6.2 / `vulkaninfo` 報 `Driver Version: 0.00 | Graphics API: Vulkan`、`[Error] [omni.rtx] No device could be created`（且 `docker exec` / SSH 執行 `vulkaninfo` 報 `Authorization required`）**：純淨 `ubuntu:24.04` 缺少 NVIDIA Vulkan/EGL ICD 清單（`/etc/vulkan/icd.d/nvidia_icd.json`、`/usr/share/glvnd/egl_vendor.d/10_nvidia.json`、`/etc/vulkan/implicit_layer.d/nvidia_layers.json`），且 `selkies session` 將 `Xauthority` 置於 `${XDG_RUNTIME_DIR}/selkies-session-*/Xauthority`。**解法**：`docker/Dockerfile.selkies` 已內建 `config/nvidia_icd.json`、`config/10_nvidia.json` 與 `config/nvidia_layers.json`（僅放置於 `/etc/vulkan/icd.d/` 以避免重複列舉 GPU），並由 `config/99-robotics-env.sh`、`scripts/launch-isaac-sim` 與 `scripts/mig-podman` 自動偵測 `${XDG_RUNTIME_DIR}/selkies-*/Xauthority`。
