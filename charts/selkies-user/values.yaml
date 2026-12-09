@@ -202,6 +202,13 @@ storage:
 # ==============================================================================
 podman:
   enabled: false
+  # podman.enabled=true 時取代 podSecurityContext.seccompProfile（Rootless Podman 需 clone(CLONE_NEWUSER)）。
+  # Localhost：charts/robotics-infra/files/podman-rootless-seccomp.json 須以檔名 podman-rootless-seccomp.json
+  #   發佈到各節點 kubelet seccomp 目錄（機制見 k8s/components/seccomp-podman-localhost）。
+  # 明確 opt-in 才可設 {type: Unconfined}（不建議；localhostProfile 會被自動忽略）。
+  seccompProfile:
+    type: Localhost
+    localhostProfile: "podman-rootless-seccomp.json"
   mountTun: true
   storage:
     # 留空時自動沿用叢集預設 StorageClass
@@ -221,9 +228,9 @@ podSecurityContext:
   runAsGroup: 1000
   fsGroup: 1000
   fsGroupChangePolicy: "OnRootMismatch"
-  # Rootless Podman 呼叫 clone(CLONE_NEWUSER) 必須放行 seccomp（避免 cannot clone: Operation not permitted）
+  # 預設 RuntimeDefault；podman.enabled=true 時改用 podman.seccompProfile
   seccompProfile:
-    type: Unconfined
+    type: RuntimeDefault
 
 containerSecurityContext:
   privileged: false

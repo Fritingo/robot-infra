@@ -31,9 +31,9 @@ spec:
         runAsGroup: 1000
         fsGroup: 1000
         fsGroupChangePolicy: "OnRootMismatch"
-        # Rootless Podman 呼叫 clone(CLONE_NEWUSER) 必備；生產建議啟用 components/seccomp-podman-localhost
+        # Rootless Podman 呼叫 clone(CLONE_NEWUSER) 必備；預設 RuntimeDefault；Rootless Podman 請啟用 components/seccomp-podman-localhost
         seccompProfile:
-          type: Unconfined
+          type: RuntimeDefault
       containers:
         - name: selkies-desktop
           # 預設使用 Docker Hub 公開映像；純內網私有 Registry 可於使用者 kustomization.yaml 使用 images: 覆寫
@@ -107,7 +107,7 @@ spec:
                 secretKeyRef:
                   name: selkies-auth
                   key: LINUX_PASSWORD
-            # Selkies v2.2.1 (pixelflux)：首項 h264enc 為預設並自動啟用 NVENC，完整清單保留網頁 UI 切換權限
+            # Selkies 2.3.0 (pixelflux)：首項 h264enc 為預設並自動啟用 NVENC，完整清單保留網頁 UI 切換權限
             - name: SELKIES_ENCODER
               value: "h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg"
             - name: SELKIES_FRAMERATE

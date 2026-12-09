@@ -5,7 +5,7 @@ Robot-Infra v3 Lightweight Read-Only Prometheus Metrics Exporter (:9108/metrics)
 Design goals:
 - Zero third-party Python dependencies (pure Python 3 stdlib) -> reuses robot-infra:v3
   image directly with zero extra air-gapped images or CVEs.
-- Bridges Selkies v2.2.1 authenticated loopback endpoint (127.0.0.1:8080/api/metrics)
+- Bridges Selkies 2.3.0 authenticated loopback endpoint (127.0.0.1:8080/api/metrics)
   so Prometheus NEVER needs access to per-user Basic Auth password Secrets.
 - Strips Selkies' high-cardinality `webrtc_statistics_info` Info metric (preventing
   Prometheus TSDB cardinality explosion) while extracting clean numeric WebRTC gauges
