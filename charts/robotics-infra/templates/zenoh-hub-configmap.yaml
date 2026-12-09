@@ -26,6 +26,9 @@ data:
           {{- end }}
         ]
       },
+      connect: {
+        endpoints: []
+      },
       scouting: {
         multicast: {
           enabled: false
@@ -34,7 +37,18 @@ data:
           enabled: false
         }
       },
+      timestamping: {
+        enabled: {
+          router: true,
+          peer: true,
+          client: true
+        }
+      },
+      queries_default_timeout: 600000,
       transport: {
+        unicast: {
+          max_sessions: 10000
+        },
         shared_memory: {
           enabled: false
         }
@@ -45,21 +59,49 @@ data:
         default_permission: "deny",
         rules: [
           {
-            id: "hub-allow",
+            id: "allow_ros2_discovery",
             messages: ["put", "delete", "declare_subscriber", "query", "declare_queryable", "reply", "liveliness_token", "declare_liveliness_subscriber", "liveliness_query"],
             flows: ["ingress", "egress"],
             permission: "allow",
             key_exprs: [
-              "@ros2_lv/{{ $domainId }}/**"{{- range .Values.rosZenohHub.acl.allowedTopics }},
-              {{ . | quote }}{{- end }}{{- range .Values.rosZenohHub.acl.allowedServices }},
-              {{ . | quote }}{{- end }}
+              "@ros2_lv/{{ $domainId }}/**"
             ]
+          },
+          {
+            id: "allow_whitelisted_topics",
+            messages: ["put", "delete", "declare_subscriber", "query", "declare_queryable", "reply"],
+            flows: ["ingress", "egress"],
+            permission: "allow",
+            key_exprs: [
+              {{- range $i, $t := .Values.rosZenohHub.acl.allowedTopics }}
+              {{- if $i }},{{ end }}
+              {{ $t | quote }}
+              {{- end }}
+            ]
+          },
+          {
+            id: "allow_whitelisted_services",
+            messages: ["query", "declare_queryable", "reply"],
+            flows: ["ingress", "egress"],
+            permission: "allow",
+            key_exprs: [
+              {{- range $i, $s := .Values.rosZenohHub.acl.allowedServices }}
+              {{- if $i }},{{ end }}
+              {{ $s | quote }}
+              {{- end }}
+            ]
+          }
+        ],
+        subjects: [
+          {
+            id: "all_sessions"
           }
         ],
         policies: [
           {
-            rules: ["hub-allow"],
-            subjects: ["*"]
+            id: "hub_whitelist",
+            rules: ["allow_ros2_discovery", "allow_whitelisted_topics", "allow_whitelisted_services"],
+            subjects: ["all_sessions"]
           }
         ]
       },
@@ -67,12 +109,13 @@ data:
       {{- if $dsEnabled }}
       downsampling: [
         {
+          id: "throttle_images_3hz",
           flows: ["egress"],
-          messages: ["put"],
+          messages: ["put", "reply"],
           rules: [
-            { key_expr: "**/Image_/**", freq: {{ $imageHz }} },
-            { key_expr: "**/CompressedImage_/**", freq: {{ $imageHz }} },
-            { key_expr: "**/PointCloud2_/**", freq: {{ $imageHz }} }
+            { key_expr: "{{ $domainId }}/**/sensor_msgs::msg::dds_::Image_/**", freq: {{ $imageHz }} },
+            { key_expr: "{{ $domainId }}/**/sensor_msgs::msg::dds_::CompressedImage_/**", freq: {{ $imageHz }} },
+            { key_expr: "{{ $domainId }}/**/sensor_msgs::msg::dds_::PointCloud2_/**", freq: {{ $imageHz }} }
           ]
         }
       ],
