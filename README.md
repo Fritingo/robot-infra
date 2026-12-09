@@ -1,6 +1,6 @@
 # Robot-Infra v6 — 純內網多使用者 GPU/CPU 機器人開發與模擬平台（Dual-Flavor 雙映像架構）
 
-> **v6 Dual-Flavor 雙映像架構：`fritingo/robot-infra:selkies-v6`（乾淨 `ubuntu:24.04` + XFCE / Wayland `labwc` + 官方 Selkies v2.2.1 `.deb`）與 `fritingo/robot-infra:egl-v6`（`nvidia-egl-desktop:24.04` KDE + `selkies-gstreamer` + `nginx`）**
+> **v6 Dual-Flavor 雙映像架構：`fritingo/robot-infra:selkies-v6`（乾淨 `ubuntu:24.04` + XFCE / Wayland `labwc` + 官方 Selkies 2.3.0 (Rust) `.deb`）與 `fritingo/robot-infra:egl-v6`（`nvidia-egl-desktop:24.04` KDE + `selkies-gstreamer` + `nginx`）**
 > 完整預裝 **ROS 2 Jazzy + MoveIt 2 + `ros2_control` + Fast DDS 本機鎖定（`127.0.0.1` + SHM，`ROS_DOMAIN_ID=0` 全域統一且跨 Pod 物理隔離）+ 認證版 `ros-bridge` / Zenoh Hub + Rootless Podman (`mig-podman`) + Rootless WebSocket SSH + Blender 4.5.17 LTS & `mcp-for-blender` 2.4.1 + Node.js 22.23.5 LTS + Prometheus & Grafana**
 
 本專案提供一套專為**完全離線純內網（Air-Gapped）**、**單一 Ingress IP 受限環境**與**多型號 GPU 混部叢集（共存 H200 / H100 / A100 / B300，嚴格僅觸及 RTX PRO 6000 且更新零中斷）**設計的生產級 Kubernetes 多使用者機器人開發平台。
@@ -52,7 +52,7 @@
 ### 1.1 v6 重大演進亮點
 
 1. **Dual-Flavor 雙映像架構根除鍵盤卡鍵（`selkies-v6` / `egl-v6`）**：
-   - 早期單一映像將 Selkies v2.2.1 `.deb` 疊加在 `nvidia-egl-desktop:24.04`（KDE + `fcitx`）上，造成輸入層衝突與 `keyup` 無限連擊。現已拆分為兩個獨立純淨映像，並由 Helm `charts/selkies-user`（`selkies.flavor: "auto"`）與 Kustomize `components/flavor-egl` 自動對齊埠號、Basic Auth 變數與健康探針。
+   - 早期單一映像將 Selkies 2.3.0 (Rust) `.deb` 疊加在 `nvidia-egl-desktop:24.04`（KDE + `fcitx`）上，造成輸入層衝突與 `keyup` 無限連擊。現已拆分為兩個獨立純淨映像，並由 Helm `charts/selkies-user`（`selkies.flavor: "auto"`）與 Kustomize `components/flavor-egl` 自動對齊埠號、Basic Auth 變數與健康探針。
    - 同步實作 **3 層防卡鍵保護**（`Xvfb -r`、`input_handler.py` keysym 重置、`selkies-core.js` 焦點遺失釋放）並於 `:selkies-v6` 新增 **`SELKIES_WAYLAND=true`（`labwc` + `xwayland`）** 支援。
 2. **Blender 4.5.17 LTS + `mcp-for-blender` 2.4.1 + Node.js 22.23.5 LTS 開箱整合**：
    - 雙風味映像皆透過 `scripts/install-blender-mcp.sh` 預裝 **Node.js 22.23.5 LTS**、**Blender 4.5.17 LTS**、**`mcp-for-blender` 2.4.1**（`/usr/local/bin/mcp-for-blender`、`blender-mcp`、`uv`、`uvx`）、自動啟用之 `blender_mcp_addon.py`（TCP `127.0.0.1:9876`）與一鍵腳本 `blender-mcp-launch`。
@@ -69,10 +69,10 @@
 | 比較項目 | `fritingo/robot-infra:selkies-v6`（預設推薦） | `fritingo/robot-infra:egl-v6`（完整 EGL/KDE） |
 | :--- | :--- | :--- |
 | **Dockerfile** | [`docker/Dockerfile.selkies`](./docker/Dockerfile.selkies) | [`docker/Dockerfile.egl`](./docker/Dockerfile.egl) |
-| **基礎映像與桌面** | 純淨 `ubuntu:24.04` + XFCE4（可切 Wayland `labwc` + `xwayland`）+ 官方 Selkies v2.2.1 `.deb` | 原生 `nvidia-egl-desktop:24.04`（KDE Plasma + 完整 VirtualGL/EGL） |
+| **基礎映像與桌面** | 純淨 `ubuntu:24.04` + XFCE4（可切 Wayland `labwc` + `xwayland`）+ 官方 Selkies 2.3.0 (Rust) `.deb` | 原生 `nvidia-egl-desktop:24.04`（KDE Plasma + 完整 VirtualGL/EGL） |
 | **前端與內部埠** | `/usr/bin/selkies` 直聽 `SELKIES_PORT=8080` | `nginx`（`NGINX_PORT=8080`）反代 `selkies-gstreamer`（`SELKIES_PORT=8081`，指標 `9081`） |
 | **Basic Auth 變數** | `SELKIES_BASIC_AUTH_USER` / `SELKIES_BASIC_AUTH_PASSWORD` | `BASIC_AUTH_USER` / `BASIC_AUTH_PASSWORD`（`/api/health` 與 `/health` 免認證回 `200`） |
-| **視訊編碼器** | `h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg`（自動 NVENC / x264） | `nvh264enc`（GPU）/ 自動降級 `x264enc`（CPU） |
+| **視訊編碼器** | `h264enc,h265enc,vp9enc,av1enc,jpeg`（自動 NVENC / x264） | `nvh264enc`（GPU）/ 自動降級 `x264enc`（CPU） |
 | **傳輸協定** | WebRTC UDP Mux / Direct / Coturn / WebSockets（雙模切換） | WebRTC Direct / Coturn |
 | **Ingress 路由模式** | Subdomain & Subfolder 皆支援 | Subdomain（`<user>.selkies.local`） |
 | **GPU / Isaac Sim 6.2** | 內建 NVIDIA Vulkan/EGL ICD 與 `selkies-*/Xauthority` 自動偵測 | 原生 Vulkan + `vglrun` VirtualGL OpenGL |
@@ -115,7 +115,7 @@ docker load -i robot-infra-selkies-v6.tar
 ```
 
 - **`fritingo/robot-infra:selkies-v6_00..02`**（共 3 塊，完整 tar SHA256）：
-  `ae58ac79ee23939f8c693b8961c10ff9dedf0e1144521f2643baec8431e9a1d6`
+  `d0d906264d8335269ed53cba36279774b82f9a4b292c8eb02560d817944bc396`
 - **`fritingo/robot-infra:egl-v6_00..07`**（共 8 塊，完整 tar SHA256）：
   `3738b360361d109b2dc754f7d36b1bac5c24423f25830c942e6ad386bfdf2f8b`
 
@@ -157,7 +157,7 @@ docker push registry.local/robotics/robot-infra:selkies-v6
 robot-infra/
 ├── Dockerfile                                    # 傳統整合建置參考檔
 ├── docker/
-│   ├── Dockerfile.selkies                        # ★ Selkies v6 映像（ubuntu:24.04 + XFCE/Wayland + Selkies v2.2.1 + Blender/MCP）
+│   ├── Dockerfile.selkies                        # ★ Selkies v6 映像（ubuntu:24.04 + XFCE/Wayland + Selkies 2.3.0 (Rust) + Blender/MCP）
 │   └── Dockerfile.egl                            # ★ EGL v6 映像（nvidia-egl-desktop:24.04 KDE + selkies-gstreamer + nginx + Blender/MCP）
 ├── README.md                                     # 本完整同步技術與操作手冊
 ├── server.js / package.json                      # 本機文件預覽 Express 伺服器（port 3000）
@@ -179,7 +179,7 @@ robot-infra/
 │   └── blender/                                  # Blender MCP 自動啟用啟動腳本
 ├── scripts/
 │   ├── init-perms.sh                             # 容器啟動修正 PVC .local 權限、同步 PASSWD、匯出 /tmp/pod-robotics.env
-│   ├── start-selkies.sh / start-selkies-session.sh # X11/Wayland 桌面與 Selkies v2.2.1 啟動腳本
+│   ├── start-selkies.sh / start-selkies-session.sh # X11/Wayland 桌面與 Selkies 2.3.0 (Rust) 啟動腳本
 │   ├── start-sshd.sh                             # 持久化 Host Keys 並啟動 Rootless sshd (:2222)
 │   ├── zenoh-ws-auth-proxy.py                    # :7448 Basic Auth WebSocket 代理（未認證回 401）
 │   ├── mig-podman                                # 自動直通 MIG/GPU/Vulkan/X11/Fast DDS 與 K8s /proc 適配包裝器
@@ -236,7 +236,7 @@ robot-infra/
 | `SELKIES_ENABLE_BASIC_AUTH` | `true` | `true` \| `false` | 啟用 HTTP Basic Auth（K8s TLS 由 Ingress 終結，`SELKIES_ENABLE_HTTPS=false`） |
 | `SELKIES_BASIC_AUTH_USER` / `PASSWORD` | `ubuntu` / （無） | 帳密字串 | `:selkies` 登入憑證（`:egl` 之 nginx 讀取 `BASIC_AUTH_USER` / `BASIC_AUTH_PASSWORD`） |
 | `PASSWD` | （無） | 密鑰字串 | `init-perms.sh` 啟動時同步為 `ubuntu` 的 SSH / `sudo` 密碼 |
-| `SELKIES_ENCODER` | `h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg` | 逗號分隔清單 | 第一項為預設編碼器（自動 NVENC/x264）；**切勿縮為單一值**以免鎖死 UI 選單 |
+| `SELKIES_ENCODER` | `h264enc,h265enc,vp9enc,av1enc,jpeg` | 逗號分隔清單 | 第一項為預設編碼器（自動 NVENC/x264）；**切勿縮為單一值**以免鎖死 UI 選單 |
 | `SELKIES_FRAMERATE` / `VIDEO_BITRATE` | `60` / `12000` | FPS / Kbps | 預設 60fps / 12 Mbps；`SELKIES_AUDIO_BITRATE` 建議留空保留選單彈性 |
 | `SELKIES_WEBRTC_ICE_LITE` | `false`（K8s UDP Mux 為 `true`） | `true` \| `false` | `webrtc-udp-mux` 必設 `true`；Coturn 或本機測試設 `false` |
 | `SELKIES_WEBRTC_UDP_MUX_PORT` / `PUBLIC_IP` | （未設） | `50001..50999` / `status.hostIP` | 單埠 UDP Mux，須與 Pod `hostPort` 一致且全叢集唯一 |
