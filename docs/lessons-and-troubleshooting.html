@@ -11,7 +11,7 @@
     <a class="brand" href="index.html">
       <div class="brand-logo">R6</div>
       <div>
-        <div class="brand-title">Robot-Infra v6</div>
+        <div class="brand-title">Robot-Infra v8</div>
         <div class="brand-sub">Dual-Flavor 技術手冊</div>
       </div>
     </a>
@@ -42,7 +42,7 @@
     <section>
       <details open>
         <summary>★ Dual-Flavor 重構修復 1：<code>v5</code> Keyup 無限連擊（Infinite-Repeat）Bug</summary>
-        <div class="details-body"><strong>根因：</strong>早期 <code>v5</code> 將官方 Selkies v2.2.1 <code>.deb</code> 直接疊加在 <code>nvidia-egl-desktop:24.04</code>（KDE + <code>fcitx</code> + <code>selkies_joystick_interposer.so</code>）上，導致兩套輸入注入機制衝突。<br/><strong>解法：</strong>拆分為兩個純淨映像：<code>fritingo/robot-infra:egl</code>（原生 <code>nvidia-egl-desktop:24.04</code> KDE + <code>selkies-gstreamer</code> + <code>nginx</code>）與 <code>fritingo/robot-infra:selkies</code>（純淨 <code>ubuntu:24.04</code> + XFCE + 官方 Selkies 2.3.0 (Rust) <code>.deb</code>）。</div>
+        <div class="details-body"><strong>根因：</strong>早期 <code>v5</code> 將官方 Selkies 2.3.0 (Rust) <code>.deb</code> 直接疊加在 <code>nvidia-egl-desktop:24.04</code>（KDE + <code>fcitx</code> + <code>selkies_joystick_interposer.so</code>）上，導致兩套輸入注入機制衝突。<br/><strong>解法：</strong>拆分為兩個純淨映像：<code>fritingo/robot-infra:egl</code>（原生 <code>nvidia-egl-desktop:24.04</code> KDE + <code>selkies-gstreamer</code> + <code>nginx</code>）與 <code>fritingo/robot-infra:selkies</code>（純淨 <code>ubuntu:24.04</code> + XFCE + 官方 Selkies 2.3.0 (Rust) <code>.deb</code>）。</div>
       </details>
       <details open>
         <summary>★ Dual-Flavor 重構修復 2：Legacy Docker Builder 0-byte Heredoc 陷阱</summary>
@@ -94,7 +94,7 @@
       </details>
       <details>
         <summary>7. ROS 2 所有 Domain 被打通，跨 Pod 未開 Zenoh 卻互相看到 Topic</summary>
-        <div class="details-body"><strong>根因：</strong>傳統 Fast DDS / CycloneDDS 在單節點 Flannel 上預設會送 <code>SUBNET</code> 多播。<br/><strong>解法：</strong>已全面改用統一 Zenoh（<code>rmw_zenoh_cpp</code>）搭配 <code>config/zenoh-session.json5</code> 與 <code>config/zenoh-router-pod.json5</code>，完全零組播（無須改 NetworkPolicy），跨 Pod 強制只走經 Basic Auth + <code>--allow</code> + <code>--image-hz</code> 卡控的純 Zenoh <code>ros-bridge</code>。</div>
+        <div class="details-body"><strong>根因：</strong>傳統 DDS（Fast DDS / CycloneDDS）在單節點 Flannel 上預設會送 <code>SUBNET</code> 多播。<br/><strong>解法：</strong>已全面改用統一 Zenoh（<code>rmw_zenoh_cpp</code>）搭配 <code>config/zenoh-session.json5</code> 與 <code>config/zenoh-router-pod.json5</code>，完全零組播（無須改 NetworkPolicy），跨 Pod 強制只走經 Basic Auth + <code>--allow</code> + <code>--image-hz</code> 卡控的純 Zenoh <code>ros-bridge</code>。</div>
       </details>
       <details>
         <summary>8. WebRTC UDP Mux (50001) 從本機瀏覽器連不通或重建撞埠</summary>

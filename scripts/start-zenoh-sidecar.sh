@@ -11,6 +11,18 @@ fi
 
 export ZENOH_ROUTER_CONFIG_URI="${ZENOH_ROUTER_CONFIG_URI:-/etc/ros/zenoh-router-pod.json5}"
 
+# Render __ROS_DOMAIN_ID__ templates (e.g. /etc/ros/zenoh-hub.json5) into a writable dir
+# (rootfs is read-only). Single source of truth: ROS_DOMAIN_ID (default 0).
+ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
+case "$ROS_DOMAIN_ID" in ''|*[!0-9]*) echo "[start-zenoh-sidecar] invalid ROS_DOMAIN_ID=$ROS_DOMAIN_ID" >&2; exit 1 ;; esac
+if [ -r "$ZENOH_ROUTER_CONFIG_URI" ] && grep -q '__ROS_DOMAIN_ID__' "$ZENOH_ROUTER_CONFIG_URI"; then
+    RENDER_DIR="${XDG_RUNTIME_DIR:-/tmp}"
+    [ -w "$RENDER_DIR" ] || RENDER_DIR=/tmp
+    RENDERED_CFG="$RENDER_DIR/$(basename "$ZENOH_ROUTER_CONFIG_URI")"
+    sed "s/__ROS_DOMAIN_ID__/${ROS_DOMAIN_ID}/g" "$ZENOH_ROUTER_CONFIG_URI" > "$RENDERED_CFG"
+    export ZENOH_ROUTER_CONFIG_URI="$RENDERED_CFG"
+fi
+
 PIDS=()
 TUNNEL_PID=""
 WS_PROXY_PID=""

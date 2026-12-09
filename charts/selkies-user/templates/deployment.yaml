@@ -52,7 +52,14 @@ spec:
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.podSecurityContext }}
+      {{- $psc := omit (.Values.podSecurityContext | default dict) "seccompProfile" }}
+      {{- $seccomp := .Values.podSecurityContext.seccompProfile }}
+      {{- if .Values.podman.enabled }}{{- $seccomp = .Values.podman.seccompProfile }}{{- end }}
+      {{- if $seccomp }}
+      {{- if eq ($seccomp.type | toString) "Unconfined" }}{{- $seccomp = dict "type" "Unconfined" }}{{- end }}
+      {{- $_ := set $psc "seccompProfile" $seccomp }}
+      {{- end }}
+      {{- with $psc }}
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -8,4 +8,4 @@ spec:
       securityContext:
         seccompProfile:
           type: Localhost
-          localhostProfile: profiles/podman-rootless.json
+          localhostProfile: podman-rootless-seccomp.json

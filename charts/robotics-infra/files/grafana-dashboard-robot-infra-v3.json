@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Robot-Infra v3 多使用者機器人 GPU 開發平台全棧監控（Selkies v2.2.1 FPS/RTT/Pacer + RTX PRO 6000 MIG/NVENC + Memory/SHM/CPU Throttling/PVC + Podman/ROS2 Bridge；嚴格隔離 robotics 與 PRO 6000）",
+  "description": "Robot-Infra v3 多使用者機器人 GPU 開發平台全棧監控（Selkies 2.3.0 FPS/RTT/Pacer + RTX PRO 6000 MIG/NVENC + Memory/SHM/CPU Throttling/PVC + Podman/ROS2 Bridge；嚴格隔離 robotics 與 PRO 6000）",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,

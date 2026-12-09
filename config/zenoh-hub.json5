@@ -1,3 +1,6 @@
+// TEMPLATE: __ROS_DOMAIN_ID__ is substituted with $ROS_DOMAIN_ID (default 0) at start
+// (scripts/start-zenoh-sidecar.sh / supervisor/zenohd.conf render to $XDG_RUNTIME_DIR or /tmp).
+// Helm renders its own copy (charts/robotics-infra/templates/zenoh-hub-configmap.yaml).
 {
   mode: "router",
   listen: {
@@ -27,7 +30,7 @@
         permission: "allow",
         flows: ["ingress", "egress"],
         messages: ["liveliness_token", "declare_liveliness_subscriber", "liveliness_query"],
-        key_exprs: ["@ros2_lv/0/**"]
+        key_exprs: ["@ros2_lv/__ROS_DOMAIN_ID__/**"]
       },
       {
         id: "allow_whitelisted_topics",
@@ -35,11 +38,11 @@
         flows: ["ingress", "egress"],
         messages: ["declare_subscriber", "put", "delete"],
         key_exprs: [
-          "0/shared/**",
-          "0/cmd_vel/**",
-          "0/odom/**",
-          "0/camera/image_raw/**",
-          "0/camera/image_raw/compressed/**"
+          "__ROS_DOMAIN_ID__/shared/**",
+          "__ROS_DOMAIN_ID__/cmd_vel/**",
+          "__ROS_DOMAIN_ID__/odom/**",
+          "__ROS_DOMAIN_ID__/camera/image_raw/**",
+          "__ROS_DOMAIN_ID__/camera/image_raw/compressed/**"
         ]
       },
       {
@@ -47,7 +50,7 @@
         permission: "allow",
         flows: ["ingress", "egress"],
         messages: ["declare_queryable", "query", "reply"],
-        key_exprs: ["0/shared/**"]
+        key_exprs: ["__ROS_DOMAIN_ID__/shared/**"]
       }
     ],
     subjects: [
@@ -67,9 +70,9 @@
       flows: ["egress"],
       messages: ["put", "reply"],
       rules: [
-        { key_expr: "0/**/sensor_msgs::msg::dds_::Image_/**", freq: 3.0 },
-        { key_expr: "0/**/sensor_msgs::msg::dds_::CompressedImage_/**", freq: 3.0 },
-        { key_expr: "0/**/sensor_msgs::msg::dds_::PointCloud2_/**", freq: 3.0 }
+        { key_expr: "__ROS_DOMAIN_ID__/**/sensor_msgs::msg::dds_::Image_/**", freq: 3.0 },
+        { key_expr: "__ROS_DOMAIN_ID__/**/sensor_msgs::msg::dds_::CompressedImage_/**", freq: 3.0 },
+        { key_expr: "__ROS_DOMAIN_ID__/**/sensor_msgs::msg::dds_::PointCloud2_/**", freq: 3.0 }
       ]
     }
   ]

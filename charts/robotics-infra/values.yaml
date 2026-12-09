@@ -108,14 +108,33 @@ rosZenohHub:
   domainId: 0
   acl:
     enabled: true
+    # key_exprs 為相對於 domainId 的路徑（模板自動加上 "<domainId>/" 前綴）；
+    # 舊式寫法 "0/cmd_vel/**"（已含數字前綴）仍原樣保留，向下相容。
     allowedTopics:
-      - "0/shared/**"
-      - "0/cmd_vel/**"
-      - "0/odom/**"
-      - "0/camera/image_raw/**"
-      - "0/camera/image_raw/compressed/**"
+      - "shared/**"
+      - "cmd_vel/**"
+      - "odom/**"
+      - "camera/image_raw/**"
+      - "camera/image_raw/compressed/**"
     allowedServices:
-      - "0/shared/**"
+      - "shared/**"
+    # 選配：租戶前綴隔離（預設 [] = 單一共用 hub_whitelist，行為不變）。
+    # 每項 {name, topicPrefix[, username]}：該租戶額外僅可存取 "<domainId>/<topicPrefix>/**"（資料/服務 key_expr）
+    # 加上上方共用白名單。ROS namespace /robot1 => topicPrefix: robot1（rmw_zenoh_cpp Jazzy 資料 key 為
+    # <domain>/<topic 去除開頭 '/'>/<type>/<hash>，'/' 保持原樣；僅 liveliness key 才把 '/' 編成 '%'）。
+    # 限制：Zenoh ACL subject 無法在無憑證下區分租戶，故啟用租戶時 Router 會開啟 transport.auth.usrpwd，
+    #   subject = Zenoh username（預設同 name），每個租戶 client 須設定 transport/auth/usrpwd/{user,password}；
+    #   未對應任何租戶的 username 一律 deny。需另建 Secret（key: dictionary，每行 "user:password"）並設
+    #   usrpwdSecretName，掛載於 /etc/ros/zenoh-auth/dictionary。
+    #   Discovery（@ros2_lv/<domain>/**）仍為整個 domain 共用（rmw_zenoh graph 查詢需要），
+    #   僅資料/服務面隔離；圖結構（node/topic 名稱）對同 domain 其他租戶可見。
+    # 範例：
+    #   tenants:
+    #     - {name: alice, topicPrefix: alice}
+    #     - {name: bob, topicPrefix: fleet/bob, username: bob-ros}
+    tenants: []
+    usrpwdSecretName: ""
+    usrpwdDictionaryFile: "/etc/ros/zenoh-auth/dictionary"
   downsampling:
     enabled: true
     imageHz: 3.0

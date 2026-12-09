@@ -123,6 +123,11 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- if and (dig "acl" "tenants" (list) .Values.rosZenohHub) (dig "acl" "usrpwdSecretName" "" .Values.rosZenohHub) }}
+            - name: zenoh-usrpwd
+              mountPath: {{ dir (dig "acl" "usrpwdDictionaryFile" "/etc/ros/zenoh-auth/dictionary" .Values.rosZenohHub) }}
+              readOnly: true
+            {{- end }}
           {{- if not $authEnabled }}
           ports:
             - name: zenoh-tcp
@@ -282,6 +287,12 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+        {{- if and (dig "acl" "tenants" (list) .Values.rosZenohHub) (dig "acl" "usrpwdSecretName" "" .Values.rosZenohHub) }}
+        - name: zenoh-usrpwd
+          secret:
+            secretName: {{ .Values.rosZenohHub.acl.usrpwdSecretName | quote }}
+            defaultMode: 0444
+        {{- end }}
         {{- if and .Values.monitoring .Values.monitoring.exporterConfigMap .Values.monitoring.exporterConfigMap.enabled }}
         - name: metrics-exporter-script
           configMap:
