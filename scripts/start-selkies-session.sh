@@ -29,7 +29,12 @@ ARGS=(
   "session"
   "--session=${SESSION}"
   "--port=${SELKIES_PORT:-8080}"
+  "--quarantine-xdg=${SELKIES_QUARANTINE_XDG:-off}"
 )
+
+if [ -n "${SELKIES_WEB_ROOT:-}" ] && [ -f "${SELKIES_WEB_ROOT}/index.html" ]; then
+  ARGS+=("--web-root=${SELKIES_WEB_ROOT}")
+fi
 
 if [ -n "${SELKIES_ADDR:-}" ]; then
   ARGS+=("--addr=${SELKIES_ADDR}")
