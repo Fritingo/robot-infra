@@ -5,6 +5,10 @@
 {{- $aclEnabled := not (eq (dig "acl" "enabled" true .Values.rosZenohHub) false) -}}
 {{- $dsEnabled := not (eq (dig "downsampling" "enabled" true .Values.rosZenohHub) false) -}}
 {{- $imageHz := dig "downsampling" "imageHz" 3.0 .Values.rosZenohHub -}}
+{{- $tenants := dig "acl" "tenants" (list) .Values.rosZenohHub | default (list) -}}
+{{- if and $tenants (not (dig "acl" "usrpwdSecretName" "" .Values.rosZenohHub)) }}{{ fail "rosZenohHub.acl.tenants requires rosZenohHub.acl.usrpwdSecretName (Secret key 'dictionary' with 'user:password' lines)" }}{{ end -}}
+{{- $usrpwdFile := dig "acl" "usrpwdDictionaryFile" "/etc/ros/zenoh-auth/dictionary" .Values.rosZenohHub -}}
+{{- /* allowedTopics/allowedServices entries are domain-relative ("cmd_vel/**"); a legacy literal "<digits>/..." prefix is kept as-is */ -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -51,7 +55,14 @@ data:
         },
         shared_memory: {
           enabled: false
+        }{{- if and $aclEnabled $tenants }},
+        // Per-tenant ACL subjects are Zenoh usernames: every client must authenticate (transport/auth/usrpwd).
+        auth: {
+          usrpwd: {
+            dictionary_file: {{ $usrpwdFile | quote }}
+          }
         }
+        {{- end }}
       },
       {{- if $aclEnabled }}
       access_control: {
@@ -75,7 +86,7 @@ data:
             key_exprs: [
               {{- range $i, $t := .Values.rosZenohHub.acl.allowedTopics }}
               {{- if $i }},{{ end }}
-              {{ $t | quote }}
+              {{ ternary $t (printf "%v/%s" $domainId $t) (regexMatch "^[0-9]+/" $t) | quote }}
               {{- end }}
             ]
           },
@@ -87,11 +98,47 @@ data:
             key_exprs: [
               {{- range $i, $s := .Values.rosZenohHub.acl.allowedServices }}
               {{- if $i }},{{ end }}
-              {{ $s | quote }}
+              {{ ternary $s (printf "%v/%s" $domainId $s) (regexMatch "^[0-9]+/" $s) | quote }}
               {{- end }}
             ]
           }
+          {{- range $tenants }}
+          {{- $tn := required "rosZenohHub.acl.tenants[].name is required" .name }}
+          {{- if not (regexMatch "^[A-Za-z0-9_-]+$" $tn) }}{{ fail (printf "rosZenohHub.acl.tenants name %q must match ^[A-Za-z0-9_-]+$" $tn) }}{{ end }}
+          {{- $tp := trimAll "/" (required (printf "rosZenohHub.acl.tenants[%s].topicPrefix is required" $tn) .topicPrefix) }}
+          {{- if or (not $tp) (contains "*" $tp) (contains "%" $tp) (contains "//" $tp) }}{{ fail (printf "rosZenohHub.acl.tenants[%s].topicPrefix %q must be a plain ROS namespace such as robot1 or fleet/a" $tn .topicPrefix) }}{{ end }}
+          ,
+          {
+            // Data key_exprs of rmw_zenoh_cpp (Jazzy): <domain>/<topic_name w/o leading '/'>/<type>/<hash>,
+            // so ROS namespace /{{ $tp }} => {{ $domainId }}/{{ $tp }}/**  (liveliness keys use '%' instead of '/', see discovery rule).
+            id: "tenant_{{ $tn }}_data",
+            messages: ["put", "delete", "declare_subscriber", "query", "declare_queryable", "reply"],
+            flows: ["ingress", "egress"],
+            permission: "allow",
+            key_exprs: ["{{ $domainId }}/{{ $tp }}/**"]
+          }
+          {{- end }}
         ],
+        {{- if $tenants }}
+        // Tenant isolation: one subject (Zenoh username) + policy per tenant. Sessions whose username
+        // matches no tenant get no policy => default_permission "deny". No global all_sessions policy.
+        subjects: [
+          {{- range $i, $t := $tenants }}
+          {{- if $i }},{{ end }}
+          { id: "tenant_{{ $t.name }}", usernames: [{{ default $t.name $t.username | quote }}] }
+          {{- end }}
+        ],
+        policies: [
+          {{- range $i, $t := $tenants }}
+          {{- if $i }},{{ end }}
+          {
+            id: "tenant_{{ $t.name }}",
+            rules: ["allow_ros2_discovery", "allow_whitelisted_topics", "allow_whitelisted_services", "tenant_{{ $t.name }}_data"],
+            subjects: ["tenant_{{ $t.name }}"]
+          }
+          {{- end }}
+        ]
+        {{- else }}
         subjects: [
           {
             id: "all_sessions"
@@ -104,6 +151,7 @@ data:
             subjects: ["all_sessions"]
           }
         ]
+        {{- end }}
       },
       {{- end }}
       {{- if $dsEnabled }}
