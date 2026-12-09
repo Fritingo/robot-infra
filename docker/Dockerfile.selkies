@@ -7,7 +7,7 @@
 FROM ubuntu:24.04
 
 ARG ROS_DISTRO=jazzy
-ARG SELKIES_VERSION=2.2.1
+ARG SELKIES_VERSION=2.3.0
 ARG WEBSOCAT_VERSION=v1.14.1
 ARG YQ_VERSION=v4.54.3
 ARG DEBIAN_FRONTEND=noninteractive
@@ -103,11 +103,11 @@ RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
     && rm -rf /var/lib/apt/lists/*
 
 # ==============================================================================
-# 3. 安裝官方 Selkies v2.2.1 Ubuntu 24.04 .deb（安裝至 /opt/selkies 與 /usr/bin/selkies）
+# 3. 安裝官方 Selkies v2.3.0 .deb（安裝至 /opt/selkies 與 /usr/bin/selkies）
 # ==============================================================================
 RUN set -eux; \
     ARCH="$(dpkg --print-architecture)"; \
-    PKG="selkies-${SELKIES_VERSION}-ubuntu24.04-${ARCH}.deb"; \
+    PKG="selkies-${SELKIES_VERSION}-${ARCH}.deb"; \
     BASE_URL="https://github.com/selkies-project/selkies/releases/download/${SELKIES_VERSION}"; \
     mkdir -p /tmp/selkies-pkg; \
     cd /tmp/selkies-pkg; \
@@ -116,15 +116,17 @@ RUN set -eux; \
     sha256sum --check --ignore-missing SHA256SUMS; \
     apt-get update; \
     apt-get install -y --no-install-recommends "./${PKG}"; \
-    python3 -c 'import glob, pathlib; ps = glob.glob("/opt/selkies/lib/python*/site-packages/watchdog/observers/__init__.py"); assert ps, "watchdog not found"; p = pathlib.Path(ps[0]); s = p.read_text(); t = "contextlib.suppress(UnsupportedLibcError)"; assert t in s, "target not found"; p.write_text(s.replace(t, "contextlib.suppress(UnsupportedLibcError, OSError)", 1))'; \
     rm -rf /tmp/selkies-pkg /var/lib/apt/lists/*; \
     mkdir -p /usr/share/wayland-sessions; \
     if [ ! -f /usr/share/wayland-sessions/labwc.desktop ]; then \
       printf '[Desktop Entry]\nName=Labwc\nComment=A stacking Wayland compositor\nExec=labwc\nType=Application\n' > /usr/share/wayland-sessions/labwc.desktop; \
-    fi
-
-COPY scripts/patch-selkies-input.py /tmp/patch-selkies-input.py
-RUN python3 /tmp/patch-selkies-input.py && rm -f /tmp/patch-selkies-input.py
+    fi; \
+    if [ -x /opt/selkies/libexec/selkies/Xvfb ] && [ ! -x /opt/selkies/libexec/selkies/Xvfb.real ]; then \
+      mv /opt/selkies/libexec/selkies/Xvfb /opt/selkies/libexec/selkies/Xvfb.real; \
+      printf '#!/bin/sh\nexec /opt/selkies/libexec/selkies/Xvfb.real "$@" -r\n' > /opt/selkies/libexec/selkies/Xvfb; \
+      chmod 0755 /opt/selkies/libexec/selkies/Xvfb; \
+    fi; \
+    /usr/bin/selkies --version | grep -q "2.3.0"
 
 # ==============================================================================
 # 4. 安裝 websocat（支援 Ingress /ssh WebSocket 隧道）
@@ -239,6 +241,12 @@ RUN chmod +x /tmp/install-blender-mcp.sh \
     && /tmp/install-blender-mcp.sh \
     && rm -f /tmp/install-blender-mcp.sh /tmp/99_enable_blender_mcp.py
 
+COPY scripts/patch-selkies-web-input.py /tmp/patch-selkies-web-input.py
+COPY scripts/build-selkies-web.sh /tmp/build-selkies-web.sh
+RUN chmod +x /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh \
+    && /tmp/build-selkies-web.sh "${SELKIES_VERSION}" /opt/selkies/web-patched \
+    && rm -f /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh
+
 COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
 COPY scripts/start-selkies-session.sh /usr/local/bin/start-selkies.sh
 COPY scripts/start-sshd.sh /usr/local/bin/start-sshd.sh
@@ -293,7 +301,9 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     SELKIES_ENABLE_DUAL_MODE=true \
     SELKIES_ENABLE_HTTPS=false \
     SELKIES_ENABLE_BASIC_AUTH=true \
-    SELKIES_ENCODER=h264enc,h265enc,vp9enc,av1enc,h264enc-striped,jpeg \
+    SELKIES_ENCODER=h264enc,h265enc,vp9enc,av1enc,jpeg \
+    SELKIES_WEB_ROOT=/opt/selkies/web-patched \
+    SELKIES_QUARANTINE_XDG=off \
     SELKIES_FRAMERATE=60 \
     SELKIES_VIDEO_BITRATE=12000 \
     SELKIES_ENABLE_RESIZE=true \
