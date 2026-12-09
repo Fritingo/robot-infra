@@ -244,11 +244,8 @@ fi
 # ------------------------------------------------------------------------------
 ZENOH_MODE="${MIG_PODMAN_ZENOH:-auto}"
 if [[ "$ZENOH_MODE" != "0" && "$ZENOH_MODE" != "false" ]]; then
-  for var in ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE; do
-    if [[ -n "${!var:-}" ]]; then
-      INJECT_ARGS+=(-e "${var}=${!var}")
-    fi
-  done
+  INJECT_ARGS+=(-e "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}")
+  INJECT_ARGS+=(-e "ROS_AUTOMATIC_DISCOVERY_RANGE=${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}")
 
   INJECT_ARGS+=(-e "RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_zenoh_cpp}")
 
@@ -282,14 +279,15 @@ if [[ "$ZENOH_MODE" != "0" && "$ZENOH_MODE" != "false" ]]; then
       if printf '%s\n' "$_img_env" | grep -q '^ROS_DISTRO=jazzy$'; then
         INJECT_OVERLAY=1
       fi
-    elif [[ "$TARGET_IMAGE" == *jazzy* ]]; then
+    elif [[ "${TARGET_IMAGE,,}" == *jazzy* ]]; then
       INJECT_OVERLAY=1
     fi
     unset _img_env
   fi
 
-  if [[ "$INJECT_OVERLAY" -eq 1 && -d /opt/robot-infra/zenoh-overlay/jazzy ]]; then
-    INJECT_ARGS+=(-v "/opt/robot-infra/zenoh-overlay/jazzy:/opt/zenoh-rmw:ro")
+  _overlay_dir="${MIG_PODMAN_OVERLAY_DIR:-/opt/robot-infra/zenoh-overlay/jazzy}"
+  if [[ "$INJECT_OVERLAY" -eq 1 && -d "$_overlay_dir" ]]; then
+    INJECT_ARGS+=(-v "${_overlay_dir}:/opt/zenoh-rmw:ro")
     if [[ "$HAS_AMENT" -eq 0 ]]; then
       INJECT_ARGS+=(-e "AMENT_PREFIX_PATH=/opt/zenoh-rmw")
     fi

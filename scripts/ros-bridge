@@ -18,7 +18,7 @@ IMAGE_HZ=""
 AUTH="${ROS_BRIDGE_AUTH:-}"
 INSECURE="${ROS_BRIDGE_INSECURE_TLS:-0}"
 FOREGROUND=0
-TUNNEL_PORT="${ROS_BRIDGE_TUNNEL_PORT:-7448}"
+TUNNEL_PORT="${ROS_BRIDGE_LOCAL_TUNNEL_PORT:-${ROS_BRIDGE_TUNNEL_PORT:-7449}}"
 LOCAL_ROUTER_PORT="${ROS_BRIDGE_LOCAL_PORT:-7447}"
 SERVE_PORT="${ROS_BRIDGE_SERVE_PORT:-7447}"
 
@@ -61,11 +61,13 @@ stop_pid_file() {
     local pid
     pid="$(cat "$pid_file" 2>/dev/null || true)"
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      pkill -TERM -P "$pid" 2>/dev/null || true
       kill -TERM "$pid" 2>/dev/null || true
       for _ in $(seq 1 20); do
         kill -0 "$pid" 2>/dev/null || break
         sleep 0.1
       done
+      pkill -KILL -P "$pid" 2>/dev/null || true
       kill -KILL "$pid" 2>/dev/null || true
       echo "[ros-bridge] Stopped ${label} (pid ${pid})"
     fi
@@ -90,6 +92,17 @@ cmd_status() {
     echo "tunnel: running (pid $(cat "$TUNNEL_PID_FILE"))"
   else
     echo "tunnel: stopped"
+  fi
+  local ws_port="${ROS_BRIDGE_WS_PORT:-7448}"
+  if ss -tln 2>/dev/null | grep -qE "127\.0\.0\.1:${LOCAL_ROUTER_PORT}\b"; then
+    echo "local_router (127.0.0.1:${LOCAL_ROUTER_PORT}): listening"
+  else
+    echo "local_router (127.0.0.1:${LOCAL_ROUTER_PORT}): not listening"
+  fi
+  if ss -tln 2>/dev/null | grep -qE ":${ws_port}\b"; then
+    echo "ws_proxy (:${ws_port}): listening"
+  else
+    echo "ws_proxy (:${ws_port}): not listening"
   fi
   return "$rc"
 }
@@ -120,10 +133,18 @@ write_relay_config() {
       local pat
       for pat in "${ALLOW_PATTERNS[@]}"; do
         pat="${pat#/}"
+        pat="${pat#"${DOMAIN}/"}"
+        pat="${pat%/**}"
+        pat="${pat%/*}"
+        pat="${pat%/}"
         if [[ -n "$allow_exprs" ]]; then
           allow_exprs+=", "
         fi
-        allow_exprs+="\"${DOMAIN}/${pat}/**\""
+        if [[ -n "$pat" ]]; then
+          allow_exprs+="\"${DOMAIN}/${pat}/**\""
+        else
+          allow_exprs+="\"${DOMAIN}/**\""
+        fi
       done
       cat <<EOF
   ,access_control: {
@@ -192,8 +213,13 @@ start_tunnel_if_ws() {
         export WEBSOCAT_BASIC_AUTH="${ROS_BRIDGE_AUTH_USER}:${ROS_BRIDGE_AUTH_PASSWORD}"
       fi
       (
+        child=""
+        trap 'if [ -n "$child" ]; then kill -TERM "$child" 2>/dev/null || true; fi; exit 0' TERM INT
         while true; do
-          websocat "${ws_args[@]}" "tcp-l:127.0.0.1:${TUNNEL_PORT}" "$endpoint" || true
+          websocat "${ws_args[@]}" "tcp-l:127.0.0.1:${TUNNEL_PORT}" "$endpoint" &
+          child=$!
+          wait "$child" || true
+          child=""
           sleep 2
         done
       ) >> "$TUNNEL_LOG" 2>&1 &
@@ -302,10 +328,26 @@ case "$SUBCMD" in
     run_relay
     ;;
   serve)
-    cmd_stop
-    mkdir -p "$STATE_DIR"
-    write_relay_config "[\"tcp/0.0.0.0:${SERVE_PORT}\"]" "[]"
-    run_relay
+    ws_port="${ROS_BRIDGE_WS_PORT:-7448}"
+    local_ok=0
+    ws_ok=0
+    if ss -tln 2>/dev/null | grep -qE "127\.0\.0\.1:${LOCAL_ROUTER_PORT}\b"; then
+      local_ok=1
+      echo "[ros-bridge] local_router (127.0.0.1:${LOCAL_ROUTER_PORT}): listening"
+    else
+      echo "[ros-bridge] local_router (127.0.0.1:${LOCAL_ROUTER_PORT}): NOT listening" >&2
+    fi
+    if ss -tln 2>/dev/null | grep -qE ":${ws_port}\b"; then
+      ws_ok=1
+      echo "[ros-bridge] ws_proxy (:${ws_port}): listening"
+    else
+      echo "[ros-bridge] ws_proxy (:${ws_port}): NOT listening" >&2
+    fi
+    echo "Connect from another Pod with:"
+    echo "  ros-bridge connect wss://<user>.selkies.local/zenoh -u ${SELKIES_BASIC_AUTH_USER:-ubuntu}:<WEB_PASSWORD> -k"
+    if [[ "$local_ok" -eq 0 ]]; then
+      exit 1
+    fi
     ;;
   status)
     cmd_status

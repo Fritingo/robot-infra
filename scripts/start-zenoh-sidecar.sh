@@ -27,7 +27,11 @@ cleanup() {
 trap cleanup SIGTERM SIGINT
 
 # Optional WSS tunnel to Zenoh Hub
-if [ -n "${ZENOH_HUB_WSS_URL:-}" ]; then
+HUB_WSS_URL="${ZENOH_HUB_WSS_URL:-}"
+if [ -z "$HUB_WSS_URL" ] && [ "${ROS_BRIDGE_HUB_AUTO_CONNECT:-false}" = "true" ]; then
+    HUB_WSS_URL="${ROS_BRIDGE_HUB_WSS_URL:-}"
+fi
+if [ -n "$HUB_WSS_URL" ]; then
     TUNNEL_PORT="${ZENOH_HUB_TUNNEL_PORT:-7449}"
     AUTH_VAL="${ROS_BRIDGE_AUTH:-}"
     if [ -z "$AUTH_VAL" ] && [ -n "${ROS_BRIDGE_AUTH_USER:-}" ] && [ -n "${ROS_BRIDGE_AUTH_PASSWORD:-}" ]; then
@@ -46,8 +50,13 @@ if [ -n "${ZENOH_HUB_WSS_URL:-}" ]; then
     fi
 
     (
+        child=""
+        trap 'if [ -n "$child" ]; then kill -TERM "$child" 2>/dev/null || true; fi; exit 0' TERM INT
         while true; do
-            websocat "${WEBSOCAT_ARGS[@]}" "tcp-l:127.0.0.1:${TUNNEL_PORT}" "${ZENOH_HUB_WSS_URL}" || true
+            websocat "${WEBSOCAT_ARGS[@]}" "tcp-l:127.0.0.1:${TUNNEL_PORT}" "${HUB_WSS_URL}" &
+            child=$!
+            wait "$child" || true
+            child=""
             sleep 2
         done
     ) &
