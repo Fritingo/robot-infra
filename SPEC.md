@@ -59,7 +59,7 @@
 ### `FR-06` Blender 4.5 + MCP → Isaac Sim 6.2 → ROS 2 管線
 - **需求**：支援透過 Model Context Protocol (MCP) 由 AI 驅動 Blender 4.5.17 建模與匯出 USD，並在 Isaac Sim 6.2 中載入模擬與發布 ROS 2 感測器資料。
 - **實作**：
-  - 內建 Blender 4.5.17 LTS 與 `mcp-for-blender`（`1.30.0`），透過 [scripts/blender-mcp-launch](./scripts/blender-mcp-launch) 啟動。
+  - 內建 Blender 4.5.17 LTS 與 `mcp-for-blender`：pip 套件 2.4.1，MCP serverInfo 回報 1.30.0，透過 [scripts/blender-mcp-launch](./scripts/blender-mcp-launch) 啟動。
   - [scripts/launch-isaac-sim](./scripts/launch-isaac-sim) 負責啟動 Isaac Sim 6.2（含 Vulkan ICD 與 `Xauthority` 偵測），並由 `ISAAC_ROS2_RMW=auto|fastrtps|zenoh` 決定 bridge RMW：`auto` + `ISAAC_ENABLE_ROS2_BRIDGE=1` 時改用 Isaac 內建 Fast DDS（`rmw_fastrtps_cpp`，僅 `127.0.0.1` 的產生式 XML）；`ISAAC_DRY_RUN=1` 僅列印環境不啟動。
 
 ### `FR-07` Air-Gapped Base64 分塊離線交付
@@ -129,7 +129,7 @@
 | `AC-02` | Selkies 2.3.0 服務健康 | `GET /api/health` 回傳 `OK`，`selkies --version` 為 `selkies 2.3.0`，日誌顯示載入 `/opt/selkies/web-patched`。 |
 | `AC-03` | 輸入防卡鍵基準 | 容器內 `xset q \| grep "auto repeat:"` 回傳 `auto repeat: off`。 |
 | `AC-04` | Unified Zenoh RMW 連通 | `RMW_IMPLEMENTATION=rmw_zenoh_cpp`、`rmw_zenohd` 運行中，`ros2 topic pub` 與 `ros2 topic echo --once` 可正常收發訊息。 |
-| `AC-05` | 工具鏈可用性 | `mig-podman --help`、`ros-bridge`、`node -v` (`v22.23.5`)、`blender --version` (`Blender 4.5.17 LTS`) 與 `mcp-for-blender` (`1.30.0`) stdio 握手皆正常。 |
+| `AC-05` | 工具鏈可用性 | `mig-podman --help`、`ros-bridge`、`node -v` (`v22.23.5`)、`blender --version` (`Blender 4.5.17 LTS`) 與 `mcp-for-blender`（pip 套件 2.4.1，serverInfo 回報 1.30.0） stdio 握手皆正常。 |
 | `AC-06` | Wayland 模式切換 | `SELKIES_WAYLAND=true` 下 `labwc`、`wlr-randr` 與 `xdpyinfo -display :0` 正常運作。 |
 | `AC-07` | GPU Vulkan/EGL 渲染 | 具備相容 NVIDIA 驅動與 `+gfx` MIG Profile 時，`nvidia-smi` 與 `vulkaninfo` 正常列舉裝置。 |
 
@@ -159,9 +159,11 @@
 
 | 項目 | 結果 |
 | :--- | :--- |
-| 靜態檢查（`bash -n` / `py_compile` / `helm lint` / kustomize） | `<待驗證>` |
-| `selkies-v8` 映像建置與 `egl-v8` 映像建置 | `<待驗證>` |
-| `selkies-v8` 活體測試（health、auto repeat、Zenoh domain 0/5、Hub 渲染、Wayland） | `<待驗證>` |
-| `egl-v8` 活體測試（HTTP 200、ros2 pub/sub） | `<待驗證>` |
-| `launch-isaac-sim` dry-run 與 `mig-podman` stub 檢查 | `<待驗證>` |
-| 殘留引用檢查（`git grep` 已移除檔案） | `<待驗證>` |
+| 靜態檢查（`bash -n` / `py_compile` / `helm lint` / kustomize） | PASS（`bash -n`、`py_compile`、`helm lint` ×3、`verify-helm-namespace-scope.sh`、kustomize base 與 13 個 components；components 須搭配 base，不可獨立 build） |
+| `selkies-v8` 映像建置與 `egl-v8` 映像建置 | PASS（兩映像皆由 `main` 建置，所有 COPY 正常，刪除根 `Dockerfile` 無影響） |
+| `selkies-v8` 活體測試（health、auto repeat、Zenoh domain 0/5、Hub 渲染、Wayland） | PASS（CPU fallback：health、2.3.0、auto repeat off、web-patched、Zenoh pub/echo domain 0 與 5、Hub 範本渲染 domain 5 且 zenohd RUNNING、Wayland labwc/wlr-randr/xdpyinfo）。已修復 supervisord `%` 插值缺陷（`zenohd.conf` 改用 `$(dirname)`） |
+| `egl-v8` 活體測試（HTTP 200、ros2 pub/sub） | PASS（有但書）：無 GPU 時 Xvfb 於 libEGL_nvidia segfault（既有行為），需 `-e __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json` 才能 CPU 啟動；啟動後 HTTP 200（無認證 401）、node/blender/mcp、`rmw_zenoh_cpp` pub/echo 正常。真實 GPU 未驗證 |
+| `launch-isaac-sim` dry-run 與 `mig-podman` stub 檢查 | PASS（dry-run：auto→zenoh、auto+bridge→fastrtps、fastrtps、zenoh）；`mig-podman` fake-podman：noble/jazzy 注入、jammy/humble 略過。**Isaac Sim 實機未啟動** |
+| 殘留引用檢查（`git grep` 已移除檔案） | PASS（已清除 `npm start`、`server.js`、`project-overview` 等引用） |
+
+> **GPU 限制**：宿主機 `nvidia-smi` / `docker --gpus all` 回報 driver/library version mismatch，故所有活體測試以 `SELKIES_USE_CPU=true` 進行；GPU/Vulkan（`AC-07`）與 Isaac Sim 實機未驗證。
