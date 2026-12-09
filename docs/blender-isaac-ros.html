@@ -55,7 +55,10 @@ Blender 4.5.17 LTS (blender_mcp_addon)
 Isaac Sim 6.2 (Articulation Root + Physics Scene + OmniGraph ROS 2 Bridge)
    │  /joint_states (Pub) ◄──► /joint_command (Sub)
    ▼
-ROS 2 Jazzy (ros2_control / MoveIt 2 / Fast DDS 127.0.0.1 + Zenoh Bridge)</code></pre>
+ROS 2 Jazzy (ros2_control / MoveIt 2 / Unified Zenoh rmw_zenoh_cpp)</code></pre>
+      </div>
+      <div class="callout callout-warn" style="margin-top: 12px; padding: 12px 16px; border-left: 4px solid #f59e0b; background: rgba(245, 158, 11, 0.08); border-radius: 6px;">
+        <strong>RMW 相容性提醒（Isaac Sim 6.2）：</strong><code>launch-isaac-sim</code> 預設匯出 <code>RMW_IMPLEMENTATION=rmw_zenoh_cpp</code>（Unified Zenoh），但 Isaac Sim 6.2 內建的 <code>isaacsim.ros2.bridge</code> 自帶 <code>ros2.core/jazzy/lib</code>（Fast DDS），若與系統 <code>rmw_zenoh_cpp</code> 發生 C++/Protobuf/Zenoh ABI 衝突，建議於啟動 bridge 時改用 <code>RMW_IMPLEMENTATION=rmw_fastrtps_cpp</code>（鎖定 <code>127.0.0.1</code>）。
       </div>
     </section>
 
