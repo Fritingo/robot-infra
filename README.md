@@ -49,10 +49,10 @@ flowchart TB
 
 | Flavor | 映像標籤 | 基底與串流 | 分塊 | 完整 tar SHA256 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Selkies（預設）** | `fritingo/robot-infra:selkies-v8` | `ubuntu:24.04` + XFCE4 + Selkies 2.3.0 (Rust)，支援 `SELKIES_WAYLAND=true` | `selkies-v8_NN`（共 `3` 塊） | `3c4ea1ee1d46a83daf391a23698ed866506b228cbc532b9bba6bd05ed8aa0c56` |
-| **EGL（備用）** | `fritingo/robot-infra:egl-v8` | `nvidia-egl-desktop:24.04` + `selkies-gstreamer` + `nginx` | `egl-v8_NN`（共 `3` 塊） | `3c4ea1ee1d46a83daf391a23698ed866506b228cbc532b9bba6bd05ed8aa0c56` |
+| **Selkies（預設）** | `fritingo/robot-infra:selkies-v9` | `ubuntu:24.04` + XFCE4 + Selkies 2.3.0 (Rust) + XRDP，支援 `SELKIES_WAYLAND=true` | `selkies-v9_NN`（共 `2` 塊） | `6e6f6e4a52fe68f438df93e2a1d3babad2ecd00b48bd78dd23b0f496f67e3af6` |
+| **EGL（備用）** | `fritingo/robot-infra:egl-v9` | `nvidia-egl-desktop:24.04` + `selkies-gstreamer` + `nginx` + XRDP | `egl-v9_NN`（共 `5` 塊） | `1b00c095942784f4ad7e640235071e1fcea08b4ef09791d8ccb31bb006456a06` |
 
-還原：`cat selkies-v8_* | base64 -d | docker load`（EGL 同理改前綴）。
+還原：`cat selkies-v9_* | base64 -d | docker load`（EGL 同理改前綴）。
 
 ## v8 重點改進
 
@@ -67,13 +67,13 @@ flowchart TB
 ```bash
 # 1. 單機 Docker（離線請先還原分塊）
 docker run -d --name robot-dev --gpus all -p 8080:8080 -p 7447:7447 \
-  -e NVIDIA_DRIVER_CAPABILITIES=all fritingo/robot-infra:selkies-v8
+  -e NVIDIA_DRIVER_CAPABILITIES=all fritingo/robot-infra:selkies-v9
 curl http://localhost:8080/api/health        # 瀏覽器開啟 http://localhost:8080
 
 # 2. Kubernetes（Helm）
 helm upgrade --install robotics-infra ./charts/robotics-infra -n robotics --create-namespace
 helm upgrade --install user-alice ./charts/selkies-user -n robotics \
-  --set image.tag=selkies-v8 --set user.auth.webPassword='<密碼>'
+  --set image.tag=selkies-v9 --set user.auth.webPassword='<密碼>'
 # 需 Rootless Podman：加 --set podman.enabled=true，並先在節點放置
 # /var/lib/kubelet/seccomp/podman-rootless-seccomp.json
 
@@ -101,7 +101,7 @@ ros2 topic list                              # 預設 rmw_zenoh_cpp
 
 | 目錄 | 用途 |
 | :--- | :--- |
-| [docker/](./docker/) | `Dockerfile.selkies`（`selkies-v8`）、`Dockerfile.egl`（`egl-v8`） |
+| [docker/](./docker/) | `Dockerfile.selkies`（`selkies-v9`）、`Dockerfile.egl`（`egl-v9`） |
 | [charts/](./charts/) | Helm：`robotics-infra`、`selkies-user`、`coturn-infra` |
 | [k8s/](./k8s/) | Kustomize 基底與元件（`flavor-egl`、`seccomp-podman-localhost` 等） |
 | [config/](./config/) | `zenoh-session/router-pod/hub.json5`、Vulkan/EGL ICD、環境設定 |

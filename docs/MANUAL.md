@@ -23,16 +23,16 @@
 - **端對端工作流程**：AI Agent ↔ `mcp-for-blender` ↔ Blender 4.5.17 LTS → 匯出 OpenUSD (`.usd`/`.usda`) 或 URDF + Mesh → Isaac Sim 6.2（Articulation + OmniGraph ROS 2 Bridge）↔ ROS 2 Jazzy（`/joint_states`、`/joint_command`、`ros2_control`、MoveIt 2）。
 - 完整設定、MCP Client JSON 範例與實測指令請參閱：[8. Blender + MCP → Isaac Sim → ROS 2 控制](./blender-isaac-ros.html)。
 
-### 離線 Base64 分塊還原指南（`selkies-v8` / `egl-v8`）
+### 離線 Base64 分塊還原指南（`selkies-v9` / `egl-v9`）
 
 ```bash
-# 以 selkies-v8 為例（egl-v8 同理將前綴改為 egl-v8）
-cat selkies-v8_* | base64 -d > robot-infra-selkies-v8.tar
-sha256sum robot-infra-selkies-v8.tar
-docker load -i robot-infra-selkies-v8.tar
+# 以 selkies-v9 為例（egl-v9 同理將前綴改為 egl-v9）
+cat selkies-v9_* | base64 -d > robot-infra-selkies-v9.tar
+sha256sum robot-infra-selkies-v9.tar
+docker load -i robot-infra-selkies-v9.tar
 ```
-- `fritingo/robot-infra:selkies-v8_00..02`（共 `3` 個分塊，完整 tar SHA256：`3c4ea1ee1d46a83daf391a23698ed866506b228cbc532b9bba6bd05ed8aa0c56`）
-- `fritingo/robot-infra:egl-v8_00..07`（共 `8` 個分塊，完整 tar SHA256：`d0109f82f37029c60cc9080fa53e2a7e00a68fc65db7375519665552f73ea04a`）
+- `fritingo/robot-infra:selkies-v9_00..01`（共 `2` 個分塊，完整 tar SHA256：`6e6f6e4a52fe68f438df93e2a1d3babad2ecd00b48bd78dd23b0f496f67e3af6`）
+- `fritingo/robot-infra:egl-v9_00..04`（共 `5` 個分塊，完整 tar SHA256：`1b00c095942784f4ad7e640235071e1fcea08b4ef09791d8ccb31bb006456a06`）
 
 ---
 
