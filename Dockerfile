@@ -77,7 +77,7 @@ ENV LANG=en_US.UTF-8 \
 RUN id -u ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash -u 1000 ubuntu \
     && usermod -aG sudo,video,audio ubuntu \
     && (getent group render >/dev/null && usermod -aG render ubuntu || true) \
-    && echo "%sudo ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
+    && echo "#1000 ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
     && chmod 0440 /etc/sudoers.d/ubuntu
 
 # ==============================================================================
@@ -323,7 +323,7 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     BASH_ENV=/etc/profile.d/99-robotics-env.sh \
     PATH="/opt/ros/jazzy/bin:${PATH}"
 
-USER ubuntu
+USER 1000:1000
 WORKDIR /home/ubuntu
 
 EXPOSE 8080 3389 3390 2222 2223
