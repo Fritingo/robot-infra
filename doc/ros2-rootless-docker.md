@@ -1,0 +1,44 @@
+# ROS 2 FastDDS 與 Rootless Docker 指南
+
+## 1. ROS 2 預設 FastDDS 配置
+
+本環境採用 **ROS 2 Jazzy**，預設 RMW 為 `rmw_fastrtps_cpp`，並搭配 `fastdds-localhost.xml` 限制為 `127.0.0.1` UDPv4 本機通訊，無需額外啟動 Zenoh 路由器即可穩定運作。
+
+- **多用戶隔離**：透過 `user.rosDomainId` 為不同用戶指定獨立的 `ROS_DOMAIN_ID`（預設 `0`）。
+- **驗證本機通訊**：
+  ```bash
+  ros2 topic list
+  ros2 run demo_nodes_cpp talker &
+  ros2 run demo_nodes_cpp listener
+  ```
+
+## 2. Rootless Docker (`docker` / `mig-podman`)
+
+啟用 `rootlessDocker.enabled=true` 後，容器內會提供 `docker` 指令（底層由 `mig-podman` 驅動），支援在非特權 Pod 內執行巢狀容器。
+
+- **GPU 與 `nvidia-smi` 穿透**：
+  - `mig-podman` 會自動偵測宿主的 NVIDIA GPU / MIG 裝置並穿透至巢狀容器內。
+  - 驗證方式：
+    ```bash
+    docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
+    ```
+- **無 Volume 時自動 `vfs` 降級**：
+  - 建議為 Rootless Docker 掛載獨立 PVC（`rootlessDocker.storage`，預設 `20Gi`）以使用 `overlay` 儲存驅動。
+  - 若未掛載持久化 Volume（例如純 `emptyDir` 環境），`mig-podman` 會自動降級為 `vfs` 驅動，確保容器仍可正常啟動。
+
+## 3. 宿主持續體與巢狀容器 ROS 2 通訊測試
+
+由於兩者共享本機網路（`127.0.0.1` UDPv4）與相同的 `ROS_DOMAIN_ID`，宿主持續體（outer）與 Rootless Docker 內（inner）可直接透過 FastDDS 互通：
+
+1. **在巢狀容器內啟動 Talker**：
+   ```bash
+   docker run --rm -it --network host \
+     -e ROS_DOMAIN_ID=$ROS_DOMAIN_ID \
+     -e RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
+     osrf/ros:jazzy-desktop ros2 run demo_nodes_cpp talker
+   ```
+2. **在桌面終端機（Outer）接收訊息**：
+   ```bash
+   ros2 run demo_nodes_cpp listener
+   ```
+   若能即時印出 `[INFO] [listener]: I heard: [Hello World: ...]`，即代表跨容器 FastDDS 通訊正常。
