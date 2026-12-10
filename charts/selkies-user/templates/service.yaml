@@ -26,6 +26,12 @@ spec:
       targetPort: ssh-tcp
       protocol: TCP
     {{- end }}
+    {{- if and .Values.xrdp .Values.xrdp.enabled }}
+    - name: xrdp
+      port: {{ .Values.xrdp.port | default 3389 }}
+      targetPort: xrdp
+      protocol: TCP
+    {{- end }}
     {{- if and .Values.rosBridge .Values.rosBridge.enabled }}
     - name: zenoh-ws
       port: {{ .Values.rosBridge.wsBridgePort | default 7448 }}

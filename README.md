@@ -85,6 +85,18 @@ ros2 topic list                              # 預設 rmw_zenoh_cpp
 
 > Isaac 內建 bridge 與 Zenoh 節點互通，需 pod 內 `rmw_fastrtps_cpp` 節點或 fastrtps↔zenoh 中繼節點。
 
+## 離線保證、低延遲調校與 XRDP
+
+- **純內網 / 離線保證（Air-Gapped）**：映像內建 `/etc/selkies/rtc-config.json`（`{"iceServers": []}`），搭配 `SELKIES_AIRGAPPED=true` 與 `SELKIES_DISABLE_INTERNAL_TURN=true`，徹底禁止接觸外網 STUN/TURN。可用 `docker run --network none` 或 `--internal` 網路驗證零外連啟動與 `/api/health` 正常。
+- **Docker 延遲診斷與低延遲參數**：
+  - 若出現 **NVML mismatch**（驅動/函式庫版本不符）或無 GPU，Selkies 會自動退回 **CPU x264** 編碼（延遲較高）。
+  - **WebRTC NAT vs WebSockets/UDPMUX**：Docker 預設 bridge NAT 會阻擋 WebRTC UDP，導致退回 TCP/WebSockets 或卡頓；建議在內網使用 `webrtc-udp-mux`（直連 `UDP` 埠）或 `--network host`。
+  - **低延遲 `docker run` 建議參數**：`-e SELKIES_WEBRTC_PACER=false -e SELKIES_FRAMERATE=30 -e SELKIES_VIDEO_BITRATE=4000`（純 CPU 環境可再加 `-e SELKIES_ENCODER=jpeg` 降低編碼延遲）。
+- **XRDP 遠端桌面（Port `3389`）與延遲比較**：
+  - 設定 `-e XRDP_ENABLED=true -e XRDP_PORT=3389`（Helm 可設 `--set xrdp.enabled=true`）並開放 `3389/TCP`。
+  - 使用 `xfreerdp`、Remmina 或 Windows 遠端桌面連線至 `<host>:3389`，帳號 `ubuntu`、密碼為 `PASSWD`（或 `LINUX_PASSWORD`）。
+  - **延遲比較**：Selkies（`:8080`）走 WebRTC/GPU 硬體編碼，適合 3D/Isaac Sim/Blender 高幀率互動；XRDP（`:3389`）走傳統 RDP 繪圖指令，純 CPU 辦公/終端機操作體感延遲更低且無瀏覽器 WebRTC NAT 問題。
+
 ## 目錄總覽
 
 | 目錄 | 用途 |
