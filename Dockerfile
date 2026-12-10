@@ -198,13 +198,15 @@ COPY config/99-robotics-env.sh /etc/profile.d/99-robotics-env.sh
 RUN test -s /etc/profile.d/99-robotics-env.sh \
     && chmod 0644 /etc/profile.d/99-robotics-env.sh \
     && echo 'source /etc/profile.d/99-robotics-env.sh' >> /etc/bash.bashrc \
+    && sed -i 's|^PATH="\(.*\)"|PATH="/opt/ros/jazzy/bin:\1"|' /etc/environment \
     && printf '%s\n' \
       'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
       'ROS_DISTRO=jazzy' \
       'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST' \
       'FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
       'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
-      >> /etc/environment
+      >> /etc/environment \
+    && bash -c 'source /opt/ros/jazzy/setup.bash && env | grep -E "^(AMENT_PREFIX_PATH|PYTHONPATH|LD_LIBRARY_PATH|ROS_VERSION|ROS_PYTHON_VERSION)="' >> /etc/environment
 
 # ==============================================================================
 # 7. Node.js 22 LTS + Blender 4.5 LTS + MCP for Blender
@@ -272,6 +274,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/xrdp-sesman \
     && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/xrdp-sesman \
     && printf 'allowed_users=anybody\nneeds_root_rights=no\n' > /etc/X11/Xwrapper.config \
+    && rm -f /etc/xrdp/cert.pem /etc/xrdp/key.pem \
     && openssl req -x509 -newkey rsa:2048 -nodes \
         -keyout /etc/xrdp/key.pem -out /etc/xrdp/cert.pem \
         -days 3650 -subj "/CN=robot-infra-xrdp" \

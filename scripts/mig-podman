@@ -15,9 +15,31 @@ shopt -s nullglob
 PODMAN_BIN="${PODMAN_BIN:-/usr/bin/podman}"
 [[ $# -eq 0 ]] && exec "$PODMAN_BIN" --help
 
+# 若 /home/ubuntu/.local/share/containers 位於 overlayfs 且無 /dev/fuse，自動改用 vfs 避免 fuse-overlayfs 失敗
+PODMAN_GLOBAL_ARGS=()
+if [[ -z "${CONTAINERS_STORAGE_CONF:-}" ]]; then
+  _has_sd=0
+  for _a in "$@"; do
+    case "$_a" in
+      --storage-driver|--storage-driver=*) _has_sd=1; break ;;
+    esac
+  done
+  if [[ "$_has_sd" -eq 0 ]]; then
+    _sdir="${HOME:-/home/ubuntu}/.local/share/containers"
+    mkdir -p "$_sdir" 2>/dev/null || true
+    _fstype="$(stat -f -c '%T' "$_sdir" 2>/dev/null || true)"
+    if [[ "$_fstype" == "overlayfs" && ! -c /dev/fuse ]]; then
+      PODMAN_GLOBAL_ARGS+=(--storage-driver=vfs --storage-opt vfs.ignore_chown_errors=true)
+      echo "[mig-podman] ${_sdir} is on overlayfs without /dev/fuse; using vfs storage driver (mount a volume/PVC here for native overlay)." >&2
+    fi
+    unset _sdir _fstype
+  fi
+  unset _has_sd _a
+fi
+
 SUBCMD="$1"
 shift
-[[ "$SUBCMD" != "run" && "$SUBCMD" != "create" ]] && exec "$PODMAN_BIN" "$SUBCMD" "$@"
+[[ "$SUBCMD" != "run" && "$SUBCMD" != "create" ]] && exec "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "$@"
 
 INJECT_ARGS=(--security-opt label=disable)
 HAS_NET=0 HAS_IPC=0 HAS_CGROUPS=0 HAS_PID=0 HAS_SHM_SIZE=0 HAS_ULIMIT=0 HAS_USERNS=0
@@ -140,9 +162,9 @@ if [[ -f "$FASTDDS_XML" ]]; then
 fi
 
 if [[ "${MIG_PODMAN_DRY_RUN:-0}" == "1" ]]; then
-  printf '[mig-podman] %q' "$PODMAN_BIN" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
+  printf '[mig-podman] %q' "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
   printf '\n'
   exit 0
 fi
 
-exec "$PODMAN_BIN" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
+exec "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"

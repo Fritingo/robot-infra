@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Robotics & ROS 2 Jazzy environment setup
 
-if [ -n "${_ROBOTICS_ENV_LOADED:-}" ]; then
+if [ -n "${_ROBOTICS_ENV_LOADED:-}" ] && [ -n "${AMENT_PREFIX_PATH:-}" ]; then
     return 0 2>/dev/null || exit 0
 fi
 export _ROBOTICS_ENV_LOADED=1
@@ -22,7 +22,10 @@ export MAKEFLAGS="${MAKEFLAGS:--j4}"
 
 if [ -n "${BASH_VERSION:-}" ] && [ -f "/opt/ros/${ROS_DISTRO}/setup.bash" ]; then
     # shellcheck disable=SC1090
-    . "/opt/ros/${ROS_DISTRO}/setup.bash"
+    case "$-" in
+        *u*) set +u; . "/opt/ros/${ROS_DISTRO}/setup.bash"; set -u ;;
+        *)   . "/opt/ros/${ROS_DISTRO}/setup.bash" ;;
+    esac
 fi
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"

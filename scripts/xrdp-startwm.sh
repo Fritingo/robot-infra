@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -e
 
 export XRDP_SESSION=1
 export XDG_SESSION_TYPE=x11
 unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
+if [ -f "${HOME:-/home/ubuntu}/.Xauthority" ]; then
+    export XAUTHORITY="${HOME:-/home/ubuntu}/.Xauthority"
+fi
 
 export XDG_RUNTIME_DIR="/tmp/runtime-xrdp-$(id -u)"
 mkdir -p "$XDG_RUNTIME_DIR"

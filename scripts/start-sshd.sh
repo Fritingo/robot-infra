@@ -90,4 +90,5 @@ Subsystem sftp internal-sftp
 EOF
 
 chmod 600 "$SSHD_CFG"
+unset _ROBOTICS_ENV_LOADED
 exec /usr/sbin/sshd -D -e -f "$SSHD_CFG"
