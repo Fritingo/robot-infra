@@ -1,38 +1,57 @@
+{{- $root := . -}}
+{{- $base := omit .Values "users" -}}
+{{- $users := dict -}}
+{{- if gt (len .Values.users) 0 -}}
+{{- $users = .Values.users -}}
+{{- else -}}
+{{- $_ := set $users .Values.user.name dict -}}
+{{- end -}}
+{{- range $userName := keys $users | sortAlpha }}
+{{- $u := index $users $userName -}}
+{{- $cfg := mergeOverwrite (deepCopy $base) (deepCopy ($u | default dict)) -}}
+{{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
+{{- $fullName := include "robot-infra.userFullname" $ctx -}}
+---
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "robot-infra.fullname" . }}
-  namespace: {{ .Release.Namespace }}
+  name: {{ $fullName }}
+  namespace: {{ $root.Release.Namespace }}
   labels:
-    {{- include "robot-infra.labels" . | nindent 4 }}
+    {{- include "robot-infra.userLabels" $ctx | nindent 4 }}
 spec:
   type: ClusterIP
   selector:
-    {{- include "robot-infra.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/user: {{ $userName | quote }}
   ports:
     - name: selkies
-      port: {{ .Values.selkies.port }}
+      port: {{ $cfg.selkies.port }}
       targetPort: selkies
       protocol: TCP
-    {{- if gt (int .Values.selkies.udpMuxPort) 0 }}
+    {{- if gt (int $cfg.selkies.udpMuxPort) 0 }}
     - name: udp-mux
-      port: {{ .Values.selkies.udpMuxPort }}
+      port: {{ $cfg.selkies.udpMuxPort }}
       targetPort: udp-mux
       protocol: UDP
     {{- end }}
-    {{- if .Values.xrdp.enabled }}
+    {{- if $cfg.xrdp.enabled }}
     - name: xrdp
-      port: {{ .Values.xrdp.port }}
+      port: {{ $cfg.xrdp.port }}
       targetPort: xrdp
       protocol: TCP
+    - name: rdp-ws
+      port: {{ $cfg.xrdp.wsPort }}
+      targetPort: rdp-ws
+      protocol: TCP
     {{- end }}
-    {{- if .Values.ssh.enabled }}
+    {{- if $cfg.ssh.enabled }}
     - name: ssh
-      port: {{ .Values.ssh.port }}
+      port: {{ $cfg.ssh.port }}
       targetPort: ssh
       protocol: TCP
     - name: ssh-ws
-      port: {{ .Values.ssh.wsPort }}
+      port: {{ $cfg.ssh.wsPort }}
       targetPort: ssh-ws
       protocol: TCP
     {{- end }}
+{{- end }}

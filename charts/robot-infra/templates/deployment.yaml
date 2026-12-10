@@ -1,52 +1,70 @@
-{{- $fullName := include "robot-infra.fullname" . -}}
-{{- $authSecret := include "robot-infra.authSecretName" . -}}
+{{- $root := . -}}
+{{- $base := omit .Values "users" -}}
+{{- $users := dict -}}
+{{- if gt (len .Values.users) 0 -}}
+{{- $users = .Values.users -}}
+{{- else -}}
+{{- $_ := set $users .Values.user.name dict -}}
+{{- end -}}
+{{- range $userName := keys $users | sortAlpha }}
+{{- $u := index $users $userName -}}
+{{- $cfg := mergeOverwrite (deepCopy $base) (deepCopy ($u | default dict)) -}}
+{{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
+{{- $fullName := include "robot-infra.userFullname" $ctx -}}
+{{- $authSecret := include "robot-infra.userAuthSecretName" $ctx -}}
+{{- $mode := $cfg.ingress.routingMode | default "subdomain" -}}
+{{- $healthPath := "/api/health" -}}
+{{- if eq $mode "subfolder" -}}
+{{- $healthPath = printf "/%s/api/health" $userName -}}
+{{- end -}}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ $fullName }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $root.Release.Namespace }}
   labels:
-    {{- include "robot-infra.labels" . | nindent 4 }}
+    {{- include "robot-infra.userLabels" $ctx | nindent 4 }}
 spec:
   replicas: 1
   strategy:
     type: Recreate
   selector:
     matchLabels:
-      {{- include "robot-infra.selectorLabels" . | nindent 6 }}
+      {{- include "robot-infra.userSelectorLabels" $ctx | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "robot-infra.selectorLabels" . | nindent 8 }}
+        {{- include "robot-infra.userSelectorLabels" $ctx | nindent 8 }}
     spec:
-      {{- if and .Values.gpu.enabled .Values.gpu.nodeSelector }}
+      {{- if and $cfg.gpu.enabled $cfg.gpu.nodeSelector }}
       nodeSelector:
-        {{- toYaml .Values.gpu.nodeSelector | nindent 8 }}
+        {{- toYaml $cfg.gpu.nodeSelector | nindent 8 }}
       {{- end }}
       securityContext:
-        runAsUser: {{ .Values.podSecurityContext.runAsUser }}
-        runAsGroup: {{ .Values.podSecurityContext.runAsGroup }}
-        fsGroup: {{ .Values.podSecurityContext.fsGroup }}
-        {{- if .Values.rootlessDocker.enabled }}
+        runAsUser: {{ $cfg.podSecurityContext.runAsUser }}
+        runAsGroup: {{ $cfg.podSecurityContext.runAsGroup }}
+        fsGroup: {{ $cfg.podSecurityContext.fsGroup }}
+        {{- if $cfg.rootlessDocker.enabled }}
         seccompProfile:
-          {{- toYaml .Values.rootlessDocker.seccompProfile | nindent 10 }}
-        {{- else if .Values.podSecurityContext.seccompProfile }}
+          {{- toYaml $cfg.rootlessDocker.seccompProfile | nindent 10 }}
+        {{- else if $cfg.podSecurityContext.seccompProfile }}
         seccompProfile:
-          {{- toYaml .Values.podSecurityContext.seccompProfile | nindent 10 }}
+          {{- toYaml $cfg.podSecurityContext.seccompProfile | nindent 10 }}
         {{- end }}
       containers:
         - name: robot-infra
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: "{{ $cfg.image.repository }}:{{ $cfg.image.tag }}"
+          imagePullPolicy: {{ $cfg.image.pullPolicy }}
           securityContext:
-            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+            {{- toYaml $cfg.containerSecurityContext | nindent 12 }}
           env:
             - name: TZ
-              value: {{ .Values.user.timezone | quote }}
+              value: {{ $cfg.user.timezone | quote }}
             - name: USER_NAME
-              value: {{ .Values.user.name | quote }}
+              value: {{ $userName | quote }}
             - name: ROS_DOMAIN_ID
-              value: {{ .Values.user.rosDomainId | quote }}
+              value: {{ $cfg.user.rosDomainId | quote }}
             - name: SELKIES_BASIC_AUTH_USER
               valueFrom:
                 secretKeyRef:
@@ -63,38 +81,44 @@ spec:
                   name: {{ $authSecret }}
                   key: password
             - name: SELKIES_PORT
-              value: {{ .Values.selkies.port | quote }}
+              value: {{ $cfg.selkies.port | quote }}
             - name: SELKIES_MODE
-              value: {{ .Values.selkies.mode | quote }}
+              value: {{ $cfg.selkies.mode | quote }}
+            {{- if eq $mode "subfolder" }}
+            - name: SELKIES_SUBFOLDER
+              value: {{ printf "/%s" $userName | quote }}
+            {{- end }}
             - name: SELKIES_WEBRTC_UDP_MUX_PORT
-              value: {{ .Values.selkies.udpMuxPort | quote }}
-            {{- if gt (int .Values.selkies.udpMuxPort) 0 }}
+              value: {{ $cfg.selkies.udpMuxPort | quote }}
+            {{- if gt (int $cfg.selkies.udpMuxPort) 0 }}
             - name: SELKIES_WEBRTC_ICE_LITE
               value: "true"
             {{- end }}
-            {{- if .Values.selkies.publicIpOverride }}
+            {{- if $cfg.selkies.publicIpOverride }}
             - name: SELKIES_WEBRTC_PUBLIC_IP
-              value: {{ .Values.selkies.publicIpOverride | quote }}
+              value: {{ $cfg.selkies.publicIpOverride | quote }}
             {{- end }}
             - name: SELKIES_WAYLAND
-              value: {{ .Values.selkies.wayland | quote }}
+              value: {{ $cfg.selkies.wayland | quote }}
             - name: SELKIES_FRAMERATE
-              value: {{ .Values.selkies.framerate | quote }}
+              value: {{ $cfg.selkies.framerate | quote }}
             - name: SELKIES_VIDEO_BITRATE
-              value: {{ .Values.selkies.videoBitrate | quote }}
+              value: {{ $cfg.selkies.videoBitrate | quote }}
             - name: SELKIES_ENABLE_BASIC_AUTH
-              value: {{ .Values.selkies.enableBasicAuth | quote }}
+              value: {{ $cfg.selkies.enableBasicAuth | quote }}
             - name: XRDP_ENABLED
-              value: {{ .Values.xrdp.enabled | quote }}
+              value: {{ $cfg.xrdp.enabled | quote }}
             - name: XRDP_PORT
-              value: {{ .Values.xrdp.port | quote }}
+              value: {{ $cfg.xrdp.port | quote }}
+            - name: XRDP_WS_PORT
+              value: {{ $cfg.xrdp.wsPort | quote }}
             - name: SSH_ENABLED
-              value: {{ .Values.ssh.enabled | quote }}
+              value: {{ $cfg.ssh.enabled | quote }}
             - name: SSH_PORT
-              value: {{ .Values.ssh.port | quote }}
+              value: {{ $cfg.ssh.port | quote }}
             - name: SSH_WS_PORT
-              value: {{ .Values.ssh.wsPort | quote }}
-            {{- if .Values.gpu.enabled }}
+              value: {{ $cfg.ssh.wsPort | quote }}
+            {{- if $cfg.gpu.enabled }}
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "all"
             {{- else }}
@@ -107,73 +131,76 @@ spec:
             {{- end }}
           ports:
             - name: selkies
-              containerPort: {{ .Values.selkies.port }}
+              containerPort: {{ $cfg.selkies.port }}
               protocol: TCP
-            {{- if gt (int .Values.selkies.udpMuxPort) 0 }}
+            {{- if gt (int $cfg.selkies.udpMuxPort) 0 }}
             - name: udp-mux
-              containerPort: {{ .Values.selkies.udpMuxPort }}
-              hostPort: {{ .Values.selkies.udpMuxPort }}
+              containerPort: {{ $cfg.selkies.udpMuxPort }}
+              hostPort: {{ $cfg.selkies.udpMuxPort }}
               protocol: UDP
             {{- end }}
-            {{- if .Values.xrdp.enabled }}
+            {{- if $cfg.xrdp.enabled }}
             - name: xrdp
-              containerPort: {{ .Values.xrdp.port }}
+              containerPort: {{ $cfg.xrdp.port }}
+              protocol: TCP
+            - name: rdp-ws
+              containerPort: {{ $cfg.xrdp.wsPort }}
               protocol: TCP
             {{- end }}
-            {{- if .Values.ssh.enabled }}
+            {{- if $cfg.ssh.enabled }}
             - name: ssh
-              containerPort: {{ .Values.ssh.port }}
+              containerPort: {{ $cfg.ssh.port }}
               protocol: TCP
             - name: ssh-ws
-              containerPort: {{ .Values.ssh.wsPort }}
+              containerPort: {{ $cfg.ssh.wsPort }}
               protocol: TCP
             {{- end }}
           livenessProbe:
             httpGet:
-              path: /api/health
+              path: {{ $healthPath }}
               port: selkies
             initialDelaySeconds: 30
             periodSeconds: 15
           readinessProbe:
             httpGet:
-              path: /api/health
+              path: {{ $healthPath }}
               port: selkies
             initialDelaySeconds: 10
             periodSeconds: 10
           resources:
             requests:
-              cpu: {{ .Values.resources.requests.cpu | quote }}
-              memory: {{ .Values.resources.requests.memory | quote }}
-              {{- if .Values.gpu.enabled }}
-              {{ .Values.gpu.resourceName }}: {{ .Values.gpu.count }}
+              cpu: {{ $cfg.resources.requests.cpu | quote }}
+              memory: {{ $cfg.resources.requests.memory | quote }}
+              {{- if $cfg.gpu.enabled }}
+              {{ $cfg.gpu.resourceName }}: {{ $cfg.gpu.count }}
               {{- end }}
             limits:
-              cpu: {{ .Values.resources.limits.cpu | quote }}
-              memory: {{ .Values.resources.limits.memory | quote }}
-              {{- if .Values.gpu.enabled }}
-              {{ .Values.gpu.resourceName }}: {{ .Values.gpu.count }}
+              cpu: {{ $cfg.resources.limits.cpu | quote }}
+              memory: {{ $cfg.resources.limits.memory | quote }}
+              {{- if $cfg.gpu.enabled }}
+              {{ $cfg.gpu.resourceName }}: {{ $cfg.gpu.count }}
               {{- end }}
           volumeMounts:
             - name: dshm
               mountPath: /dev/shm
-            {{- if .Values.storage.personalPvc.enabled }}
+            {{- if $cfg.storage.personalPvc.enabled }}
             - name: personal-data
               mountPath: /home/ubuntu
             {{- end }}
-            {{- if .Values.storage.sharedIsaacPvc.enabled }}
+            {{- if $cfg.storage.sharedIsaacPvc.enabled }}
             - name: shared-isaac
               mountPath: /opt/isaac-sim
               readOnly: true
             {{- end }}
-            {{- if .Values.storage.sharedIsaacAssetsPvc.enabled }}
+            {{- if $cfg.storage.sharedIsaacAssetsPvc.enabled }}
             - name: shared-isaac-assets
               mountPath: /opt/isaac-sim-assets
               readOnly: true
             {{- end }}
-            {{- if .Values.rootlessDocker.enabled }}
+            {{- if $cfg.rootlessDocker.enabled }}
             - name: containers-storage
               mountPath: /home/ubuntu/.local/share/containers
-            {{- if .Values.rootlessDocker.mountTun }}
+            {{- if $cfg.rootlessDocker.mountTun }}
             - name: dev-tun
               mountPath: /dev/net/tun
             {{- end }}
@@ -182,30 +209,31 @@ spec:
         - name: dshm
           emptyDir:
             medium: Memory
-            sizeLimit: {{ .Values.shmSizeLimit }}
-        {{- if .Values.storage.personalPvc.enabled }}
+            sizeLimit: {{ $cfg.shmSizeLimit }}
+        {{- if $cfg.storage.personalPvc.enabled }}
         - name: personal-data
           persistentVolumeClaim:
-            claimName: {{ .Values.storage.personalPvc.existingClaim | default (printf "%s-personal" $fullName) }}
+            claimName: {{ $cfg.storage.personalPvc.existingClaim | default (printf "%s-personal" $fullName) }}
         {{- end }}
-        {{- if .Values.storage.sharedIsaacPvc.enabled }}
+        {{- if $cfg.storage.sharedIsaacPvc.enabled }}
         - name: shared-isaac
           persistentVolumeClaim:
-            claimName: {{ .Values.storage.sharedIsaacPvc.existingClaim | default (printf "%s-isaac" $fullName) }}
+            claimName: {{ $cfg.storage.sharedIsaacPvc.existingClaim | default (printf "%s-isaac" $fullName) }}
         {{- end }}
-        {{- if .Values.storage.sharedIsaacAssetsPvc.enabled }}
+        {{- if $cfg.storage.sharedIsaacAssetsPvc.enabled }}
         - name: shared-isaac-assets
           persistentVolumeClaim:
-            claimName: {{ .Values.storage.sharedIsaacAssetsPvc.existingClaim | default (printf "%s-isaac-assets" $fullName) }}
+            claimName: {{ $cfg.storage.sharedIsaacAssetsPvc.existingClaim | default (printf "%s-isaac-assets" $fullName) }}
         {{- end }}
-        {{- if .Values.rootlessDocker.enabled }}
+        {{- if $cfg.rootlessDocker.enabled }}
         - name: containers-storage
           persistentVolumeClaim:
             claimName: {{ $fullName }}-containers
-        {{- if .Values.rootlessDocker.mountTun }}
+        {{- if $cfg.rootlessDocker.mountTun }}
         - name: dev-tun
           hostPath:
             path: /dev/net/tun
             type: CharDevice
         {{- end }}
         {{- end }}
+{{- end }}

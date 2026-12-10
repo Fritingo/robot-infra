@@ -40,5 +40,38 @@ check_profile "cpu-websockets" \
 check_profile "isaac-pvcs" \
   --set storage.sharedIsaacPvc.enabled=true \
   --set storage.sharedIsaacAssetsPvc.enabled=true
+check_profile "multi-user-subdomain" \
+  --set users.alice.user.rosDomainId=1 \
+  --set users.bob.user.rosDomainId=2 \
+  --set users.bob.gpu.enabled=false
+check_profile "multi-user-subfolder" \
+  --set ingress.routingMode=subfolder \
+  --set users.alice.user.rosDomainId=1 \
+  --set users.bob.user.rosDomainId=2
+
+audit_manifest() {
+  local file="$1"
+  local expected_ns="$2"
+  echo "=== Auditing manifest: $file ==="
+  if [ ! -f "$file" ]; then
+    echo "FAIL [$file]: missing manifest file"
+    exit 1
+  fi
+  if grep -qE '^kind: (ClusterRole|ClusterRoleBinding|Namespace|PersistentVolume|StorageClass|CustomResourceDefinition|Node|IngressClass)$' "$file"; then
+    echo "FAIL [$file]: Found cluster-scoped resource!"
+    exit 1
+  fi
+  local kind_count ns_count
+  kind_count=$(grep -c '^kind:' "$file" || true)
+  ns_count=$(grep -c "^  namespace: ${expected_ns}$" "$file" || true)
+  if [ "$kind_count" -eq 0 ] || [ "$kind_count" -ne "$ns_count" ]; then
+    echo "FAIL [$file]: kind count ($kind_count) != namespace '$expected_ns' count ($ns_count)"
+    exit 1
+  fi
+  echo "PASS [$file]: $kind_count resources, all scoped to $expected_ns, 0 cluster-scoped"
+}
+
+audit_manifest "examples/manifests/user1.yaml" "robot-dev"
+audit_manifest "examples/manifests/user2.yaml" "robot-dev"
 
 echo "All Helm scope checks passed!"

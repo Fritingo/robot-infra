@@ -25,6 +25,8 @@ selkies:
 xrdp:
   enabled: true
   port: 3389
+  wsPort: 3390
+  ingressPath: /rdp
 
 ssh:
   enabled: true
@@ -71,7 +73,10 @@ rootlessDocker:
 ingress:
   enabled: true
   className: ""
-  host: selkies.local
+  routingMode: subdomain
+  baseDomain: robot.local
+  host: ""
+  proxyBodySize: "4g"
   annotations: {}
   tls:
     enabled: false
@@ -107,3 +112,14 @@ containerSecurityContext:
       - DAC_OVERRIDE
       - FOWNER
       - AUDIT_WRITE
+
+# Multi-user overrides (when non-empty, renders one isolated stack per user).
+# Each key is the user name and merges onto the global defaults above.
+# Example:
+# users:
+#   user1:
+#     user:
+#       rosDomainId: 1
+#     gpu:
+#       resourceName: nvidia.com/mig-1g.24gb.gfx
+users: {}

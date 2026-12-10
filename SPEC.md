@@ -20,20 +20,15 @@
 | `user.auth` | `username`, `password`, `existingSecret` | `developer`, `changeme`, `""` | Basic auth credentials or pre-existing Secret |
 | `image` | `repository`, `tag` | `docker.io/fritingo/robot-infra`, `minimal` | Unified container image |
 | `selkies` | `port`, `mode`, `udpMuxPort` | `8080`, `webrtc`, `0` | Selkies streaming transport and port |
-| `xrdp` | `enabled`, `port` | `true`, `3389` | Optional XRDP server |
+| `xrdp` | `enabled`, `port`, `wsPort`, `ingressPath` | `true`, `3389`, `3390`, `/rdp` | Optional XRDP server and WebSocket proxy |
 | `ssh` | `enabled`, `port`, `wsPort`, `ingressPath` | `true`, `2222`, `2223`, `/ssh` | OpenSSH and WebSocket SSH proxy |
 | `gpu` | `enabled`, `resourceName`, `count` | `true`, `nvidia.com/gpu`, `1` | GPU resource request/limit and `nodeSelector` |
 | `storage` | `personalPvc`, `sharedIsaacPvc`, `sharedIsaacAssetsPvc` | `personalPvc` enabled (`30Gi`) | Home directory and optional shared Isaac Sim PVCs |
 | `rootlessDocker` | `enabled`, `mountTun`, `storage` | `false`, `true`, `20Gi` | Rootless Podman/Docker with custom seccomp profile |
-| `ingress` | `enabled`, `host`, `tls` | `true`, `selkies.local`, `false` | HTTP/WebSocket ingress routing |
+| `ingress` | `enabled`, `routingMode`, `baseDomain`, `host`, `proxyBodySize`, `tls` | `true`, `subdomain`, `robot.local`, `""`, `4g`, `false` | HTTP/WebSocket ingress routing (`subdomain` or `subfolder`) |
+| `users` | `users.<name>` | `{}` | Multi-user overrides merged onto global defaults |
 | `shmSizeLimit` | `shmSizeLimit` | `8Gi` | `/dev/shm` memory-backed `emptyDir` limit |
 
 ## Verification
 
-`scripts/verify-helm-scope.sh` runs `helm lint` and `helm template` across 4 profiles:
-1. `default-gpu`
-2. `mig-rootless-docker`
-3. `cpu-websockets`
-4. `isaac-pvcs`
-
-It asserts 0 cluster-scoped kinds and 100% `metadata.namespace` match.
+`scripts/verify-helm-scope.sh` runs `helm lint`, `helm template` across 6 profiles (`default-gpu`, `mig-rootless-docker`, `cpu-websockets`, `isaac-pvcs`, `multi-user-subdomain`, `multi-user-subfolder`), and audits `examples/manifests/user1.yaml` and `examples/manifests/user2.yaml`. It asserts 0 cluster-scoped kinds and 100% `metadata.namespace` match.
