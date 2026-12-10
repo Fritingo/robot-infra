@@ -31,8 +31,8 @@ cat selkies-v8_* | base64 -d > robot-infra-selkies-v8.tar
 sha256sum robot-infra-selkies-v8.tar
 docker load -i robot-infra-selkies-v8.tar
 ```
-- `fritingo/robot-infra:selkies-v8_00..02`（共 `<填入發佈後>` 個分塊，完整 tar SHA256：`<填入發佈後 SHA256>`）
-- `fritingo/robot-infra:egl-v8_00..07`（共 `<填入發佈後>` 個分塊，完整 tar SHA256：`<填入發佈後 SHA256>`）
+- `fritingo/robot-infra:selkies-v8_00..02`（共 `3` 個分塊，完整 tar SHA256：`3c4ea1ee1d46a83daf391a23698ed866506b228cbc532b9bba6bd05ed8aa0c56`）
+- `fritingo/robot-infra:egl-v8_00..07`（共 `8` 個分塊，完整 tar SHA256：`d0109f82f37029c60cc9080fa53e2a7e00a68fc65db7375519665552f73ea04a`）
 
 ---
 
