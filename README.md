@@ -1,20 +1,28 @@
 # robot-infra
 
-Minimal, single-image, single-namespace Kubernetes environment for GPU-accelerated ROS 2 and Isaac Sim remote desktops.
+單一映像檔、單一 Namespace 的 Kubernetes GPU 遙控桌面環境，專為 ROS 2、Blender 與 Isaac Sim 開發設計。
 
-## Architecture
+## 核心架構與原則
 
-- **Single Container Image**: `docker.io/fritingo/robot-infra:minimal`
-  - **Remote Desktop & Access**: Selkies 2.3.0 (WebRTC / WebSockets on port `8080`), XRDP (`3389`), OpenSSH (`2222`), and SSH-over-WebSocket (`2223` via `/ssh`)
-  - **Robotics & Simulation**: ROS 2 Jazzy (default FastDDS `rmw_fastrtps_cpp`), Blender 4.5 LTS + MCP, Node.js 22 LTS + `npm`/`npx`, MIG + Isaac Sim 6.2 support
-  - **Containers**: Rootless Docker (`docker`/`mig-podman`, `rootlessDocker.enabled=true`)
-- **Single Helm Chart**: [`charts/robot-infra`](charts/robot-infra/Chart.yaml)
-  - 100% namespace-scoped (0 cluster-scoped resources, 0 sidecars)
-  - Supports full NVIDIA GPUs, NVIDIA MIG slices, or CPU-only mode
+- **單一容器映像檔 (`docker.io/fritingo/robot-infra:minimal`)**：整合桌面串流、開發工具與容器執行環境，零 Sidecar。
+- **單一 Namespace Helm Chart (`charts/robot-infra`)**：100% Namespace-scoped（零 Cluster-scoped 資源），支援全卡 GPU、NVIDIA MIG 或純 CPU 模式。
+- **ROS 2 預設 FastDDS**：採用 `rmw_fastrtps_cpp` 搭配 `127.0.0.1` UDPv4 本機通訊，無需額外 Zenoh 代理。
+- **單一 Ingress 入口**：透過 WebSocket 同時暴露 `/`（Selkies 桌面）、`/ssh`（OpenSSH）與 `/rdp`（XRDP）。
 
-## Quick Start
+## 核心功能一覽
 
-### 0. Run Locally with Docker (GPU)
+| 模組 | 技術與預設配置 | 說明 |
+| :--- | :--- | :--- |
+| 遙控桌面 | Selkies 2.3.0 (`8080`) / XRDP (`3389`) | 支援 WebRTC / WebSockets 與 Wayland，Ingress 暴露 `/` 與 `/rdp` |
+| 遠端連線 | OpenSSH (`2222`) / WS Proxy (`2223`) | 支援直連與 Ingress `/ssh` WebSocket 通道 |
+| 機器人開發 | ROS 2 Jazzy (`rmw_fastrtps_cpp`) | 預設 FastDDS `127.0.0.1` UDPv4，開箱即用 |
+| 3D 與模擬 | Blender 4.5 LTS + MCP、Isaac Sim 6.2 | 支援 USD 匯出、`launch-isaac-sim` 與 ROS 2 Bridge |
+| 容器執行 | Rootless Docker (`mig-podman`) | 支援 GPU / `nvidia-smi` 穿透與無 Volume 自動 `vfs` 降級 |
+| 多用戶與儲存 | `users.<name>`、By-User PVC | 支援 Subdomain / Subfolder 路由與獨立 / 共享 PVC |
+
+## 快速開始
+
+### 1. 本機 Docker (GPU)
 
 ```bash
 docker run -d --name robot-infra \
@@ -27,7 +35,7 @@ docker run -d --name robot-infra \
   docker.io/fritingo/robot-infra:minimal
 ```
 
-### 1. Deploy with Helm (Default GPU)
+### 2. Helm 單用戶部署 (GPU)
 
 ```bash
 helm upgrade --install robot-infra charts/robot-infra \
@@ -35,70 +43,17 @@ helm upgrade --install robot-infra charts/robot-infra \
   --set user.auth.password="your-secure-password"
 ```
 
-### 2. CPU-Only + WebSockets Mode
+### 3. Helm 多用戶部署
 
 ```bash
 helm upgrade --install robot-infra charts/robot-infra \
   --namespace robot-dev --create-namespace \
-  --set gpu.enabled=false \
-  --set selkies.mode=websockets
+  -f examples/users/user1.yaml -f examples/users/user2.yaml
 ```
 
-### 3. NVIDIA MIG + Rootless Containers
+## 詳細操作指南
 
-See [`charts/robot-infra/examples/mig-parted-config.yaml`](charts/robot-infra/examples/mig-parted-config.yaml) for MIG partitioning.
-
-```bash
-helm upgrade --install robot-infra charts/robot-infra \
-  --namespace robot-dev --create-namespace \
-  --set gpu.resourceName=nvidia.com/mig-1g.5gb \
-  --set rootlessDocker.enabled=true
-```
-
-### 4. Shared Isaac Sim PVCs
-
-```bash
-helm upgrade --install robot-infra charts/robot-infra \
-  --namespace robot-dev --create-namespace \
-  --set storage.sharedIsaacPvc.enabled=true \
-  --set storage.sharedIsaacAssetsPvc.enabled=true
-```
-
-## Multi-User Deployment
-
-Deploy multiple isolated users in a single Helm release via `users.<name>` overrides (with `subdomain` or `subfolder` ingress routing):
-
-```bash
-helm upgrade --install robot-infra charts/robot-infra \
-  --namespace robot-dev --create-namespace \
-  --set users.user1.user.rosDomainId=1 \
-  --set users.user2.user.rosDomainId=2 \
-  --set users.user2.gpu.enabled=false
-```
-
-Or render and apply the pre-configured per-user manifests (`examples/users/user1.yaml`, `examples/users/user2.yaml`):
-
-```bash
-bash scripts/render-users.sh robot-dev
-kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml
-```
-
-## Accessing the Desktop
-
-- **Selkies (`/`)**: Open `http://<user>.robot.local/` (subdomain) or `http://robot.local/<user>/` (subfolder).
-- **SSH (`/ssh`)**: Connect over WebSocket using `websocat`:
-  ```bash
-  ssh -o ProxyCommand="websocat -b ws://user1.robot.local/ssh" user1@localhost
-  ```
-- **RDP (`/rdp`)**: Tunnel XRDP over WebSocket using `websocat` and connect your RDP client to `localhost:13389`:
-  ```bash
-  websocat -b tcp-listen:127.0.0.1:13389 ws://user1.robot.local/rdp
-  ```
-
-## Verification
-
-Validate chart linting and namespace-scoping across all 4 deployment profiles:
-
-```bash
-bash scripts/verify-helm-scope.sh
-```
+- [Selkies 桌面、XRDP 與 SSH 連線指南](doc/selkies-rdp-ssh.md)
+- [ROS 2 FastDDS 與 Rootless Docker 指南](doc/ros2-rootless-docker.md)
+- [Blender 4.5 LTS 與 Isaac Sim 6.2 指南](doc/blender-isaac-sim.md)
+- [Helm 多用戶部署與 By-User PVC 指南](doc/helm-multiuser-pvc.md)
