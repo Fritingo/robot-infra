@@ -1,0 +1,27 @@
+user:
+  name: user1
+  rosDomainId: 1
+  auth:
+    username: user1
+    password: user1-changeme
+
+gpu:
+  enabled: true
+  resourceName: nvidia.com/mig-1g.24gb.gfx
+  count: 1
+
+resources:
+  requests:
+    cpu: "4"
+    memory: "8Gi"
+  limits:
+    cpu: "8"
+    memory: "16Gi"
+
+rootlessDocker:
+  enabled: true
+
+storage:
+  sharedIsaacPvc:
+    enabled: true
+    existingClaim: shared-isaac-sim-pvc

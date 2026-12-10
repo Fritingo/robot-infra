@@ -1,40 +1,101 @@
-{{- if .Values.ingress.enabled }}
-{{- $fullName := include "robot-infra.fullname" . -}}
+{{- $root := . -}}
+{{- $base := omit .Values "users" -}}
+{{- $users := dict -}}
+{{- if gt (len .Values.users) 0 -}}
+{{- $users = .Values.users -}}
+{{- else -}}
+{{- $_ := set $users .Values.user.name dict -}}
+{{- end -}}
+{{- range $userName := keys $users | sortAlpha }}
+{{- $u := index $users $userName -}}
+{{- $cfg := mergeOverwrite (deepCopy $base) (deepCopy ($u | default dict)) -}}
+{{- if $cfg.ingress.enabled }}
+{{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
+{{- $fullName := include "robot-infra.userFullname" $ctx -}}
+{{- $mode := $cfg.ingress.routingMode | default "subdomain" -}}
+{{- $host := $cfg.ingress.host | default (printf "%s.%s" $userName $cfg.ingress.baseDomain) -}}
+{{- if eq $mode "subfolder" -}}
+{{- $host = $cfg.ingress.host | default $cfg.ingress.baseDomain -}}
+{{- end -}}
+{{- $defaultAnnotations := dict
+  "nginx.ingress.kubernetes.io/proxy-read-timeout" "3600"
+  "nginx.ingress.kubernetes.io/proxy-send-timeout" "3600"
+  "nginx.ingress.kubernetes.io/proxy-http-version" "1.1"
+  "nginx.ingress.kubernetes.io/proxy-buffering" "off"
+  "nginx.ingress.kubernetes.io/proxy-request-buffering" "off"
+  "nginx.ingress.kubernetes.io/proxy-body-size" ($cfg.ingress.proxyBodySize | default "4g")
+-}}
+{{- $annotations := mergeOverwrite $defaultAnnotations (deepCopy ($cfg.ingress.annotations | default dict)) -}}
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ $fullName }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $root.Release.Namespace }}
   labels:
-    {{- include "robot-infra.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+    {{- include "robot-infra.userLabels" $ctx | nindent 4 }}
   annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    {{- toYaml $annotations | nindent 4 }}
 spec:
-  {{- if .Values.ingress.className }}
-  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- if $cfg.ingress.className }}
+  ingressClassName: {{ $cfg.ingress.className | quote }}
   {{- end }}
-  {{- if .Values.ingress.tls.enabled }}
+  {{- if $cfg.ingress.tls.enabled }}
   tls:
     - hosts:
-        - {{ .Values.ingress.host | quote }}
-      {{- if .Values.ingress.tls.secretName }}
-      secretName: {{ .Values.ingress.tls.secretName | quote }}
+        - {{ $host | quote }}
+      {{- if $cfg.ingress.tls.secretName }}
+      secretName: {{ $cfg.ingress.tls.secretName | quote }}
       {{- end }}
   {{- end }}
   rules:
-    - host: {{ .Values.ingress.host | quote }}
+    - host: {{ $host | quote }}
       http:
         paths:
-          {{- if .Values.ssh.enabled }}
-          - path: {{ .Values.ssh.ingressPath }}
+          {{- if eq $mode "subfolder" }}
+          {{- if $cfg.ssh.enabled }}
+          - path: {{ printf "/%s%s" $userName $cfg.ssh.ingressPath }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  number: {{ $cfg.ssh.wsPort }}
+          {{- end }}
+          {{- if $cfg.xrdp.enabled }}
+          - path: {{ printf "/%s%s" $userName $cfg.xrdp.ingressPath }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  number: {{ $cfg.xrdp.wsPort }}
+          {{- end }}
+          - path: {{ printf "/%s" $userName }}
             pathType: Prefix
             backend:
               service:
                 name: {{ $fullName }}
                 port:
-                  number: {{ .Values.ssh.wsPort }}
+                  number: {{ $cfg.selkies.port }}
+          {{- else }}
+          {{- if $cfg.ssh.enabled }}
+          - path: {{ $cfg.ssh.ingressPath }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  number: {{ $cfg.ssh.wsPort }}
+          {{- end }}
+          {{- if $cfg.xrdp.enabled }}
+          - path: {{ $cfg.xrdp.ingressPath }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  number: {{ $cfg.xrdp.wsPort }}
           {{- end }}
           - path: /
             pathType: Prefix
@@ -42,5 +103,7 @@ spec:
               service:
                 name: {{ $fullName }}
                 port:
-                  number: {{ .Values.selkies.port }}
+                  number: {{ $cfg.selkies.port }}
+          {{- end }}
+{{- end }}
 {{- end }}

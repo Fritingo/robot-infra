@@ -64,11 +64,36 @@ helm upgrade --install robot-infra charts/robot-infra \
   --set storage.sharedIsaacAssetsPvc.enabled=true
 ```
 
+## Multi-User Deployment
+
+Deploy multiple isolated users in a single Helm release via `users.<name>` overrides (with `subdomain` or `subfolder` ingress routing):
+
+```bash
+helm upgrade --install robot-infra charts/robot-infra \
+  --namespace robot-dev --create-namespace \
+  --set users.user1.user.rosDomainId=1 \
+  --set users.user2.user.rosDomainId=2 \
+  --set users.user2.gpu.enabled=false
+```
+
+Or render and apply the pre-configured per-user manifests (`examples/users/user1.yaml`, `examples/users/user2.yaml`):
+
+```bash
+bash scripts/render-users.sh robot-dev
+kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml
+```
+
 ## Accessing the Desktop
 
-- **WebRTC / WebSockets**: Open `http://<ingress-host>/` (default `selkies.local`) or port-forward `8080`.
-- **SSH**: Connect via port `2222` or WebSocket path `/ssh` on port `2223`.
-- **XRDP**: Connect via RDP client to port `3389`.
+- **Selkies (`/`)**: Open `http://<user>.robot.local/` (subdomain) or `http://robot.local/<user>/` (subfolder).
+- **SSH (`/ssh`)**: Connect over WebSocket using `websocat`:
+  ```bash
+  ssh -o ProxyCommand="websocat -b ws://user1.robot.local/ssh" user1@localhost
+  ```
+- **RDP (`/rdp`)**: Tunnel XRDP over WebSocket using `websocat` and connect your RDP client to `localhost:13389`:
+  ```bash
+  websocat -b tcp-listen:127.0.0.1:13389 ws://user1.robot.local/rdp
+  ```
 
 ## Verification
 

@@ -1,77 +1,91 @@
-{{- $fullName := include "robot-infra.fullname" . -}}
-{{- $labels := include "robot-infra.labels" . -}}
-{{- if and .Values.storage.personalPvc.enabled (not .Values.storage.personalPvc.existingClaim) }}
+{{- $root := . -}}
+{{- $base := omit .Values "users" -}}
+{{- $users := dict -}}
+{{- if gt (len .Values.users) 0 -}}
+{{- $users = .Values.users -}}
+{{- else -}}
+{{- $_ := set $users .Values.user.name dict -}}
+{{- end -}}
+{{- range $userName := keys $users | sortAlpha }}
+{{- $u := index $users $userName -}}
+{{- $cfg := mergeOverwrite (deepCopy $base) (deepCopy ($u | default dict)) -}}
+{{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
+{{- $fullName := include "robot-infra.userFullname" $ctx -}}
+{{- $labels := include "robot-infra.userLabels" $ctx -}}
+{{- if and $cfg.storage.personalPvc.enabled (not $cfg.storage.personalPvc.existingClaim) }}
+---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ $fullName }}-personal
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $root.Release.Namespace }}
   labels:
     {{- $labels | nindent 4 }}
 spec:
   accessModes:
-    - {{ .Values.storage.personalPvc.accessMode }}
-  {{- if .Values.storage.personalPvc.storageClassName }}
-  storageClassName: {{ .Values.storage.personalPvc.storageClassName | quote }}
+    - {{ $cfg.storage.personalPvc.accessMode }}
+  {{- if $cfg.storage.personalPvc.storageClassName }}
+  storageClassName: {{ $cfg.storage.personalPvc.storageClassName | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ .Values.storage.personalPvc.size }}
+      storage: {{ $cfg.storage.personalPvc.size }}
 {{- end }}
-{{- if and .Values.storage.sharedIsaacPvc.enabled (not .Values.storage.sharedIsaacPvc.existingClaim) }}
+{{- if and $cfg.storage.sharedIsaacPvc.enabled (not $cfg.storage.sharedIsaacPvc.existingClaim) }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ $fullName }}-isaac
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $root.Release.Namespace }}
   labels:
     {{- $labels | nindent 4 }}
 spec:
   accessModes:
-    - {{ .Values.storage.sharedIsaacPvc.accessMode }}
-  {{- if .Values.storage.sharedIsaacPvc.storageClassName }}
-  storageClassName: {{ .Values.storage.sharedIsaacPvc.storageClassName | quote }}
+    - {{ $cfg.storage.sharedIsaacPvc.accessMode }}
+  {{- if $cfg.storage.sharedIsaacPvc.storageClassName }}
+  storageClassName: {{ $cfg.storage.sharedIsaacPvc.storageClassName | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ .Values.storage.sharedIsaacPvc.size }}
+      storage: {{ $cfg.storage.sharedIsaacPvc.size }}
 {{- end }}
-{{- if and .Values.storage.sharedIsaacAssetsPvc.enabled (not .Values.storage.sharedIsaacAssetsPvc.existingClaim) }}
+{{- if and $cfg.storage.sharedIsaacAssetsPvc.enabled (not $cfg.storage.sharedIsaacAssetsPvc.existingClaim) }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ $fullName }}-isaac-assets
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $root.Release.Namespace }}
   labels:
     {{- $labels | nindent 4 }}
 spec:
   accessModes:
-    - {{ .Values.storage.sharedIsaacAssetsPvc.accessMode }}
-  {{- if .Values.storage.sharedIsaacAssetsPvc.storageClassName }}
-  storageClassName: {{ .Values.storage.sharedIsaacAssetsPvc.storageClassName | quote }}
+    - {{ $cfg.storage.sharedIsaacAssetsPvc.accessMode }}
+  {{- if $cfg.storage.sharedIsaacAssetsPvc.storageClassName }}
+  storageClassName: {{ $cfg.storage.sharedIsaacAssetsPvc.storageClassName | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ .Values.storage.sharedIsaacAssetsPvc.size }}
+      storage: {{ $cfg.storage.sharedIsaacAssetsPvc.size }}
 {{- end }}
-{{- if .Values.rootlessDocker.enabled }}
+{{- if $cfg.rootlessDocker.enabled }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ $fullName }}-containers
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $root.Release.Namespace }}
   labels:
     {{- $labels | nindent 4 }}
 spec:
   accessModes:
     - ReadWriteOnce
-  {{- if .Values.rootlessDocker.storage.storageClassName }}
-  storageClassName: {{ .Values.rootlessDocker.storage.storageClassName | quote }}
+  {{- if $cfg.rootlessDocker.storage.storageClassName }}
+  storageClassName: {{ $cfg.rootlessDocker.storage.storageClassName | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ .Values.rootlessDocker.storage.size }}
+      storage: {{ $cfg.rootlessDocker.storage.size }}
+{{- end }}
 {{- end }}

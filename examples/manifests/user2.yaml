@@ -1,0 +1,279 @@
+---
+# Source: robot-infra/templates/secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: robot-infra-user2-auth
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "user2"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+type: Opaque
+stringData:
+  username: "user2"
+  password: "user2-changeme"
+---
+# Source: robot-infra/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: robot-infra-user2-personal
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "user2"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 30Gi
+---
+# Source: robot-infra/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: robot-infra-user2
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "user2"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/user: "user2"
+  ports:
+    - name: selkies
+      port: 8080
+      targetPort: selkies
+      protocol: TCP
+    - name: xrdp
+      port: 3389
+      targetPort: xrdp
+      protocol: TCP
+    - name: rdp-ws
+      port: 3390
+      targetPort: rdp-ws
+      protocol: TCP
+    - name: ssh
+      port: 2222
+      targetPort: ssh
+      protocol: TCP
+    - name: ssh-ws
+      port: 2223
+      targetPort: ssh-ws
+      protocol: TCP
+---
+# Source: robot-infra/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robot-infra-user2
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "user2"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: robot-infra
+      app.kubernetes.io/instance: robot-infra
+      app.kubernetes.io/user: "user2"
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: robot-infra
+        app.kubernetes.io/instance: robot-infra
+        app.kubernetes.io/user: "user2"
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: robot-infra
+          image: "docker.io/fritingo/robot-infra:minimal"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: true
+            capabilities:
+              add:
+              - SETUID
+              - SETGID
+              - CHOWN
+              - DAC_OVERRIDE
+              - FOWNER
+              - AUDIT_WRITE
+              drop:
+              - ALL
+            privileged: false
+          env:
+            - name: TZ
+              value: "UTC"
+            - name: USER_NAME
+              value: "user2"
+            - name: ROS_DOMAIN_ID
+              value: "2"
+            - name: SELKIES_BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-user2-auth
+                  key: username
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-user2-auth
+                  key: password
+            - name: PASSWD
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-user2-auth
+                  key: password
+            - name: SELKIES_PORT
+              value: "8080"
+            - name: SELKIES_MODE
+              value: "websockets"
+            - name: SELKIES_WEBRTC_UDP_MUX_PORT
+              value: "0"
+            - name: SELKIES_WAYLAND
+              value: "false"
+            - name: SELKIES_FRAMERATE
+              value: "30"
+            - name: SELKIES_VIDEO_BITRATE
+              value: "4000"
+            - name: SELKIES_ENABLE_BASIC_AUTH
+              value: "true"
+            - name: XRDP_ENABLED
+              value: "true"
+            - name: XRDP_PORT
+              value: "3389"
+            - name: XRDP_WS_PORT
+              value: "3390"
+            - name: SSH_ENABLED
+              value: "true"
+            - name: SSH_PORT
+              value: "2222"
+            - name: SSH_WS_PORT
+              value: "2223"
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: ""
+            - name: SELKIES_USE_CPU
+              value: "true"
+          ports:
+            - name: selkies
+              containerPort: 8080
+              protocol: TCP
+            - name: xrdp
+              containerPort: 3389
+              protocol: TCP
+            - name: rdp-ws
+              containerPort: 3390
+              protocol: TCP
+            - name: ssh
+              containerPort: 2222
+              protocol: TCP
+            - name: ssh-ws
+              containerPort: 2223
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+            - name: personal-data
+              mountPath: /home/ubuntu
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+        - name: personal-data
+          persistentVolumeClaim:
+            claimName: robot-infra-user2-personal
+---
+# Source: robot-infra/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: robot-infra-user2
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "user2"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 4g
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  rules:
+    - host: "user2.robot.local"
+      http:
+        paths:
+          - path: /ssh
+            pathType: Exact
+            backend:
+              service:
+                name: robot-infra-user2
+                port:
+                  number: 2223
+          - path: /rdp
+            pathType: Exact
+            backend:
+              service:
+                name: robot-infra-user2
+                port:
+                  number: 3390
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: robot-infra-user2
+                port:
+                  number: 8080
