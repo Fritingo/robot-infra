@@ -8,55 +8,22 @@ shopt -s nullglob
 # 環境變數控制開關：
 #   MIG_PODMAN_NO_GPU=1       關閉 MIG GPU 裝置與驅動庫直通
 #   MIG_PODMAN_NO_X11=1       關閉 X11 畫面直通（適合純無頭訓練/批次任務）
-#   MIG_PODMAN_ZENOH=auto     auto(預設,有設定就透傳；image 為 ROS_DISTRO=jazzy 時注入 overlay) | 1(強制啟用 rmw_zenoh_cpp) | 0(關閉)
-#   MIG_PODMAN_ZENOH_FORCE=1  略過 overlay ABI 防護。預設僅當目標 image 同時滿足
-#                             ROS_DISTRO=jazzy 且 /etc/os-release VERSION_CODENAME=noble(或 VERSION_ID=24.04)
-#                             才掛載 /opt/robot-infra/zenoh-overlay/jazzy 並設 AMENT_PREFIX_PATH/LD_LIBRARY_PATH；
-#                             不符（如 humble/jammy）時向 stderr 警告並跳過 overlay，且僅在 image 內建
-#                             librmw_zenoh_cpp.so 時才傳遞 RMW_IMPLEMENTATION/ZENOH_* 設定（best-effort）。
+#   MIG_PODMAN_SHARE_IPC=1    共享宿主管線 IPC（預設隔離並配置 2g /dev/shm）
 #   MIG_PODMAN_DRY_RUN=1      僅印出最終組裝的 podman 指令，不實際執行
 # ==============================================================================
 
 PODMAN_BIN="${PODMAN_BIN:-/usr/bin/podman}"
-
-if [[ $# -eq 0 ]]; then
-  exec "$PODMAN_BIN" --help
-fi
+[[ $# -eq 0 ]] && exec "$PODMAN_BIN" --help
 
 SUBCMD="$1"
 shift
+[[ "$SUBCMD" != "run" && "$SUBCMD" != "create" ]] && exec "$PODMAN_BIN" "$SUBCMD" "$@"
 
-# 非 run / create 子指令直接透傳給原生 podman
-if [[ "$SUBCMD" != "run" && "$SUBCMD" != "create" ]]; then
-  exec "$PODMAN_BIN" "$SUBCMD" "$@"
-fi
-
-INJECT_ARGS=()
-
-# ------------------------------------------------------------------------------
-# 1. 檢查使用者是否已自行指定 network / ipc / cgroups / ulimit / userns，避免覆寫使用者意圖
-# ------------------------------------------------------------------------------
-HAS_NET=0
-HAS_IPC=0
-HAS_CGROUPS=0
-HAS_PID=0
-HAS_SHM_SIZE=0
-HAS_ULIMIT=0
-HAS_USERNS=0
-HAS_AMENT=0
-HAS_LD_LIB=0
-TARGET_IMAGE=""
+INJECT_ARGS=(--security-opt label=disable)
+HAS_NET=0 HAS_IPC=0 HAS_CGROUPS=0 HAS_PID=0 HAS_SHM_SIZE=0 HAS_ULIMIT=0 HAS_USERNS=0
 _expect_val=0
-_expect_env=0
 for arg in "$@"; do
   if [[ "$_expect_val" -eq 1 ]]; then
-    if [[ "$_expect_env" -eq 1 ]]; then
-      case "$arg" in
-        AMENT_PREFIX_PATH|AMENT_PREFIX_PATH=*) HAS_AMENT=1 ;;
-        LD_LIBRARY_PATH|LD_LIBRARY_PATH=*)     HAS_LD_LIB=1 ;;
-      esac
-      _expect_env=0
-    fi
     _expect_val=0
     continue
   fi
@@ -69,46 +36,24 @@ for arg in "$@"; do
     --shm-size|--shm-size=*)             HAS_SHM_SIZE=1 ;;
     --ulimit|--ulimit=*)                 HAS_ULIMIT=1 ;;
     --userns|--userns=*)                 HAS_USERNS=1 ;;
-    -e|--env)
+    -e|--env|-v|--volume|-p|--publish|-w|--workdir|-u|--user|--name|--entrypoint|--hostname|-h|--device|--mount|--security-opt|--cap-add|--cap-drop|--label|-l|--env-file|--cidfile|--gpus|--runtime|--restart|--pull|--platform|--log-driver|--log-opt)
       _expect_val=1
-      _expect_env=1
-      continue
       ;;
-    --env=AMENT_PREFIX_PATH*) HAS_AMENT=1 ;;
-    --env=LD_LIBRARY_PATH*)   HAS_LD_LIB=1 ;;
   esac
-  if [[ "$arg" == -* ]]; then
-    case "$arg" in
-      -v|--volume|-p|--publish|-w|--workdir|-u|--user|--name|--entrypoint|--hostname|-h|--device|--mount|--security-opt|--cap-add|--cap-drop|--label|-l|--env-file|--cidfile|--network|--net|--ipc|--cgroups|--pid|--shm-size|--ulimit|--userns|--gpus|--runtime|--restart|--pull|--platform|--log-driver|--log-opt)
-        _expect_val=1
-        ;;
-    esac
-    continue
-  fi
-  if [[ -z "$TARGET_IMAGE" ]]; then
-    TARGET_IMAGE="$arg"
-  fi
 done
-unset _expect_val _expect_env
+unset _expect_val
 
-# 關閉標籤重貼與處理 K8s 無特權 /proc 遮罩問題
-INJECT_ARGS+=(--security-opt label=disable)
+# K8s 非特權 Pod 遮罩 /proc/* 時改用 --pid=host（僅共享當前 Pod PID namespace）
 if [[ "$HAS_PID" -eq 0 ]] && grep -qE ' /proc/(acpi|kcore|keys|scsi) ' /proc/self/mountinfo 2>/dev/null; then
-  # K8s 非特權 Pod 遮罩了 /proc/*，crun 無法建立巢狀 procfs，改用 --pid=host（僅共享當前 Pod PID namespace）
   INJECT_ARGS+=(--pid=host)
   if [[ "$HAS_CGROUPS" -eq 0 ]]; then
     INJECT_ARGS+=(--cgroups=no-conmon)
     HAS_CGROUPS=1
   fi
 fi
-if [[ "$HAS_CGROUPS" -eq 0 ]]; then
-  INJECT_ARGS+=(--cgroups=disabled)
-fi
+[[ "$HAS_CGROUPS" -eq 0 ]] && INJECT_ARGS+=(--cgroups=disabled)
+[[ "$HAS_NET" -eq 0 ]] && INJECT_ARGS+=(--network=host)
 
-# 預設共享「當前 Pod 內部」的網路；預設隔離 IPC 並給予 2g /dev/shm（除非明確設定 MIG_PODMAN_SHARE_IPC=1）
-if [[ "$HAS_NET" -eq 0 ]]; then
-  INJECT_ARGS+=(--network=host)
-fi
 if [[ "${MIG_PODMAN_SHARE_IPC:-0}" == "1" && "$HAS_IPC" -eq 0 ]]; then
   INJECT_ARGS+=(--ipc=host)
 elif [[ "$HAS_IPC" -eq 0 && "$HAS_SHM_SIZE" -eq 0 ]]; then
@@ -125,235 +70,79 @@ if [[ "$HAS_USERNS" -eq 0 ]] && grep -q "^$(id -un):" /etc/subuid 2>/dev/null; t
   INJECT_ARGS+=(--userns=nomap)
 fi
 
-# ------------------------------------------------------------------------------
-# 2. 自動直通當前 Pod 的 MIG GPU 裝置、DRM 節點與 NVIDIA 驅動函式庫
-# ------------------------------------------------------------------------------
+# GPU / MIG 裝置、驅動函式庫與 ICD 直通
 if [[ "${MIG_PODMAN_NO_GPU:-0}" != "1" ]]; then
-  # 2a. 字元裝置節點（含 Linux MIG 的 /dev/nvidia-caps/*、/dev/dri/*，以及 WSL2 本機測試的 /dev/dxg）
-  GPU_DEVS=(
-    /dev/nvidiactl
-    /dev/nvidia-uvm
-    /dev/nvidia-uvm-tools
-    /dev/nvidia-modeset
-    /dev/nvidia[0-9]*
-    /dev/nvidia-caps/*
-    /dev/dri/renderD*
-    /dev/dri/card*
-    /dev/dxg
-  )
-  for dev in "${GPU_DEVS[@]}"; do
-    if [[ -c "$dev" ]]; then
-      INJECT_ARGS+=(--device "${dev}:${dev}")
-    fi
+  for dev in /dev/nvidiactl /dev/nvidia-uvm /dev/nvidia-uvm-tools /dev/nvidia-modeset \
+             /dev/nvidia[0-9]* /dev/nvidia-caps/* /dev/dri/renderD* /dev/dri/card* /dev/dxg; do
+    [[ -c "$dev" ]] && INJECT_ARGS+=(--device "${dev}:${dev}")
   done
 
-  # 2b. NVIDIA 驅動共享函式庫（使用 -e 檢查目標存在，自動略過失效符號連結）
   LIB_DIR="/usr/lib/x86_64-linux-gnu"
   if [[ -d "$LIB_DIR" ]]; then
-    NV_LIBS=(
-      "$LIB_DIR"/libcuda.so*
-      "$LIB_DIR"/libnvidia-*.so*
-      "$LIB_DIR"/libnvcuvid.so*
-      "$LIB_DIR"/libnvoptix.so*
-      "$LIB_DIR"/libEGL_nvidia.so*
-      "$LIB_DIR"/libGLX_nvidia.so*
-      "$LIB_DIR"/libGLESv1_CM_nvidia.so*
-      "$LIB_DIR"/libGLESv2_nvidia.so*
-      "$LIB_DIR"/libvdpau_nvidia.so*
-      "$LIB_DIR"/gbm/nvidia-drm_gbm.so
-      "$LIB_DIR"/libdxcore.so*
-    )
-    for lib in "${NV_LIBS[@]}"; do
-      if [[ -e "$lib" ]]; then
-        INJECT_ARGS+=(-v "${lib}:${lib}:ro")
-      fi
+    for lib in "$LIB_DIR"/libcuda.so* "$LIB_DIR"/libnvidia-*.so* "$LIB_DIR"/libnvcuvid.so* \
+               "$LIB_DIR"/libnvoptix.so* "$LIB_DIR"/libEGL_nvidia.so* "$LIB_DIR"/libGLX_nvidia.so* \
+               "$LIB_DIR"/libGLESv1_CM_nvidia.so* "$LIB_DIR"/libGLESv2_nvidia.so* \
+               "$LIB_DIR"/libvdpau_nvidia.so* "$LIB_DIR"/gbm/nvidia-drm_gbm.so "$LIB_DIR"/libdxcore.so*; do
+      [[ -e "$lib" ]] && INJECT_ARGS+=(-v "${lib}:${lib}:ro")
     done
   fi
+  [[ -d /usr/lib/wsl ]] && INJECT_ARGS+=(-v "/usr/lib/wsl:/usr/lib/wsl:ro")
 
-  # 2b-wsl. 若位於 Windows Docker Desktop / WSL2 本機測試環境，唯讀掛載 /usr/lib/wsl（純 Linux K8s 節點無此目錄，零影響）
-  if [[ -d /usr/lib/wsl ]]; then
-    INJECT_ARGS+=(-v "/usr/lib/wsl:/usr/lib/wsl:ro")
-  fi
-
-  # 2c. nvidia-smi 與 EGL / Vulkan ICD 設定檔
-  NV_EXTRAS=(
-    /usr/bin/nvidia-smi
-    /usr/share/glvnd/egl_vendor.d/10_nvidia.json
-    /usr/share/vulkan/icd.d/nvidia_icd.json
-    /etc/vulkan/icd.d/nvidia_icd.json
-    /usr/share/vulkan/implicit_layer.d/nvidia_layers.json
-    /etc/vulkan/implicit_layer.d/nvidia_layers.json
-  )
-  for extra in "${NV_EXTRAS[@]}"; do
-    if [[ -e "$extra" ]]; then
-      INJECT_ARGS+=(-v "${extra}:${extra}:ro")
-    fi
+  for extra in /usr/bin/nvidia-smi /usr/share/glvnd/egl_vendor.d/10_nvidia.json \
+               /usr/share/vulkan/icd.d/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json \
+               /usr/share/vulkan/implicit_layer.d/nvidia_layers.json /etc/vulkan/implicit_layer.d/nvidia_layers.json; do
+    [[ -e "$extra" ]] && INJECT_ARGS+=(-v "${extra}:${extra}:ro")
   done
 
-  # 2d. 透傳 GPU / MIG 與 OpenGL 離屏渲染環境變數
   for var in NVIDIA_VISIBLE_DEVICES CUDA_VISIBLE_DEVICES NVIDIA_DRIVER_CAPABILITIES; do
-    if [[ -n "${!var:-}" ]]; then
-      INJECT_ARGS+=(-e "${var}=${!var}")
-    fi
+    [[ -n "${!var:-}" ]] && INJECT_ARGS+=(-e "${var}=${!var}")
   done
-  INJECT_ARGS+=(
-    -e "__NV_PRIME_RENDER_OFFLOAD=1"
-    -e "__GLX_VENDOR_LIBRARY_NAME=nvidia"
-  )
+  INJECT_ARGS+=(-e "__NV_PRIME_RENDER_OFFLOAD=1" -e "__GLX_VENDOR_LIBRARY_NAME=nvidia")
 fi
 
-# ------------------------------------------------------------------------------
-# 3. X11 顯示通道直通（銜接外層 Selkies Xvfb / Xorg，自動偵測 :20 或 :0）
-# ------------------------------------------------------------------------------
+# X11 顯示通道直通
 if [[ "${MIG_PODMAN_NO_X11:-0}" != "1" ]]; then
   RESOLVED_DISPLAY="${DISPLAY:-}"
   if [[ -z "$RESOLVED_DISPLAY" ]]; then
     for sock in /tmp/.X11-unix/X*; do
-      if [[ -S "$sock" ]]; then
-        RESOLVED_DISPLAY=":${sock##*X}"
-        break
-      fi
+      [[ -S "$sock" ]] && { RESOLVED_DISPLAY=":${sock##*X}"; break; }
     done
   fi
-
   if [[ -n "$RESOLVED_DISPLAY" ]]; then
     INJECT_ARGS+=(-e "DISPLAY=${RESOLVED_DISPLAY}")
-    if [[ -d /tmp/.X11-unix ]]; then
-      INJECT_ARGS+=(-v "/tmp/.X11-unix:/tmp/.X11-unix:rw")
-    fi
+    [[ -d /tmp/.X11-unix ]] && INJECT_ARGS+=(-v "/tmp/.X11-unix:/tmp/.X11-unix:rw")
     RESOLVED_XAUTH="${XAUTHORITY:-}"
     if [[ -z "$RESOLVED_XAUTH" ]]; then
       _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
-      for _xauth_candidate in \
-        "${_xdg_dir}/Xauthority" \
-        "${_xdg_dir}"/selkies-*/Xauthority \
-        /tmp/selkies-*/Xauthority; do
-        if [[ -f "$_xauth_candidate" ]]; then
-          RESOLVED_XAUTH="$_xauth_candidate"
-          break
-        fi
+      for _xauth_candidate in "${_xdg_dir}/Xauthority" "${_xdg_dir}"/selkies-*/Xauthority /tmp/selkies-*/Xauthority; do
+        [[ -f "$_xauth_candidate" ]] && { RESOLVED_XAUTH="$_xauth_candidate"; break; }
       done
       unset _xdg_dir _xauth_candidate
     fi
     if [[ -n "$RESOLVED_XAUTH" && -f "$RESOLVED_XAUTH" ]]; then
-      INJECT_ARGS+=(
-        -v "${RESOLVED_XAUTH}:/tmp/.mig-podman.xauth:ro"
-        -e "XAUTHORITY=/tmp/.mig-podman.xauth"
-      )
+      INJECT_ARGS+=(-v "${RESOLVED_XAUTH}:/tmp/.mig-podman.xauth:ro" -e "XAUTHORITY=/tmp/.mig-podman.xauth")
     fi
   fi
 fi
 
-# ------------------------------------------------------------------------------
-# 4. ROS 2 Zenoh (rmw_zenoh_cpp) 環境變數與 Jazzy Overlay 自動掛載
-# ------------------------------------------------------------------------------
-ZENOH_MODE="${MIG_PODMAN_ZENOH:-auto}"
-if [[ "$ZENOH_MODE" != "0" && "$ZENOH_MODE" != "false" ]]; then
-  # --- 4a. 決定是否注入 Overlay（ABI 防護：overlay 於 Ubuntu 24.04/noble + Jazzy 建置）---
-  WANT_OVERLAY=0
-  IMG_ROS_DISTRO=""
-  IMG_CODENAME=""
-  IMG_INSPECTED=0
-  if [[ -n "$TARGET_IMAGE" ]]; then
-    if _img_env="$("$PODMAN_BIN" image inspect "$TARGET_IMAGE" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)"; then
-      IMG_INSPECTED=1
-      IMG_ROS_DISTRO="$(printf '%s\n' "$_img_env" | sed -n 's/^ROS_DISTRO=//p' | head -n1)"
-    fi
-    unset _img_env
-  fi
-  if [[ "$ZENOH_MODE" == "1" || "$ZENOH_MODE" == "true" ]]; then
-    WANT_OVERLAY=1
-  elif [[ "$IMG_INSPECTED" -eq 1 ]]; then
-    [[ "$IMG_ROS_DISTRO" == "jazzy" ]] && WANT_OVERLAY=1
-  elif [[ -n "$TARGET_IMAGE" && "${TARGET_IMAGE,,}" == *jazzy* ]]; then
-    WANT_OVERLAY=1
-  fi
-
-  INJECT_OVERLAY=0
-  OVERLAY_SKIPPED=0
-  if [[ "$WANT_OVERLAY" -eq 1 ]]; then
-    if [[ "${MIG_PODMAN_ZENOH_FORCE:-0}" == "1" ]]; then
-      INJECT_OVERLAY=1
-      echo "[mig-podman] MIG_PODMAN_ZENOH_FORCE=1：略過 ABI 檢查，強制注入 Zenoh overlay（image: ${TARGET_IMAGE:-<unknown>}）" >&2
-    elif [[ -z "$TARGET_IMAGE" ]]; then
-      OVERLAY_SKIPPED=1
-      echo "[mig-podman][WARN] 無法判斷目標 image，無法驗證 ROS_DISTRO=jazzy 且 Ubuntu 24.04(noble)，略過 Zenoh overlay。如確定相容請設 MIG_PODMAN_ZENOH_FORCE=1。" >&2
-    else
-      _osr="$("$PODMAN_BIN" run --rm --entrypoint cat "$TARGET_IMAGE" /etc/os-release 2>/dev/null || true)"
-      IMG_CODENAME="$(printf '%s\n' "$_osr" | sed -n 's/^VERSION_CODENAME=//p' | head -n1 | tr -d '"')"
-      _vid="$(printf '%s\n' "$_osr" | sed -n 's/^VERSION_ID=//p' | head -n1 | tr -d '"')"
-      if [[ "$IMG_ROS_DISTRO" == "jazzy" && ( "$IMG_CODENAME" == "noble" || "$_vid" == "24.04" ) ]]; then
-        INJECT_OVERLAY=1
-      else
-        OVERLAY_SKIPPED=1
-        echo "[mig-podman][WARN] Zenoh overlay 僅相容 ROS_DISTRO=jazzy + Ubuntu 24.04(noble)；image ${TARGET_IMAGE} 為 ROS_DISTRO='${IMG_ROS_DISTRO:-?}' codename='${IMG_CODENAME:-?}' version_id='${_vid:-?}'，略過 overlay（不設定 AMENT_PREFIX_PATH/LD_LIBRARY_PATH）。強制注入請設 MIG_PODMAN_ZENOH_FORCE=1。" >&2
-      fi
-      unset _osr _vid
-    fi
-  fi
-
-  # --- 4b. RMW / Zenoh 設定環境變數（overlay 被跳過時，僅在 image 內建 rmw_zenoh_cpp 才傳遞，best-effort）---
-  PASS_ZENOH_ENV=1
-  if [[ "$INJECT_OVERLAY" -eq 0 && -n "$TARGET_IMAGE" && "$IMG_INSPECTED" -eq 1 ]]; then
-    if ! "$PODMAN_BIN" run --rm --entrypoint sh "$TARGET_IMAGE" -c 'find /opt/ros /usr/lib /usr/local/lib -name "librmw_zenoh_cpp.so" 2>/dev/null | grep -q .' >/dev/null 2>&1; then
-      PASS_ZENOH_ENV=0
-      echo "[mig-podman][WARN] image ${TARGET_IMAGE} 未偵測到 rmw_zenoh_cpp，不傳遞 RMW_IMPLEMENTATION/ZENOH_* 設定（容器將使用其預設 RMW）。" >&2
-    fi
-  fi
-
-  if [[ "$PASS_ZENOH_ENV" -eq 1 ]]; then
-    INJECT_ARGS+=(-e "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}")
-    INJECT_ARGS+=(-e "ROS_AUTOMATIC_DISCOVERY_RANGE=${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}")
-
-    INJECT_ARGS+=(-e "RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_zenoh_cpp}")
-
-    _zenoh_cfg="${ZENOH_SESSION_CONFIG_URI:-/etc/ros/zenoh-session.json5}"
-    if [[ -n "$_zenoh_cfg" ]]; then
-      INJECT_ARGS+=(-e "ZENOH_SESSION_CONFIG_URI=${_zenoh_cfg}")
-      if [[ -f "$_zenoh_cfg" ]]; then
-        INJECT_ARGS+=(-v "${_zenoh_cfg}:${_zenoh_cfg}:ro")
-      fi
-    fi
-    unset _zenoh_cfg
-
-    while IFS='=' read -r k _; do
-      if [[ "$k" == ZENOH_* || "$k" == "RUST_LOG" ]]; then
-        case "$k" in
-          ZENOH_SIDECAR_MANAGED|ZENOH_ROUTER_CONFIG_URI|ZENOH_SESSION_CONFIG_URI) continue ;;
-        esac
-        val="${!k}"
-        INJECT_ARGS+=(-e "${k}=${val}")
-        if [[ "$k" == *_CONFIG_URI && -f "$val" ]]; then
-          INJECT_ARGS+=(-v "${val}:${val}:ro")
-        fi
-      fi
-    done < <(env)
-  fi
-
-  _overlay_dir="${MIG_PODMAN_OVERLAY_DIR:-/opt/robot-infra/zenoh-overlay/jazzy}"
-  if [[ "$INJECT_OVERLAY" -eq 1 && -d "$_overlay_dir" ]]; then
-    INJECT_ARGS+=(-v "${_overlay_dir}:/opt/zenoh-rmw:ro")
-    if [[ "$HAS_AMENT" -eq 0 ]]; then
-      INJECT_ARGS+=(-e "AMENT_PREFIX_PATH=/opt/zenoh-rmw")
-    fi
-    if [[ "$HAS_LD_LIB" -eq 0 ]]; then
-      INJECT_ARGS+=(-e "LD_LIBRARY_PATH=/opt/zenoh-rmw/lib:/opt/zenoh-rmw/opt/zenoh_cpp_vendor/lib")
-    fi
-  fi
+# ROS 2 FastDDS Localhost 設定（Pod ↔ Podman 跨隔離 /dev/shm UDPv4 互通）
+FASTDDS_XML="/etc/ros/fastdds-localhost.xml"
+INJECT_ARGS+=(
+  -e "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}"
+  -e "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+)
+if [[ -f "$FASTDDS_XML" ]]; then
+  INJECT_ARGS+=(
+    -v "${FASTDDS_XML}:${FASTDDS_XML}:ro"
+    -e "FASTRTPS_DEFAULT_PROFILES_FILE=${FASTDDS_XML}"
+    -e "FASTDDS_DEFAULT_PROFILES_FILE=${FASTDDS_XML}"
+  )
 fi
 
-# ------------------------------------------------------------------------------
-# 5. 執行或 Dry-Run 輸出
-# ------------------------------------------------------------------------------
 if [[ "${MIG_PODMAN_DRY_RUN:-0}" == "1" ]]; then
-  printf '[mig-podman dry-run]'
-  printf ' %q' "$PODMAN_BIN" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
+  printf '[mig-podman] %q' "$PODMAN_BIN" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
   printf '\n'
   exit 0
 fi
 
-echo "${MIG_PODMAN_OOM_SCORE_ADJ:-1000}" > /proc/self/oom_score_adj 2>/dev/null || true
-if [[ "${MIG_PODMAN_NICE:-10}" != "0" ]]; then
-  exec nice -n "${MIG_PODMAN_NICE:-10}" "$PODMAN_BIN" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
-fi
 exec "$PODMAN_BIN" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"

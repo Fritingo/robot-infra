@@ -1,8 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # ==============================================================================
-# Fritingo/robot-infra (Clean Ubuntu 24.04 + Selkies v2.2.1 版)
-# 從乾淨 ubuntu:24.04 建置，搭配官方 Selkies v2.2.1 (.deb) 與 selkies session
-# 避免舊版 nvidia-egl-desktop 輸入層殘留干擾，並保留 ROS 2 Jazzy / Podman / SSH / Zenoh
+# Fritingo/robot-infra (Ubuntu 24.04 + Selkies 2.3.0 + XRDP + ROS 2 Jazzy)
 # ==============================================================================
 FROM ubuntu:24.04
 
@@ -83,7 +81,7 @@ RUN id -u ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash -u 1000 ubuntu \
     && chmod 0440 /etc/sudoers.d/ubuntu
 
 # ==============================================================================
-# 2. 安裝 ROS 2 Jazzy Desktop + MoveIt 2 + rmw_zenoh_cpp + ros2_control
+# 2. 安裝 ROS 2 Jazzy Desktop + MoveIt 2 + ros2_control
 # ==============================================================================
 RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
       -o /usr/share/keyrings/ros-archive-keyring.gpg \
@@ -92,7 +90,6 @@ RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
     && apt-get update && apt-get install -y --no-install-recommends \
       ros-${ROS_DISTRO}-desktop \
       ros-${ROS_DISTRO}-moveit \
-      ros-${ROS_DISTRO}-rmw-zenoh-cpp \
       ros-${ROS_DISTRO}-vision-msgs \
       ros-${ROS_DISTRO}-ros2-control \
       ros-${ROS_DISTRO}-ros2-controllers \
@@ -177,31 +174,11 @@ COPY config/registries.conf /etc/containers/registries.conf
 RUN : > /etc/subuid && : > /etc/subgid && chmod 0644 /etc/subuid /etc/subgid
 
 # ==============================================================================
-# 5.5 ROS 2 Zenoh (rmw_zenoh_cpp) 設定與 Jazzy Overlay（供 mig-podman 掛載）
+# 5.5 ROS 2 FastDDS Localhost 設定（Pod ↔ Podman ↔ Isaac Sim 跨 /dev/shm UDPv4）
 # ==============================================================================
-RUN set -eux; \
-    mkdir -p /etc/ros /opt/robot-infra/zenoh-overlay/jazzy; \
-    for pkg in "ros-${ROS_DISTRO}-rmw-zenoh-cpp" "ros-${ROS_DISTRO}-zenoh-cpp-vendor"; do \
-      dpkg -L "$pkg" | while IFS= read -r f; do \
-        [ -f "$f" ] || [ -L "$f" ] || continue; \
-        case "$f" in \
-          *.a|*/cmake/*|*/pkgconfig/*|*/include/*) continue ;; \
-          /opt/ros/${ROS_DISTRO}/*) \
-            rel="${f#/opt/ros/${ROS_DISTRO}/}"; \
-            mkdir -p "/opt/robot-infra/zenoh-overlay/jazzy/$(dirname "$rel")"; \
-            cp -a "$f" "/opt/robot-infra/zenoh-overlay/jazzy/$rel" ;; \
-        esac; \
-      done; \
-    done; \
-    test -n "$(find /opt/robot-infra/zenoh-overlay/jazzy -name 'librmw_zenoh_cpp.so' -print -quit)"; \
-    test -n "$(find /opt/robot-infra/zenoh-overlay/jazzy -name 'libzenohc.so' -print -quit)"
-
-COPY config/zenoh-session.json5 /etc/ros/zenoh-session.json5
-COPY config/zenoh-router-pod.json5 /etc/ros/zenoh-router-pod.json5
-COPY config/zenoh-hub.json5 /etc/ros/zenoh-hub.json5
-COPY scripts/start-zenoh-sidecar.sh /usr/local/bin/start-zenoh-sidecar.sh
-RUN chmod 0644 /etc/ros/zenoh-session.json5 /etc/ros/zenoh-router-pod.json5 /etc/ros/zenoh-hub.json5 && \
-    chmod 0755 /usr/local/bin/start-zenoh-sidecar.sh
+RUN mkdir -p /etc/ros
+COPY config/fastdds-localhost.xml /etc/ros/fastdds-localhost.xml
+RUN chmod 0644 /etc/ros/fastdds-localhost.xml
 
 RUN mkdir -p /etc/vulkan/icd.d /etc/vulkan/implicit_layer.d /usr/share/glvnd/egl_vendor.d
 COPY config/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json
@@ -209,6 +186,7 @@ COPY config/nvidia_layers.json /etc/vulkan/implicit_layer.d/nvidia_layers.json
 COPY config/10_nvidia.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
 RUN chmod 0644 /etc/vulkan/icd.d/nvidia_icd.json /etc/vulkan/implicit_layer.d/nvidia_layers.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json \
     && test -s /etc/vulkan/icd.d/nvidia_icd.json \
+    && test -s /etc/vulkan/implicit_layer.d/nvidia_layers.json \
     && test -s /etc/vulkan/implicit_layer.d/nvidia_layers.json \
     && test -s /usr/share/glvnd/egl_vendor.d/10_nvidia.json
 
@@ -223,17 +201,13 @@ RUN test -s /etc/profile.d/99-robotics-env.sh \
     && printf '%s\n' \
       'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
       'ROS_DISTRO=jazzy' \
-      'RMW_IMPLEMENTATION=rmw_zenoh_cpp' \
-      'ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5' \
-      'ZENOH_ROUTER_CONFIG_URI=/etc/ros/zenoh-router-pod.json5' \
       'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST' \
+      'FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
+      'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
       >> /etc/environment
 
 # ==============================================================================
-# 7. 安裝腳本、非 Root supervisord 主設定與服務配置
-# ==============================================================================
-# ==============================================================================
-# Node.js 22 LTS + Blender 4.5.17 LTS + MCP for Blender
+# 7. Node.js 22 LTS + Blender 4.5 LTS + MCP for Blender
 # ==============================================================================
 COPY scripts/install-blender-mcp.sh /tmp/install-blender-mcp.sh
 COPY config/blender/99_enable_blender_mcp.py /tmp/99_enable_blender_mcp.py
@@ -253,9 +227,6 @@ COPY scripts/start-sshd.sh /usr/local/bin/start-sshd.sh
 COPY scripts/mig-podman /usr/local/bin/mig-podman
 COPY scripts/launch-isaac-sim /usr/local/bin/launch-isaac-sim
 COPY scripts/blender-mcp-launch /usr/local/bin/blender-mcp-launch
-COPY scripts/ros-bridge /usr/local/bin/ros-bridge
-COPY scripts/zenoh-ws-auth-proxy.py /usr/local/bin/zenoh-ws-auth-proxy.py
-COPY monitoring/exporter/robot_metrics_exporter.py /usr/local/bin/robot-metrics-exporter
 RUN mkdir -p /run/sshd /etc/supervisor/conf.d \
     && chown ubuntu:ubuntu /run/sshd \
     && chmod 0755 \
@@ -266,9 +237,7 @@ RUN mkdir -p /run/sshd /etc/supervisor/conf.d \
     /usr/local/bin/mig-podman \
     /usr/local/bin/launch-isaac-sim \
     /usr/local/bin/blender-mcp-launch \
-    /usr/local/bin/ros-bridge \
-    /usr/local/bin/zenoh-ws-auth-proxy.py \
-    /usr/local/bin/robot-metrics-exporter
+    && ln -snf /usr/local/bin/mig-podman /usr/local/bin/docker
 
 # 建立專為非 Root (ubuntu) 設計的乾淨 supervisord.conf（pid/sock/log 全寫入 /tmp）
 COPY supervisor/supervisord-nonroot.conf /etc/supervisor/supervisord.conf
@@ -287,8 +256,6 @@ COPY supervisor/init-perms.conf /etc/supervisor/conf.d/init-perms.conf
 COPY supervisor/selkies.conf /etc/supervisor/conf.d/selkies.conf
 COPY supervisor/sshd.conf /etc/supervisor/conf.d/sshd.conf
 COPY supervisor/ssh-ws.conf /etc/supervisor/conf.d/ssh-ws.conf
-COPY supervisor/zenoh-ws.conf /etc/supervisor/conf.d/zenoh-ws.conf
-COPY supervisor/zenohd.conf /etc/supervisor/conf.d/zenohd.conf
 COPY supervisor/xrdp-sesman.conf /etc/supervisor/conf.d/xrdp-sesman.conf
 COPY supervisor/xrdp.conf /etc/supervisor/conf.d/xrdp.conf
 
@@ -318,7 +285,7 @@ COPY --chmod=0755 scripts/start-xrdp-sesman.sh /usr/local/bin/start-xrdp-sesman.
 COPY --chmod=0755 scripts/start-xrdp.sh /usr/local/bin/start-xrdp.sh
 
 # ==============================================================================
-# 8. NVIDIA Container Toolkit、Selkies v2.2.1 與 ROS 2 預設環境變數
+# 8. NVIDIA Container Toolkit、Selkies 2.3.0 與 ROS 2 預設環境變數
 # ==============================================================================
 ENV NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=all \
@@ -343,18 +310,15 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     XRDP_ENABLED=true \
     XRDP_PORT=3389 \
     ROS_DOMAIN_ID=0 \
-    RMW_IMPLEMENTATION=rmw_zenoh_cpp \
     ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
-    ZENOH_SESSION_CONFIG_URI=/etc/ros/zenoh-session.json5 \
-    ZENOH_ROUTER_CONFIG_URI=/etc/ros/zenoh-router-pod.json5 \
+    FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
+    FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
     BASH_ENV=/etc/profile.d/99-robotics-env.sh \
     PATH="/opt/ros/jazzy/bin:${PATH}"
-
-
 
 USER ubuntu
 WORKDIR /home/ubuntu
 
-EXPOSE 8080 2222 2223 3389 7448
+EXPOSE 8080 3389 2222 2223
 
 CMD ["/usr/bin/supervisord", "-n", "-c", "/etc/supervisord.conf"]
