@@ -32,14 +32,17 @@ docker run -d --name robot-infra \
   --cap-drop=ALL --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
   --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
   -v robot-podman-storage:/home/ubuntu/.local/share/containers \
+  --device /dev/net/tun:/dev/net/tun \
   -p 8080:8080 -p 3389:3389 -p 2222:2222 \
   -e NVIDIA_DRIVER_CAPABILITIES=all \
   -e USER_NAME=dio \
-  -e SELKIES_BASIC_AUTH_USER=developer \
+  -e SELKIES_BASIC_AUTH_USER=dio \
   -e SELKIES_BASIC_AUTH_PASSWORD=changeme \
   -e PASSWD=changeme \
   docker.io/fritingo/robot-infra:minimal
 ```
+
+> 離線 Base64 還原（`fritingo/robot-infra:minimal_00..02`，tar SHA256 `c42d0214db68bf6c211c31d40bb178461390ce31919cb00194d0382a87804c52`）：`cat minimal_* | base64 -d | docker load`
 
 ### 2. Helm 單用戶部署 (GPU)
 
