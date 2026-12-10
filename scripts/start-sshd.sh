@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export HOME="${HOME:-/home/ubuntu}"
+export HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
 SSH_DIR="${HOME}/.ssh"
 HOST_KEY_DIR="${SSH_DIR}/host_keys"
 SSHD_CFG="${SSH_DIR}/sshd_config"
-PID_FILE="/tmp/sshd-ubuntu.pid"
+PID_FILE="/tmp/sshd-user.pid"
 
 for _ in $(seq 1 30); do
   if [[ -d "$HOME" && -w "$HOME" ]]; then

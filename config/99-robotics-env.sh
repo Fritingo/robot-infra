@@ -11,6 +11,7 @@ if [ -f /tmp/pod-robotics.env ]; then
     . /tmp/pod-robotics.env
 fi
 
+export HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
 export PATH="${HOME}/.local/bin:/opt/ros/jazzy/bin:${PATH}"
 export ROS_DISTRO=jazzy
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"

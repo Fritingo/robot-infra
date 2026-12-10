@@ -15,6 +15,18 @@ shopt -s nullglob
 PODMAN_BIN="${PODMAN_BIN:-/usr/bin/podman}"
 [[ $# -eq 0 ]] && exec "$PODMAN_BIN" --help
 
+_skip_unshare=0
+for _a in "$@"; do
+  case "$_a" in
+    --help|-h|--version|-v) _skip_unshare=1; break ;;
+  esac
+done
+if [[ "$_skip_unshare" -eq 0 ]] && ! unshare -U true 2>/dev/null; then
+  echo "[mig-podman] ERROR: User namespaces are blocked (unshare -U failed). Run container with --security-opt seccomp=...podman-rootless-seccomp.json --security-opt apparmor=unconfined (or enable Helm rootlessDocker.enabled=true)." >&2
+  exit 1
+fi
+unset _skip_unshare _a
+
 # 若 /home/ubuntu/.local/share/containers 位於 overlayfs 且無 /dev/fuse，自動改用 vfs 避免 fuse-overlayfs 失敗
 PODMAN_GLOBAL_ARGS=()
 if [[ -z "${CONTAINERS_STORAGE_CONF:-}" ]]; then
@@ -27,7 +39,7 @@ if [[ -z "${CONTAINERS_STORAGE_CONF:-}" ]]; then
   if [[ "$_has_sd" -eq 0 ]]; then
     _sdir="${HOME:-/home/ubuntu}/.local/share/containers"
     mkdir -p "$_sdir" 2>/dev/null || true
-    _fstype="$(stat -f -c '%T' "$_sdir" 2>/dev/null || true)"
+    _fstype="$(stat -L -f -c '%T' "$_sdir" 2>/dev/null || true)"
     if [[ "$_fstype" == "overlayfs" && ! -c /dev/fuse ]]; then
       PODMAN_GLOBAL_ARGS+=(--storage-driver=vfs --storage-opt vfs.ignore_chown_errors=true)
       echo "[mig-podman] ${_sdir} is on overlayfs without /dev/fuse; using vfs storage driver (mount a volume/PVC here for native overlay)." >&2
@@ -40,6 +52,33 @@ fi
 SUBCMD="$1"
 shift
 [[ "$SUBCMD" != "run" && "$SUBCMD" != "create" ]] && exec "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "$@"
+
+FILTERED_ARGS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --gpus)
+      if [[ $# -ge 2 ]]; then
+        [[ "$2" == "none" ]] && MIG_PODMAN_NO_GPU=1
+        shift 2
+        continue
+      fi
+      shift
+      continue
+      ;;
+    --gpus=*)
+      _gpu_val="${1#--gpus=}"
+      [[ "$_gpu_val" == "none" ]] && MIG_PODMAN_NO_GPU=1
+      unset _gpu_val
+      shift
+      continue
+      ;;
+    *)
+      FILTERED_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+set -- "${FILTERED_ARGS[@]}"
 
 INJECT_ARGS=(--security-opt label=disable)
 HAS_NET=0 HAS_IPC=0 HAS_CGROUPS=0 HAS_PID=0 HAS_SHM_SIZE=0 HAS_ULIMIT=0 HAS_USERNS=0

@@ -77,7 +77,7 @@ ENV LANG=en_US.UTF-8 \
 RUN id -u ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash -u 1000 ubuntu \
     && usermod -aG sudo,video,audio ubuntu \
     && (getent group render >/dev/null && usermod -aG render ubuntu || true) \
-    && echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
+    && echo "%sudo ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
     && chmod 0440 /etc/sudoers.d/ubuntu
 
 # ==============================================================================
@@ -223,6 +223,7 @@ RUN chmod +x /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh \
     && /tmp/build-selkies-web.sh "${SELKIES_VERSION}" /opt/selkies/web-patched \
     && rm -f /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh
 
+COPY --chmod=0755 scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
 COPY scripts/start-selkies-session.sh /usr/local/bin/start-selkies.sh
 COPY scripts/start-sshd.sh /usr/local/bin/start-sshd.sh
@@ -327,4 +328,4 @@ WORKDIR /home/ubuntu
 
 EXPOSE 8080 3389 3390 2222 2223
 
-CMD ["/usr/bin/supervisord", "-n", "-c", "/etc/supervisord.conf"]
+CMD ["/usr/local/bin/entrypoint.sh"]

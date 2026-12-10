@@ -53,7 +53,7 @@ else
   ISAAC_ASSETS_RO_DIR=""
 fi
 
-USER_HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6)}"
+USER_HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
 ISAAC_USER_ROOT="${ISAAC_USER_ROOT:-${USER_HOME}/.isaac-sim-6.2}"
 ISAAC_KIT_PORTABLE_ROOT="${ISAAC_USER_ROOT}/kit"
 ISAAC_CACHE_ROOT="${ISAAC_USER_ROOT}/cache"

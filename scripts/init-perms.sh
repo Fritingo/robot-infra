@@ -13,6 +13,90 @@ run_root() {
 
 RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
 
+RAW_USER="${USER_NAME:-${SELKIES_BASIC_AUTH_USER:-ubuntu}}"
+if [[ "$RAW_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ && "$RAW_USER" != "root" ]]; then
+  TARGET_USER="$RAW_USER"
+else
+  TARGET_USER="ubuntu"
+fi
+
+CUR_USER="$(getent passwd 1000 | cut -d: -f1)"
+CUR_GRP="$(getent group 1000 | cut -d: -f1)"
+
+if [[ "$TARGET_USER" != "$CUR_USER" ]] && ! id -u "$TARGET_USER" >/dev/null 2>&1; then
+  if [[ "$TARGET_USER" != "ubuntu" ]]; then
+    run_root ln -sfn /home/ubuntu "/home/${TARGET_USER}"
+  fi
+  run_root python3 -c '
+import sys, os, tempfile
+
+old_user, old_grp, new_user = sys.argv[1], sys.argv[2], sys.argv[3]
+new_home = f"/home/{new_user}"
+
+def atomic_rewrite(path, transform):
+    if not os.path.exists(path):
+        return
+    st = os.stat(path)
+    with open(path, "r", encoding="utf-8") as f:
+        lines = f.readlines()
+    new_lines = [transform(line) for line in lines]
+    d = os.path.dirname(path)
+    fd, tmp_path = tempfile.mkstemp(dir=d, prefix=os.path.basename(path) + ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.writelines(new_lines)
+        os.chmod(tmp_path, st.st_mode & 0o7777)
+        os.chown(tmp_path, st.st_uid, st.st_gid)
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.unlink(tmp_path)
+        raise
+
+def tx_passwd(line):
+    parts = line.rstrip("\n").split(":")
+    if len(parts) >= 6 and parts[2] == "1000":
+        parts[0] = new_user
+        parts[5] = new_home
+        return ":".join(parts) + "\n"
+    return line
+
+def tx_shadow(line):
+    parts = line.rstrip("\n").split(":")
+    if len(parts) >= 2 and parts[0] == old_user:
+        parts[0] = new_user
+        return ":".join(parts) + "\n"
+    return line
+
+def tx_group(line):
+    parts = line.rstrip("\n").split(":")
+    if len(parts) >= 4:
+        if parts[2] == "1000":
+            parts[0] = new_user
+        members = [new_user if m == old_user else m for m in parts[3].split(",") if m]
+        parts[3] = ",".join(members)
+        return ":".join(parts) + "\n"
+    return line
+
+def tx_gshadow(line):
+    parts = line.rstrip("\n").split(":")
+    if len(parts) >= 4:
+        if parts[0] == old_grp:
+            parts[0] = new_user
+        admins = [new_user if m == old_user else m for m in parts[2].split(",") if m]
+        members = [new_user if m == old_user else m for m in parts[3].split(",") if m]
+        parts[2] = ",".join(admins)
+        parts[3] = ",".join(members)
+        return ":".join(parts) + "\n"
+    return line
+
+atomic_rewrite("/etc/passwd", tx_passwd)
+atomic_rewrite("/etc/shadow", tx_shadow)
+atomic_rewrite("/etc/group", tx_group)
+atomic_rewrite("/etc/gshadow", tx_gshadow)
+' "$CUR_USER" "$CUR_GRP" "$TARGET_USER"
+fi
+
 if [[ ! -d /run/sshd ]]; then
   run_root mkdir -p /run/sshd || true
   run_root chmod 0755 /run/sshd || true
@@ -36,25 +120,28 @@ for d in \
     mkdir -p "$d" 2>/dev/null || run_root mkdir -p "$d" || true
   fi
   if [[ "$(stat -c '%u' "$d" 2>/dev/null || echo 0)" != "1000" ]]; then
-    run_root chown ubuntu:ubuntu "$d" || true
+    run_root chown 1000:1000 "$d" || true
   fi
 done
 
 mkdir -p "${RUNTIME_DIR}" "${RUNTIME_DIR}/pulse" 2>/dev/null \
   || run_root mkdir -p "${RUNTIME_DIR}" "${RUNTIME_DIR}/pulse" || true
 if [[ "$(stat -c '%u' "${RUNTIME_DIR}" 2>/dev/null || echo 0)" != "1000" ]]; then
-  run_root chown -R ubuntu:ubuntu "${RUNTIME_DIR}" || true
+  run_root chown -R 1000:1000 "${RUNTIME_DIR}" || true
 fi
 chmod 700 "${RUNTIME_DIR}" 2>/dev/null || run_root chmod 700 "${RUNTIME_DIR}" || true
 
-EFFECTIVE_PASSWD="${PASSWD:-}"
+ACTIVE_USER="$(getent passwd 1000 | cut -d: -f1)"
+ACTIVE_HOME="$(getent passwd 1000 | cut -d: -f6)"
+
+EFFECTIVE_PASSWD="${PASSWD:-${SELKIES_BASIC_AUTH_PASSWORD:-}}"
 if [[ -z "${EFFECTIVE_PASSWD}" && -f /run/secrets/selkies-auth/LINUX_PASSWORD ]]; then
   EFFECTIVE_PASSWD="$(tr -d '\r\n' < /run/secrets/selkies-auth/LINUX_PASSWORD)"
 fi
 
 if [[ -n "${EFFECTIVE_PASSWD}" ]]; then
   for _ in $(seq 1 5); do
-    if printf 'ubuntu:%s\n' "${EFFECTIVE_PASSWD}" | run_root chpasswd 2>/dev/null; then
+    if printf '%s:%s\n' "${ACTIVE_USER}" "${EFFECTIVE_PASSWD}" | run_root chpasswd 2>/dev/null; then
       break
     fi
     sleep 0.5
@@ -64,6 +151,9 @@ fi
 # 匯出非機密 Pod 環境變數至 /tmp/pod-robotics.env（供 SSH 與桌面終端機 100% 繼承，絕不寫入密碼）
 ENV_FILE="/tmp/pod-robotics.env"
 : > "$ENV_FILE"
+printf 'export USER=%q\n' "$ACTIVE_USER" >> "$ENV_FILE"
+printf 'export LOGNAME=%q\n' "$ACTIVE_USER" >> "$ENV_FILE"
+printf 'export HOME=%q\n' "$ACTIVE_HOME" >> "$ENV_FILE"
 for var in \
   TZ ROS_DISTRO ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE \
   FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE \
