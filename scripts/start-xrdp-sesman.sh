@@ -6,7 +6,8 @@ if [ "${XRDP_ENABLED:-true}" != "true" ]; then
     exit 0
 fi
 
-mkdir -p /tmp/xrdp /var/run/xrdp
+mkdir -p /tmp/xrdp
+sudo-root mkdir -p /var/run/xrdp
 cp /etc/xrdp/sesman.ini /tmp/xrdp/sesman.ini
 
 exec sudo-root /usr/sbin/xrdp-sesman --nodaemon -c /tmp/xrdp/sesman.ini
