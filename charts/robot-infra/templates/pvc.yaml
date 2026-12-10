@@ -1,0 +1,77 @@
+{{- $fullName := include "robot-infra.fullname" . -}}
+{{- $labels := include "robot-infra.labels" . -}}
+{{- if and .Values.storage.personalPvc.enabled (not .Values.storage.personalPvc.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullName }}-personal
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.storage.personalPvc.accessMode }}
+  {{- if .Values.storage.personalPvc.storageClassName }}
+  storageClassName: {{ .Values.storage.personalPvc.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.personalPvc.size }}
+{{- end }}
+{{- if and .Values.storage.sharedIsaacPvc.enabled (not .Values.storage.sharedIsaacPvc.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullName }}-isaac
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.storage.sharedIsaacPvc.accessMode }}
+  {{- if .Values.storage.sharedIsaacPvc.storageClassName }}
+  storageClassName: {{ .Values.storage.sharedIsaacPvc.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.sharedIsaacPvc.size }}
+{{- end }}
+{{- if and .Values.storage.sharedIsaacAssetsPvc.enabled (not .Values.storage.sharedIsaacAssetsPvc.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullName }}-isaac-assets
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.storage.sharedIsaacAssetsPvc.accessMode }}
+  {{- if .Values.storage.sharedIsaacAssetsPvc.storageClassName }}
+  storageClassName: {{ .Values.storage.sharedIsaacAssetsPvc.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.sharedIsaacAssetsPvc.size }}
+{{- end }}
+{{- if .Values.rootlessDocker.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullName }}-containers
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.rootlessDocker.storage.storageClassName }}
+  storageClassName: {{ .Values.rootlessDocker.storage.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.rootlessDocker.storage.size }}
+{{- end }}
