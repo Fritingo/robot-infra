@@ -47,12 +47,17 @@ spec:
               value: {{ .Values.user.name | quote }}
             - name: ROS_DOMAIN_ID
               value: {{ .Values.user.rosDomainId | quote }}
-            - name: SELKIES_USER
+            - name: SELKIES_BASIC_AUTH_USER
               valueFrom:
                 secretKeyRef:
                   name: {{ $authSecret }}
                   key: username
-            - name: SELKIES_PASSWORD
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $authSecret }}
+                  key: password
+            - name: PASSWD
               valueFrom:
                 secretKeyRef:
                   name: {{ $authSecret }}
@@ -61,10 +66,14 @@ spec:
               value: {{ .Values.selkies.port | quote }}
             - name: SELKIES_MODE
               value: {{ .Values.selkies.mode | quote }}
-            - name: SELKIES_UDP_MUX_PORT
+            - name: SELKIES_WEBRTC_UDP_MUX_PORT
               value: {{ .Values.selkies.udpMuxPort | quote }}
+            {{- if gt (int .Values.selkies.udpMuxPort) 0 }}
+            - name: SELKIES_WEBRTC_ICE_LITE
+              value: "true"
+            {{- end }}
             {{- if .Values.selkies.publicIpOverride }}
-            - name: SELKIES_PUBLIC_IP
+            - name: SELKIES_WEBRTC_PUBLIC_IP
               value: {{ .Values.selkies.publicIpOverride | quote }}
             {{- end }}
             - name: SELKIES_WAYLAND
@@ -86,10 +95,15 @@ spec:
             - name: SSH_WS_PORT
               value: {{ .Values.ssh.wsPort | quote }}
             {{- if .Values.gpu.enabled }}
-            - name: NVIDIA_VISIBLE_DEVICES
-              value: "all"
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "all"
+            {{- else }}
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: ""
+            - name: SELKIES_USE_CPU
+              value: "true"
             {{- end }}
           ports:
             - name: selkies
@@ -98,6 +112,7 @@ spec:
             {{- if gt (int .Values.selkies.udpMuxPort) 0 }}
             - name: udp-mux
               containerPort: {{ .Values.selkies.udpMuxPort }}
+              hostPort: {{ .Values.selkies.udpMuxPort }}
               protocol: UDP
             {{- end }}
             {{- if .Values.xrdp.enabled }}
@@ -115,13 +130,13 @@ spec:
             {{- end }}
           livenessProbe:
             httpGet:
-              path: /
+              path: /api/health
               port: selkies
             initialDelaySeconds: 30
             periodSeconds: 15
           readinessProbe:
             httpGet:
-              path: /
+              path: /api/health
               port: selkies
             initialDelaySeconds: 10
             periodSeconds: 10
@@ -129,6 +144,9 @@ spec:
             requests:
               cpu: {{ .Values.resources.requests.cpu | quote }}
               memory: {{ .Values.resources.requests.memory | quote }}
+              {{- if .Values.gpu.enabled }}
+              {{ .Values.gpu.resourceName }}: {{ .Values.gpu.count }}
+              {{- end }}
             limits:
               cpu: {{ .Values.resources.limits.cpu | quote }}
               memory: {{ .Values.resources.limits.memory | quote }}
@@ -140,19 +158,21 @@ spec:
               mountPath: /dev/shm
             {{- if .Values.storage.personalPvc.enabled }}
             - name: personal-data
-              mountPath: /home/{{ .Values.user.name }}
+              mountPath: /home/ubuntu
             {{- end }}
             {{- if .Values.storage.sharedIsaacPvc.enabled }}
             - name: shared-isaac
               mountPath: /opt/isaac-sim
+              readOnly: true
             {{- end }}
             {{- if .Values.storage.sharedIsaacAssetsPvc.enabled }}
             - name: shared-isaac-assets
-              mountPath: /opt/isaac-assets
+              mountPath: /opt/isaac-sim-assets
+              readOnly: true
             {{- end }}
             {{- if .Values.rootlessDocker.enabled }}
             - name: containers-storage
-              mountPath: /home/{{ .Values.user.name }}/.local/share/containers
+              mountPath: /home/ubuntu/.local/share/containers
             {{- if .Values.rootlessDocker.mountTun }}
             - name: dev-tun
               mountPath: /dev/net/tun
