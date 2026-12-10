@@ -29,7 +29,7 @@ fi
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
 
-if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+if [ "${XRDP_SESSION:-0}" != "1" ] && [ "${XDG_SESSION_TYPE:-}" != "x11" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
     for _wsock in \
         "${XDG_RUNTIME_DIR}"/selkies-session-*/wayland-0 \
         "${XDG_RUNTIME_DIR}"/selkies-session-*/wayland-* \

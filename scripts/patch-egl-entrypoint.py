@@ -30,13 +30,15 @@ def patch_entrypoint(text: str) -> str:
         flags=re.MULTILINE,
     )
 
-    # b) Guard the entire NVRTC download block in a subshell so network failure in air-gapped
-    #    environments logs a warning and continues instead of aborting under set -e.
+    # b) Guard the entire NVRTC download block so when SELKIES_AIRGAPPED=true it skips curl
+    #    completely, and otherwise runs in a subshell so network failure logs a warning.
     text = apply_patch(
         text,
         "nvrtc-curl-guard",
         r"(^if command -v nvidia-smi &> /dev/null && nvidia-smi >/dev/null 2>&1; then\n(?:[^\n]*\n)*?^fi\n)",
-        r'(\n\1) || echo "WARNING: NVRTC download skipped or failed (air-gapped?); continuing without NVRTC"\n',
+        'if [ "${SELKIES_AIRGAPPED:-true}" != "true" ]; then\n'
+        r'(\n\1) || echo "WARNING: NVRTC download skipped or failed (air-gapped?); continuing without NVRTC"\n'
+        "fi\n",
         flags=re.MULTILINE,
     )
 

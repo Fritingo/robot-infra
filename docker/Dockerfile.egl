@@ -208,6 +208,33 @@ COPY supervisor/sshd.conf /etc/supervisor/conf.d/sshd.conf
 COPY supervisor/ssh-ws.conf /etc/supervisor/conf.d/ssh-ws.conf
 COPY supervisor/zenoh-ws.conf /etc/supervisor/conf.d/zenoh-ws.conf
 COPY supervisor/zenohd.conf /etc/supervisor/conf.d/zenohd.conf
+COPY supervisor/xrdp-sesman.conf /etc/supervisor/conf.d/xrdp-sesman.conf
+COPY supervisor/xrdp.conf /etc/supervisor/conf.d/xrdp.conf
+
+# ==============================================================================
+# 7b. Air-Gapped Selkies 設定與 XRDP Server (非 Root + 離線憑證)
+# ==============================================================================
+RUN mkdir -p /etc/selkies
+COPY config/rtc-config-airgap.json /etc/selkies/rtc-config.json
+COPY config/apps-catalog-airgap.yml /etc/selkies/apps-catalog.yml
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        xrdp xorgxrdp xserver-xorg-core openssl \
+    && rm -rf /var/lib/apt/lists/* \
+    && sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/xrdp-sesman \
+    && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/xrdp-sesman \
+    && printf 'allowed_users=anybody\nneeds_root_rights=no\n' > /etc/X11/Xwrapper.config \
+    && openssl req -x509 -newkey rsa:2048 -nodes \
+        -keyout /etc/xrdp/key.pem -out /etc/xrdp/cert.pem \
+        -days 3650 -subj "/CN=robot-infra-xrdp" \
+    && xrdp-keygen xrdp /etc/xrdp/rsakeys.ini \
+    && chmod 0644 /etc/xrdp/cert.pem /etc/xrdp/key.pem /etc/xrdp/rsakeys.ini
+
+COPY config/xrdp/xrdp.ini /etc/xrdp/xrdp.ini
+COPY config/xrdp/sesman.ini /etc/xrdp/sesman.ini
+COPY --chmod=0755 scripts/xrdp-startwm.sh /etc/xrdp/startwm.sh
+COPY --chmod=0755 scripts/start-xrdp-sesman.sh /usr/local/bin/start-xrdp-sesman.sh
+COPY --chmod=0755 scripts/start-xrdp.sh /usr/local/bin/start-xrdp.sh
 
 # ==============================================================================
 # 8. 原生 Selkies-GStreamer 與 ROS 2 預設環境變數及非 Root 執行身分
@@ -220,6 +247,11 @@ ENV SELKIES_ENCODER=nvh264enc \
     SELKIES_METRICS_HTTP_PORT=9081 \
     SELKIES_VIDEO_BITRATE=12000 \
     SELKIES_ENABLE_RESIZE=true \
+    SELKIES_RTC_CONFIG_JSON=/etc/selkies/rtc-config.json \
+    SELKIES_DISABLE_INTERNAL_TURN=true \
+    SELKIES_AIRGAPPED=true \
+    XRDP_ENABLED=true \
+    XRDP_PORT=3389 \
     ROS_DOMAIN_ID=0 \
     RMW_IMPLEMENTATION=rmw_zenoh_cpp \
     ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
@@ -230,4 +262,4 @@ ENV SELKIES_ENCODER=nvh264enc \
 
 USER ubuntu
 
-EXPOSE 8080 2222 2223 7448
+EXPOSE 8080 2222 2223 3389 7448
