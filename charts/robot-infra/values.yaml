@@ -1,0 +1,109 @@
+user:
+  name: developer
+  timezone: UTC
+  rosDomainId: 0
+  auth:
+    username: developer
+    password: changeme
+    existingSecret: ""
+
+image:
+  repository: docker.io/fritingo/robot-infra
+  tag: minimal
+  pullPolicy: IfNotPresent
+
+selkies:
+  port: 8080
+  mode: webrtc
+  udpMuxPort: 0
+  publicIpOverride: ""
+  wayland: false
+  framerate: 30
+  videoBitrate: 4000
+  enableBasicAuth: true
+
+xrdp:
+  enabled: true
+  port: 3389
+
+ssh:
+  enabled: true
+  port: 2222
+  wsPort: 2223
+  ingressPath: /ssh
+
+gpu:
+  enabled: true
+  resourceName: nvidia.com/gpu
+  count: 1
+  nodeSelector: {}
+
+storage:
+  personalPvc:
+    enabled: true
+    existingClaim: ""
+    storageClassName: ""
+    accessMode: ReadWriteOnce
+    size: 30Gi
+  sharedIsaacPvc:
+    enabled: false
+    existingClaim: ""
+    storageClassName: ""
+    accessMode: ReadWriteMany
+    size: 50Gi
+  sharedIsaacAssetsPvc:
+    enabled: false
+    existingClaim: ""
+    storageClassName: ""
+    accessMode: ReadWriteMany
+    size: 100Gi
+
+rootlessDocker:
+  enabled: false
+  seccompProfile:
+    type: Localhost
+    localhostProfile: podman-rootless-seccomp.json
+  mountTun: true
+  storage:
+    size: 20Gi
+    storageClassName: ""
+
+ingress:
+  enabled: true
+  className: ""
+  host: selkies.local
+  annotations: {}
+  tls:
+    enabled: false
+    secretName: ""
+
+resources:
+  requests:
+    cpu: "2"
+    memory: "4Gi"
+  limits:
+    cpu: "8"
+    memory: "16Gi"
+
+shmSizeLimit: 8Gi
+
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  privileged: false
+  allowPrivilegeEscalation: true
+  capabilities:
+    drop:
+      - ALL
+    add:
+      - SETUID
+      - SETGID
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - NET_BIND_SERVICE
