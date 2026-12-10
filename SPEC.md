@@ -10,7 +10,7 @@
 2. **Zero Sidecars**: The pod runs a single `robot-infra` container without sidecar proxies, metrics exporters, or external message routers.
 3. **Least-Privilege Security**:
    - Pod security context: `runAsUser: 1000`, `runAsGroup: 1000`, `fsGroup: 1000`, `seccompProfile: RuntimeDefault` (or `podman-rootless-seccomp.json` when `rootlessDocker.enabled=true`).
-   - Container security context: `privileged: false`, `allowPrivilegeEscalation: true`, `capabilities.drop: [ALL]`, `capabilities.add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, NET_BIND_SERVICE]`.
+   - Container security context: `privileged: false`, `allowPrivilegeEscalation: true`, `capabilities.drop: [ALL]`, `capabilities.add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, AUDIT_WRITE]`.
 
 ## Chart Configuration (`charts/robot-infra/values.yaml`)
 
