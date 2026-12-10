@@ -30,6 +30,8 @@
   launch-isaac-sim --python /path/to/your_script.py
   ```
 
+> **Selkies `LD_PRELOAD` 相容性說明**：容器預設停用 Selkies 的 `LD_PRELOAD` interposers（`SELKIES_ENABLE_INTERPOSERS=false`），以避免 `selkies_input_interposer.so` 攔截 `__xstat` 導致 Isaac Sim 6.2 在 Vulkan RTX 初始化（`libnvidia-ngx`）時發生 SIGSEGV；因此無論透過 `launch-isaac-sim` 或直接執行 `/opt/isaac-sim/isaac-sim.sh` 皆可正常於 Selkies 桌面啟動。若需使用瀏覽器虛擬手把或虛擬攝影機，可設定 `SELKIES_ENABLE_INTERPOSERS=true` 重新啟用（`launch-isaac-sim` 仍會防禦性移除相關 interposers）。
+
 ## 3. `isaacsim.ros2.bridge` 與宿主 ROS 2 FastDDS 通訊
 
 `launch-isaac-sim` 會自動配置與系統一致的 `RMW_IMPLEMENTATION=rmw_fastrtps_cpp` 與 `FASTRTPS_DEFAULT_PROFILES_FILE`（指向 `fastdds-localhost.xml`），確保 `isaacsim.ros2.bridge` 與桌面上的 ROS 2 Jazzy 節點直接互通：

@@ -26,6 +26,15 @@ if [ -n "${SELKIES_SESSION:-}" ] && [ "${SELKIES_SESSION}" != "auto" ]; then
   fi
 fi
 
+# 預設停用 Selkies LD_PRELOAD interposers（selkies_input_interposer.so 等會攔截 __xstat，
+# 與 NVIDIA libnvidia-ngx / Isaac Sim 6.2 Vulkan RTX 初始化衝突導致 SIGSEGV）。
+# 若需瀏覽器虛擬手把或虛擬攝影機，可設定 SELKIES_ENABLE_INTERPOSERS=true 啟用。
+if [ "${SELKIES_ENABLE_INTERPOSERS:-false}" != "true" ]; then
+  export SELKIES_INTERPOSER="${SELKIES_INTERPOSER:-none}"
+  export SELKIES_WEBCAM_INTERPOSER="${SELKIES_WEBCAM_INTERPOSER:-none}"
+  export FAKE_UDEV_LIB="${FAKE_UDEV_LIB:-none}"
+fi
+
 # selkies session 自動拉起 Xvfb（或 --wayland=true 無頭 Wayland）、PulseAudio 與桌面環境
 ARGS=(
   "session"

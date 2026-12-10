@@ -16,21 +16,8 @@ set -euo pipefail
 #   ISAAC_ENABLE_ROS2_BRIDGE=1                     啟動時自動啟用 isaacsim.ros2.bridge
 #   ISAAC_SKIP_PREFLIGHT=1                         跳過 Vulkan / MIG 前置檢查
 #   ISAAC_DRY_RUN=1                                僅印出組裝後的環境與指令，不實際啟動
-#   ISAAC_ROS2_RMW=auto|fastrtps|zenoh             Isaac Sim 使用的 RMW（預設 auto）
-#       auto     ISAAC_ENABLE_ROS2_BRIDGE=1 → fastrtps；否則 → zenoh（舊行為）
-#       fastrtps bridge 內建 Fast DDS (exts/isaacsim.ros2.core/jazzy/lib)，不載入系統 /opt/ros/jazzy，
-#                並產生僅限 127.0.0.1 (UDPv4 whitelist + SHM) 的 profile 於
-#                ${XDG_RUNTIME_DIR:-/tmp}/isaac-fastdds-localhost-<uid>.xml → FASTRTPS_DEFAULT_PROFILES_FILE
-#       zenoh    系統 rmw_zenoh_cpp（實驗性：bridge 內建庫不含 rmw_zenoh_cpp，可能 ABI 衝突）
-#
-# Isaac(Fast DDS) 與 pod 內其他程序(rmw_zenoh_cpp)的橋接方式：
-#   Isaac 的 Fast DDS 僅在 localhost。同一 Pod 內請另開 shell 以
-#     RMW_IMPLEMENTATION=rmw_fastrtps_cpp ROS_DOMAIN_ID=<與 Isaac 相同> ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
-#     FASTRTPS_DEFAULT_PROFILES_FILE=<上述 xml> ros2 topic list
-#   執行 ROS 2 節點(需 ros-jazzy-rmw-fastrtps-cpp，系統預設已含)。若需讓 zenoh 網路(其他 Pod/ros-bridge hub)
-#   看到 topics，於同一 Pod 內跑一個 relay 節點(例如 topic_tools relay / 自寫橋接)：一端 fastrtps、
-#   另一端 zenoh（兩個程序各自 RMW）。`scripts/ros-bridge` 僅負責 rmw_zenoh_cpp 的 zenohd relay / WSS 通道，
-#   不做 DDS↔Zenoh 轉換，故不能直接橋接 Isaac 的 Fast DDS。
+#   ROS 2 通訊預設使用 rmw_fastrtps_cpp 與 /etc/ros/fastdds-localhost.xml（localhost-only），
+#   確保 isaacsim.ros2.bridge 與同 Pod 內宿主 ROS 2 Jazzy 節點直接互通。
 # ==============================================================================
 
 if [[ -n "${ISAAC_SIM_RO_DIR:-}" ]]; then
@@ -221,6 +208,26 @@ if [[ -f /etc/ros/fastdds-localhost.xml ]]; then
 fi
 echo "[isaac-sim] ROS 2 RMW=rmw_fastrtps_cpp (FASTRTPS_DEFAULT_PROFILES_FILE=${FASTRTPS_DEFAULT_PROFILES_FILE:-unset})" >&2
 
+# 防禦性移除 Selkies LD_PRELOAD interposers，避免 selkies_input_interposer.so!__xstat 與 libnvidia-ngx 衝突
+if [[ -n "${LD_PRELOAD:-}" ]]; then
+  _ldp_clean=""
+  IFS=': ' read -r -a _ldp_parts <<< "$LD_PRELOAD"
+  for _p in "${_ldp_parts[@]}"; do
+    case "$_p" in
+      ""|*selkies_input_interposer*|*selkies_v4l2_interposer*|*selkies_joystick_interposer*|*libudev.so.1.0.0-fake*)
+        continue
+        ;;
+    esac
+    _ldp_clean="${_ldp_clean:+${_ldp_clean}:}${_p}"
+  done
+  if [[ -n "$_ldp_clean" ]]; then
+    export LD_PRELOAD="$_ldp_clean"
+  else
+    unset LD_PRELOAD
+  fi
+  unset _ldp_clean _ldp_parts _p
+fi
+
 # ------------------------------------------------------------------------------
 # 4. RTX PRO 6000 +gfx MIG 與顯示環境前置檢查
 # ------------------------------------------------------------------------------
@@ -289,7 +296,7 @@ fi
 
 if [[ "${ISAAC_DRY_RUN:-0}" == "1" ]]; then
   echo "=== [launch-isaac-sim dry-run] ==="
-  env | grep -E '^(ISAAC|OMNI_|ACCEPT_EULA|__GL_SHADER|CUDA_CACHE|WARP_CACHE|PYTHONPYCACHE|XDG_|VK_|ROS_|RMW_|ZENOH_|FASTRTPS_|AMENT_|LD_LIBRARY_PATH|DISPLAY)' | sort
+  env | grep -E '^(ISAAC|OMNI_|ACCEPT_EULA|__GL_SHADER|CUDA_CACHE|WARP_CACHE|PYTHONPYCACHE|XDG_|VK_|ROS_|RMW_|ZENOH_|FASTRTPS_|AMENT_|LD_LIBRARY_PATH|LD_PRELOAD|DISPLAY)' | sort
   echo "--- Command ---"
   printf '%q ' "${CMD[@]}"
   printf '\n'
