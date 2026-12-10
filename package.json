@@ -1,0 +1,15 @@
+{
+  "name": "robot-infra-docs",
+  "version": "2.0.0",
+  "private": true,
+  "description": "robot-infra v2.0 Minimal Single-Image Kubernetes Architecture & Operations Handbook",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check docs/assets/handbook-data.js",
+    "lint": "node --check server.js && node --check docs/assets/handbook-data.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
