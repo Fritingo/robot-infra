@@ -167,3 +167,9 @@
 | 殘留引用檢查（`git grep` 已移除檔案） | PASS（已清除 `npm start`、`server.js`、`project-overview` 等引用） |
 
 > **GPU 限制**：宿主機 `nvidia-smi` / `docker --gpus all` 回報 driver/library version mismatch，故所有活體測試以 `SELKIES_USE_CPU=true` 進行；GPU/Vulkan（`AC-07`）與 Isaac Sim 實機未驗證。
+
+### 7.3 離線保證、低延遲參數與 XRDP 規格補充
+
+- **Air-Gapped 離線保證**：映像內建 `/etc/selkies/rtc-config.json`（`iceServers: []`），搭配 `SELKIES_AIRGAPPED=true` 與 `SELKIES_DISABLE_INTERNAL_TURN=true`；可透過 `docker run --network none` 或 `--internal` 網路驗證零外網 STUN/TURN 依賴。
+- **低延遲調校（Docker / CPU Fallback）**：若發生 NVML mismatch 會退回 CPU x264；建議設定 `SELKIES_WEBRTC_PACER=false`、`SELKIES_FRAMERATE=30`、`SELKIES_VIDEO_BITRATE=4000`，純 CPU 環境可設 `SELKIES_ENCODER=jpeg`。WebRTC 受限於 Docker NAT 時可改用 `webrtc-udp-mux` 或 WebSockets。
+- **XRDP 介面（選配）**：`XRDP_ENABLED=true`、`XRDP_PORT=3389`（TCP `3389`），使用 `ubuntu` + `PASSWD` 透過 `xfreerdp` / Remmina / Windows RDP 連線；適合純 CPU 低延遲終端與視窗操作，與 Selkies（`:8080`）互補。

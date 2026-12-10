@@ -83,6 +83,11 @@ spec:
               containerPort: {{ .Values.ssh.sshdPort | default 2222 }}
               protocol: TCP
             {{- end }}
+            {{- if and .Values.xrdp .Values.xrdp.enabled }}
+            - name: xrdp
+              containerPort: {{ .Values.xrdp.port | default 3389 }}
+              protocol: TCP
+            {{- end }}
             {{- if and (eq $flavor "selkies") (eq $mode "webrtc-udp-mux") }}
             - name: webrtc-udp
               containerPort: {{ .Values.transport.udpMuxPort | required "transport.udpMuxPort is required for webrtc-udp-mux mode" }}
@@ -144,6 +149,10 @@ spec:
           env:
             - name: TZ
               value: {{ .Values.user.timezone | default "Asia/Taipei" | quote }}
+            - name: XRDP_ENABLED
+              value: {{ ternary "true" "false" (and .Values.xrdp .Values.xrdp.enabled) | quote }}
+            - name: XRDP_PORT
+              value: {{ dig "port" 3389 .Values.xrdp | quote }}
 
             # --- 1. 每人獨立網頁與 Linux/SSH 帳密 ---
             {{- if eq $flavor "egl" }}

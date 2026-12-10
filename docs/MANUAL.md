@@ -886,3 +886,45 @@ docker compose -f monitoring/docker-compose.yml down -v
 8. **`launch-isaac-sim` 報找不到 NVIDIA Vulkan 裝置**：確認 Pod 申請的是 RTX PRO 6000 **`+gfx` MIG Profile** 且注入了 `NVIDIA_DRIVER_CAPABILITIES=all`。
 9. **`robot-infra:selkies` 中 `nvidia-smi` 正常，但 Isaac Sim 6.2 / `vulkaninfo` 報 `Driver Version: 0.00 | Graphics API: Vulkan`、`[Error] [omni.rtx] No device could be created`（且 `docker exec` / SSH 執行 `vulkaninfo` 報 `Authorization required`）**：純淨 `ubuntu:24.04` 缺少 NVIDIA Vulkan/EGL ICD 清單（`/etc/vulkan/icd.d/nvidia_icd.json`、`/usr/share/glvnd/egl_vendor.d/10_nvidia.json`、`/etc/vulkan/implicit_layer.d/nvidia_layers.json`），且 `selkies session` 將 `Xauthority` 置於 `${XDG_RUNTIME_DIR}/selkies-session-*/Xauthority`。**解法**：`docker/Dockerfile.selkies` 已內建 `config/nvidia_icd.json`、`config/10_nvidia.json` 與 `config/nvidia_layers.json`（僅放置於 `/etc/vulkan/icd.d/` 以避免重複列舉 GPU），並由 `config/99-robotics-env.sh`、`scripts/launch-isaac-sim` 與 `scripts/mig-podman` 自動偵測 `${XDG_RUNTIME_DIR}/selkies-*/Xauthority`。
 10. **瀏覽器串流時出現卡鍵 / 黏滯按鍵（Stuck Keyboard）**：在視窗切換、IME 組字或高延遲時若發生按鍵卡住不放，系統已實作三層防護修正：(1) `Xvfb -r` 停用原生雙重自動重複（double-repeat）；(2) Selkies 2.3.0 Rust 原生輸入管線搭配 XFCE `keyboards.xml` 停用重複按鍵；(3) `SELKIES_WEB_ROOT=/opt/selkies/web-patched` 內的 `selkies-core.js` 補上焦點遺失 / IME 組字 / 心跳釋放保護。此外亦可於 `fritingo/robot-infra:selkies` 啟用 `SELKIES_WAYLAND=true`（自動切換至 `labwc` + `xwayland`）。
+
+---
+
+## 13. 離線保證、Docker 低延遲調校與 XRDP 遠端桌面
+
+### 13.1 純內網 / 離線保證（Air-Gapped）
+- **內建空 ICE 設定**：映像內建 `/etc/selkies/rtc-config.json`（內容為 `{"iceServers": []}`），確保瀏覽器端與後端絕不嘗試連線 `stun.l.google.com` 等外網 STUN。
+- **環境變數**：預設啟用 `SELKIES_AIRGAPPED=true` 與 `SELKIES_DISABLE_INTERNAL_TURN=true`，停用多餘的內部 TURN 與外部探測。
+- **離線驗證**：可使用 `docker run --rm --network none` 或建立 `docker network create --internal` 網路啟動容器，驗證在完全無外網路由下仍可正常啟動並通過 `/api/health`。
+
+### 13.2 Docker 延遲診斷與低延遲 `docker run` 參數
+- **NVML mismatch / CPU x264 Fallback**：當宿主機與容器內 NVIDIA 驅動版本不符（NVML mismatch）或未掛載 GPU 時，Selkies 會自動退回 CPU `x264` 軟體編碼，造成較高延遲與 CPU 佔用。
+- **WebRTC NAT vs WebSockets / UDPMUX**：單純 `-p 8080:8080` 的 Docker bridge NAT 會阻擋 WebRTC UDP 候選，導致連線退回 WebSockets 或反覆重連。內網部署建議使用 `webrtc-udp-mux`（開放對應 UDP 埠）或 `--network host`。
+- **低延遲建議參數**：
+  ```bash
+  docker run -d --name selkies-lowlat \
+    -p 8080:8080 \
+    -e PASSWD=yourpassword \
+    -e SELKIES_WEBRTC_PACER=false \
+    -e SELKIES_FRAMERATE=30 \
+    -e SELKIES_VIDEO_BITRATE=4000 \
+    -e SELKIES_ENCODER=jpeg \
+    fritingo/robot-infra:selkies-v8
+  ```
+  > 有 NVIDIA GPU 硬體編碼時可移除 `SELKIES_ENCODER=jpeg`，保留預設硬體編碼。
+
+### 13.3 XRDP 遠端桌面（Port `3389`）與 Selkies（`:8080`）延遲比較
+- **啟用方式**：
+  - Docker：加上 `-p 3389:3389 -e XRDP_ENABLED=true -e XRDP_PORT=3389`。
+  - Helm（`charts/selkies-user`）：加上 `--set xrdp.enabled=true`（預設 `port: 3389`）。
+- **連線方式**：使用 `xfreerdp`、Remmina 或 Windows 遠端桌面連線至 `<host>:3389`，帳號為 `ubuntu`，密碼為 `PASSWD`（或 `LINUX_PASSWORD`）。
+  ```bash
+  xfreerdp /v:127.0.0.1:3389 /u:ubuntu /p:yourpassword /dynamic-resolution
+  ```
+- **延遲比較**：
+
+| 項目 | Selkies（`:8080`） | XRDP（`:3389`） |
+| :--- | :--- | :--- |
+| 傳輸協定 | WebRTC (UDP/UDPMUX) 或 WebSockets (TCP) | RDP (TCP `3389`) |
+| 編碼方式 | GPU NVENC / CPU x264 / JPEG | RDP 繪圖指令 / 區域位圖 |
+| 適用場景 | 3D 模擬（Isaac Sim / Blender）、瀏覽器免安裝用戶端 | 純 CPU 終端機、程式開發、對輸入延遲敏感的文書操作 |
+| NAT 穿透需求 | 需放行 UDP 或切換 WebSockets | 僅需單一 TCP `3389`（無 WebRTC NAT 問題） |

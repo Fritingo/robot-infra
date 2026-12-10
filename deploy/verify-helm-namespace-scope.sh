@@ -119,6 +119,11 @@ audit_chart "charts/selkies-user (selkies GPU + cross-pod rosBridge)" \
   -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml \
   --set rosBridge.enabled=true --set rosBridge.hubAutoConnect=true --set rosBridge.hubWssUrl=wss://zenoh.selkies.local/zenoh
 
+audit_chart "charts/selkies-user (selkies GPU + XRDP)" \
+  audit-user-selkies-xrdp ./charts/selkies-user -n "$TEST_NS" \
+  -f deploy/shared-defaults.yaml -f deploy/flavors/selkies.yaml -f deploy/users/dio.yaml \
+  --set xrdp.enabled=true
+
 audit_chart "charts/coturn-infra" \
   audit-coturn ./charts/coturn-infra -n "$TEST_NS"
 
