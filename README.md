@@ -49,8 +49,8 @@ flowchart TB
 
 | Flavor | 映像標籤 | 基底與串流 | 分塊 | 完整 tar SHA256 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Selkies（預設）** | `fritingo/robot-infra:selkies-v8` | `ubuntu:24.04` + XFCE4 + Selkies 2.3.0 (Rust)，支援 `SELKIES_WAYLAND=true` | `selkies-v8_NN`（共 `<填入發佈後>` 塊） | `<填入發佈後>` |
-| **EGL（備用）** | `fritingo/robot-infra:egl-v8` | `nvidia-egl-desktop:24.04` + `selkies-gstreamer` + `nginx` | `egl-v8_NN`（共 `<填入發佈後>` 塊） | `<填入發佈後>` |
+| **Selkies（預設）** | `fritingo/robot-infra:selkies-v8` | `ubuntu:24.04` + XFCE4 + Selkies 2.3.0 (Rust)，支援 `SELKIES_WAYLAND=true` | `selkies-v8_NN`（共 `3` 塊） | `3c4ea1ee1d46a83daf391a23698ed866506b228cbc532b9bba6bd05ed8aa0c56` |
+| **EGL（備用）** | `fritingo/robot-infra:egl-v8` | `nvidia-egl-desktop:24.04` + `selkies-gstreamer` + `nginx` | `egl-v8_NN`（共 `3` 塊） | `3c4ea1ee1d46a83daf391a23698ed866506b228cbc532b9bba6bd05ed8aa0c56` |
 
 還原：`cat selkies-v8_* | base64 -d | docker load`（EGL 同理改前綴）。
 

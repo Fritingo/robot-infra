@@ -65,7 +65,7 @@
 ### `FR-07` Air-Gapped Base64 分塊離線交付
 - **需求**：在無 Docker Registry 連線的離線內網中，提供可驗證完整性的分塊映像交付機制。
 - **實作**：
-  - `selkies-v8` 切分為 `selkies-v8_NN`（共 `<填入發佈後>` 塊）；`egl-v8` 切分為 `egl-v8_NN`（共 `<填入發佈後>` 塊），完整 tar SHA256 為 `<填入發佈後>`，透過 `cat <prefix>_* | base64 -d | docker load` 還原。
+  - `selkies-v8` 切分為 `selkies-v8_NN`（共 `3` 塊）；`egl-v8` 切分為 `egl-v8_NN`（共 `8` 塊），完整 tar SHA256 分別為 selkies-v8 `3c4ea1ee1d46a83daf391a23698ed866506b228cbc532b9bba6bd05ed8aa0c56`、egl-v8 `d0109f82f37029c60cc9080fa53e2a7e00a68fc65db7375519665552f73ea04a`，透過 `cat <prefix>_* | base64 -d | docker load` 還原。
 
 ### `FR-08` 可觀測性與監控匯出
 - **需求**：提供 Zenoh Router、WebRTC/Turn 與 GPU/Pod 狀態指標。

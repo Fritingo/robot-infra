@@ -1047,7 +1047,7 @@ helm template selkies-dio ./charts/selkies-user -n robotics \\
       '自動啟用 MCP Addon：建置期已將 blender_mcp_addon.py 與 99_enable_blender_mcp.py 安裝至 Blender startup，透過 blender-mcp-launch 一鍵啟動即可監聽 TCP 127.0.0.1:9876。',
       '雙路線模型匯出：支援 OpenUSD（.usd/.usda，保留 PBR 材質與階層供 Isaac Sim 原生載入）與 URDF + .stl/.dae（先以 robot_state_publisher 驗 TF 再交由 URDF Importer）。',
       'OmniGraph ROS 2 Bridge 閉迴路控制：對接預設 ROS_DOMAIN_ID=0 與統一 Zenoh（127.0.0.1:7447；Isaac 內建 bridge 預設 Fast DDS，ISAAC_ROS2_RMW=auto），透過 /joint_states 與 /joint_command 即時銜接 ros2_control 與 MoveIt 2。',
-      '支援離線 Base64 分塊還原（scripts/split-push-b64.sh）：selkies-v8_00..02 與 egl-v8_00..07 皆附完整 tar SHA256 校驗碼（發佈後填入 <填入發佈後 SHA256>），滿足完全氣隙內網交付。'
+      '支援離線 Base64 分塊還原（scripts/split-push-b64.sh）：selkies-v8_00..02 與 egl-v8_00..07 皆附完整 tar SHA256 校驗碼（selkies-v8 tar SHA256：3c4ea1ee1d46a83daf391a23698ed866506b228cbc532b9bba6bd05ed8aa0c56；egl-v8 tar SHA256：d0109f82f37029c60cc9080fa53e2a7e00a68fc65db7375519665552f73ea04a），滿足完全氣隙內網交付。'
     ],
     architectureFlow: [
       { stage: '1. AI Agent (MCP Client)', target: 'stdio → /usr/local/bin/mcp-for-blender', detail: 'Claude / Cursor / Antigravity 在容器內本機或透過 docker exec -i 呼叫 MCP Server' },
