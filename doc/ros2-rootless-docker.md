@@ -17,11 +17,15 @@
 啟用 `rootlessDocker.enabled=true` 後，容器內會提供 `docker` 指令（底層由 `mig-podman` 驅動），支援在非特權 Pod 內執行巢狀容器。
 
 - **GPU 與 `nvidia-smi` 穿透**：
-  - `mig-podman` 會自動偵測宿主的 NVIDIA GPU / MIG 裝置並穿透至巢狀容器內。
+  - `mig-podman` 會自動偵測宿主的 NVIDIA GPU / MIG 裝置並穿透至巢狀容器內，支援 `docker run --gpus all ...`。
   - 驗證方式：
     ```bash
     docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi
     ```
+- **解決 `cannot clone: Operation not permitted`**：
+  - Rootless Podman 建立 User Namespace 時需要放寬 `clone` 系統呼叫與 AppArmor 限制。
+  - **Helm**：啟用 `rootlessDocker.enabled=true` 時會自動套用 `podman-rootless-seccomp.json` 與 `appArmorProfile.type=Unconfined`。
+  - **本機 `docker run`**：需加上 `--security-opt seccomp="$(pwd)/charts/robot-infra/files/podman-rootless-seccomp.json" --security-opt apparmor=unconfined` 與必要 Capabilities（`SETUID`, `SETGID`, `CHOWN`, `FOWNER`, `DAC_OVERRIDE`, `AUDIT_WRITE`）。
 - **無 Volume 時自動 `vfs` 降級**：
   - 建議為 Rootless Docker 掛載獨立 PVC（`rootlessDocker.storage`，預設 `20Gi`）以使用 `overlay` 儲存驅動。
   - 若未掛載持久化 Volume（例如純 `emptyDir` 環境），`mig-podman` 會自動降級為 `vfs` 驅動，確保容器仍可正常啟動。

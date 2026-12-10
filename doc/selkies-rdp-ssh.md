@@ -2,6 +2,8 @@
 
 本環境透過單一 Ingress 入口提供三種遠端存取方式：Selkies（`/`）、SSH（`/ssh`）與 XRDP（`/rdp`），同時保留本機直連埠。
 
+- **統一帳號 (`USER_NAME`)**：Linux 系統帳號、SSH、XRDP 與 Selkies 共用同一組使用者名稱（由 `USER_NAME` 環境變數或 Helm `user.name` 設定）。
+
 ## 1. Selkies 遙控桌面 (`/`)
 
 Selkies 2.3.0 預設監聽 `8080` 埠，支援 **WebRTC**（低延遲首選）與 **WebSockets**（受限網路備援），並相容 Wayland 桌面會話。

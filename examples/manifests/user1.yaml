@@ -138,6 +138,8 @@ spec:
         seccompProfile:
           localhostProfile: podman-rootless-seccomp.json
           type: Localhost
+        appArmorProfile:
+          type: Unconfined
       containers:
         - name: robot-infra
           image: "docker.io/fritingo/robot-infra:minimal"
