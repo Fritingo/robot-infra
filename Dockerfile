@@ -286,6 +286,8 @@ COPY config/xrdp/sesman.ini /etc/xrdp/sesman.ini
 COPY --chmod=0755 scripts/xrdp-startwm.sh /etc/xrdp/startwm.sh
 COPY --chmod=0755 scripts/start-xrdp-sesman.sh /usr/local/bin/start-xrdp-sesman.sh
 COPY --chmod=0755 scripts/start-xrdp.sh /usr/local/bin/start-xrdp.sh
+COPY supervisor/rdp-ws.conf /etc/supervisor/conf.d/rdp-ws.conf
+COPY --chmod=0755 scripts/start-rdp-ws.sh /usr/local/bin/start-rdp-ws.sh
 
 # ==============================================================================
 # 8. NVIDIA Container Toolkit、Selkies 2.3.0 與 ROS 2 預設環境變數
@@ -312,6 +314,7 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     SELKIES_AIRGAPPED=true \
     XRDP_ENABLED=true \
     XRDP_PORT=3389 \
+    XRDP_WS_PORT=3390 \
     ROS_DOMAIN_ID=0 \
     ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
     FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
@@ -322,6 +325,6 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
 USER ubuntu
 WORKDIR /home/ubuntu
 
-EXPOSE 8080 3389 2222 2223
+EXPOSE 8080 3389 3390 2222 2223
 
 CMD ["/usr/bin/supervisord", "-n", "-c", "/etc/supervisord.conf"]
