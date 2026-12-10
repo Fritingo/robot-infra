@@ -53,6 +53,10 @@ spec:
         seccompProfile:
           {{- toYaml $cfg.podSecurityContext.seccompProfile | nindent 10 }}
         {{- end }}
+        {{- if and $cfg.rootlessDocker.enabled $cfg.rootlessDocker.appArmorProfile }}
+        appArmorProfile:
+          {{- toYaml $cfg.rootlessDocker.appArmorProfile | nindent 10 }}
+        {{- end }}
       containers:
         - name: robot-infra
           image: "{{ $cfg.image.repository }}:{{ $cfg.image.tag }}"

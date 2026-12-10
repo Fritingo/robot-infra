@@ -27,8 +27,14 @@
 ```bash
 docker run -d --name robot-infra \
   --gpus all --shm-size=8g \
+  --security-opt seccomp="$(pwd)/charts/robot-infra/files/podman-rootless-seccomp.json" \
+  --security-opt apparmor=unconfined \
+  --cap-drop=ALL --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
+  --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
+  -v robot-podman-storage:/home/ubuntu/.local/share/containers \
   -p 8080:8080 -p 3389:3389 -p 2222:2222 \
   -e NVIDIA_DRIVER_CAPABILITIES=all \
+  -e USER_NAME=dio \
   -e SELKIES_BASIC_AUTH_USER=developer \
   -e SELKIES_BASIC_AUTH_PASSWORD=changeme \
   -e PASSWD=changeme \

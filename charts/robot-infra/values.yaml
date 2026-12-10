@@ -66,6 +66,8 @@ rootlessDocker:
   seccompProfile:
     type: Localhost
     localhostProfile: podman-rootless-seccomp.json
+  appArmorProfile:
+    type: Unconfined
   mountTun: true
   storage:
     existingClaim: ""
