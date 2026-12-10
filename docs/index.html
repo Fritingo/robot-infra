@@ -1,0 +1,2160 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>robot-infra v2.0 架構與操作手冊 — Single-Image Multi-User Kubernetes</title>
+  <meta name="description" content="robot-infra v2.0.0 單一映像、單一 Namespace、多用戶 Kubernetes GPU 機器人開發架構手冊：涵蓋單一 Ingress (/ · /ssh · /rdp)、Selkies 2.3.0 Rust、XRDP WebSocket、ROS 2 Jazzy FastDDS、Blender 4.5 MCP、Rootless Docker 與 Isaac Sim 6.2。" />
+  <meta property="og:title" content="robot-infra v2.0 架構與操作手冊" />
+  <meta property="og:description" content="單一映像、單一 Namespace 多用戶架構總覽、互動資料流拓撲、By-User PVC 與 6 Profile 驗證規範。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --surface-code: #0f172a;
+      --ink: #0f172a;
+      --ink-secondary: #475569;
+      --ink-muted: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --accent: #0f766e;
+      --accent-hover: #115e59;
+      --accent-soft: #f0fdfa;
+      --flow-blue: #2563eb;
+      --flow-teal: #0d9488;
+      --flow-amber: #d97706;
+      --code-text: #e2e8f0;
+      --shadow-float: 0 12px 32px rgba(15, 23, 42, 0.12);
+      --radius: 8px;
+      --sidebar-w: 256px;
+      --header-h: 56px;
+      --font-sans: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0b0f14;
+      --surface: #111821;
+      --surface-subtle: #161f2b;
+      --surface-code: #070a0f;
+      --ink: #edf2f7;
+      --ink-secondary: #9fb0c3;
+      --ink-muted: #7b8da1;
+      --border: #202c3b;
+      --border-strong: #324357;
+      --accent: #2dd4bf;
+      --accent-hover: #5eead4;
+      --accent-soft: rgba(45, 212, 191, 0.1);
+      --flow-blue: #60a5fa;
+      --flow-teal: #2dd4bf;
+      --flow-amber: #fbbf24;
+      --code-text: #e2e8f0;
+      --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.5);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      font-size: 15px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* Top Header */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: var(--header-h);
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 40;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .brand-mark {
+      width: 24px; height: 24px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: var(--surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .brand-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 11px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 6px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+    }
+    .btn:hover { border-color: var(--border-strong); background: var(--surface-subtle); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    html[data-theme="dark"] .btn-primary { color: #052e2b; font-weight: 600; }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      background: var(--surface-subtle);
+    }
+
+    .mobile-menu-btn { display: none; }
+
+    /* Layout Shell */
+    .layout {
+      display: flex;
+      padding-top: var(--header-h);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: fixed;
+      top: var(--header-h);
+      bottom: 0;
+      left: 0;
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      overflow-y: auto;
+      z-index: 30;
+    }
+    .sidebar-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      padding: 0 10px 8px;
+    }
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-link {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      text-decoration: none;
+      color: var(--ink-secondary);
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .nav-link:hover { background: var(--surface-subtle); color: var(--ink); }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .nav-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      min-width: 18px;
+    }
+    .nav-link.active .nav-num { color: var(--accent); }
+
+    .sidebar-footer {
+      margin-top: 24px;
+      padding: 14px 10px 0;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sidebar-footer strong { color: var(--ink-secondary); font-weight: 600; }
+
+    /* Main Content */
+    .main {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      min-width: 0;
+      padding: 36px 40px 96px;
+    }
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    section.chapter {
+      padding-top: 24px;
+      margin-bottom: 64px;
+      scroll-margin-top: calc(var(--header-h) + 16px);
+    }
+    section.chapter + section.chapter {
+      border-top: 1px solid var(--border);
+      padding-top: 48px;
+    }
+
+    /* Hero */
+    .hero {
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 32px;
+    }
+    .meta-line {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 12px;
+      letter-spacing: 0.01em;
+    }
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 3vw, 34px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+    }
+    .hero-desc {
+      margin: 0 0 24px;
+      max-width: 780px;
+      color: var(--ink-secondary);
+      font-size: 15.5px;
+    }
+
+    /* KPI Strip — Clean Single Elevation */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .kpi-label {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    /* Chapter Headers */
+    .chapter-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    h2.chapter-title {
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+    }
+    .chapter-lead {
+      margin: 0 0 24px;
+      color: var(--ink-secondary);
+      max-width: 780px;
+    }
+    h3.sub-title {
+      margin: 28px 0 12px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    /* Cards & Grids */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    /* Interactive Topology Workspace */
+    .topo-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      position: relative;
+    }
+    .topo-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+    }
+    .flow-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .tab-btn:hover { background: var(--surface); color: var(--ink); }
+    .tab-btn.active {
+      background: var(--surface);
+      border-color: var(--border-strong);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .tab-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .topo-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 292px;
+    }
+    .topo-stage {
+      position: relative;
+      padding: 18px 16px 14px;
+      border-right: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .topo-summary {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      margin-bottom: 12px;
+      min-height: 20px;
+    }
+    svg#topologySvg {
+      width: 100%;
+      min-width: 640px;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+
+    /* SVG Topology Styling */
+    .topo-zone {
+      fill: var(--surface-subtle);
+      stroke: var(--border-strong);
+      stroke-width: 1;
+      stroke-dasharray: 4 4;
+      rx: 8;
+    }
+    .topo-zone-label {
+      fill: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 10.2px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+    .topo-edge {
+      fill: none;
+      stroke: var(--border-strong);
+      stroke-width: 1.6;
+      transition: stroke 180ms ease, opacity 180ms ease, stroke-width 180ms ease;
+      opacity: 0.36;
+    }
+    .topo-edge.active {
+      stroke: var(--flow-teal);
+      stroke-width: 2.2;
+      opacity: 1;
+      stroke-dasharray: 7 5;
+      animation: flowDash 1.2s linear infinite;
+    }
+    @keyframes flowDash {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .topo-node {
+      cursor: pointer;
+      transition: opacity 180ms ease;
+      outline: none;
+    }
+    .topo-node rect.node-box {
+      fill: var(--surface);
+      stroke: var(--border-strong);
+      stroke-width: 1.25;
+      rx: 7;
+      transition: stroke 160ms ease, stroke-width 160ms ease, fill 160ms ease;
+    }
+    .topo-node:hover rect.node-box,
+    .topo-node:focus-visible rect.node-box {
+      stroke: var(--accent);
+      stroke-width: 2;
+    }
+    .topo-node.selected rect.node-box {
+      stroke: var(--accent);
+      stroke-width: 2.2;
+      fill: var(--accent-soft);
+    }
+    .topo-node.tour-highlight rect.node-box {
+      stroke: var(--flow-amber);
+      stroke-width: 2.6;
+      fill: var(--accent-soft);
+    }
+    .topo-node.dimmed { opacity: 0.34; }
+    .topo-node text.node-title {
+      fill: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .topo-node text.node-sub {
+      fill: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 9.6px;
+    }
+
+    /* Dynamic Node Hover/Focus Resource Tooltip */
+    .topo-tooltip {
+      position: absolute;
+      pointer-events: none;
+      z-index: 25;
+      width: 252px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow-float);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 120ms ease, transform 120ms ease;
+    }
+    .topo-tooltip.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .tt-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .tt-title { font-size: 13px; font-weight: 700; color: var(--ink); }
+    .tt-port { font-family: var(--font-mono); font-size: 10px; color: var(--accent); }
+    .tt-layer { font-size: 11px; color: var(--ink-muted); margin-bottom: 10px; }
+    .tt-metric { margin-bottom: 7px; }
+    .tt-metric:last-child { margin-bottom: 0; }
+    .tt-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      margin-bottom: 3px;
+    }
+    .tt-row span:first-child { color: var(--ink-secondary); font-weight: 600; }
+    .tt-row span:last-child { font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+    .tt-bar {
+      height: 5px;
+      border-radius: 3px;
+      background: var(--surface-subtle);
+      overflow: hidden;
+    }
+    .tt-fill {
+      height: 100%;
+      border-radius: 3px;
+      background: var(--accent);
+      transition: width 180ms ease;
+    }
+    .tt-fill.ram { background: var(--flow-blue); }
+    .tt-fill.gpu { background: var(--flow-amber); }
+
+    /* Inspector Panel */
+    .topo-inspector {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: var(--surface);
+    }
+    .insp-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .insp-title { margin: 2px 0 0; font-size: 16px; font-weight: 700; }
+    .insp-sub { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-muted); }
+    .insp-desc { margin: 0; font-size: 13.5px; color: var(--ink-secondary); }
+    .insp-list {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .insp-metrics {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .insp-m-box {
+      background: var(--surface-subtle);
+      border-radius: 6px;
+      padding: 8px;
+    }
+    .insp-m-label { font-size: 10.5px; color: var(--ink-muted); font-family: var(--font-mono); }
+    .insp-m-val { font-size: 13px; font-weight: 700; font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+    /* Guided Tour Overlay (Accessible + Keyboard Navigable) */
+    .tour-overlay {
+      display: none;
+      margin: 0 16px 16px;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-float);
+      outline: none;
+    }
+    .tour-overlay.open { display: block; }
+    .tour-overlay:focus { box-shadow: 0 0 0 2px var(--accent), var(--shadow-float); }
+    .tour-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+    }
+    .tour-title { font-size: 14.5px; font-weight: 700; color: var(--ink); }
+    .tour-keys {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .tour-body {
+      margin: 0 0 14px;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+    }
+    .tour-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .tour-progress {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Tables */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      text-align: left;
+    }
+    th {
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      font-weight: 600;
+      font-size: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--ink-secondary);
+    }
+    tr:last-child td { border-bottom: none; }
+    td strong, td .cell-primary { color: var(--ink); font-weight: 600; }
+
+    /* Code Blocks */
+    .code-card {
+      background: var(--surface-code);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    .code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: #94a3b8;
+    }
+    .copy-btn {
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: transparent;
+      color: #cbd5e1;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(148, 163, 184, 0.14); color: #ffffff; }
+    pre.code-body {
+      margin: 0;
+      padding: 14px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--code-text);
+    }
+    p code, li code, td code {
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 0.88em;
+      color: var(--ink);
+    }
+
+    /* Subsystem Cards */
+    .subsystem-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sub-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+    }
+    .subsystem-card h3 {
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+    .subsystem-card p { margin: 0; font-size: 13.8px; color: var(--ink-secondary); }
+    .subsystem-card ul {
+      margin: 2px 0 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* Checklist */
+    .check-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .check-item {
+      display: flex;
+      gap: 12px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+      align-items: flex-start;
+    }
+    .check-item.done { border-color: var(--accent); background: var(--accent-soft); }
+    .check-item input[type="checkbox"] {
+      width: 17px; height: 17px;
+      margin-top: 3px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .check-body { flex: 1; min-width: 0; }
+    .check-title { font-weight: 600; font-size: 14px; color: var(--ink); margin-bottom: 4px; }
+    .check-expect { font-size: 13px; color: var(--ink-secondary); margin-top: 6px; }
+
+    /* Troubleshooting Accordion */
+    .faq-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .faq-item summary {
+      padding: 14px 16px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-cat {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .faq-body {
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border);
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+    }
+    .faq-body p { margin: 10px 0 0; }
+
+    /* Filter Bar for Reference */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .search-input {
+      height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      min-width: 240px;
+      flex: 1;
+      max-width: 360px;
+    }
+    .search-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    /* Global Search Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 80px 16px 24px;
+      z-index: 60;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 580px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      box-shadow: var(--shadow-float);
+      overflow: hidden;
+    }
+    .modal-input-row {
+      display: flex;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+      gap: 10px;
+    }
+    .modal-input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 15px;
+      font-family: var(--font-sans);
+      outline: none;
+    }
+    .modal-results {
+      max-height: 380px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .search-item {
+      display: block;
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      color: var(--ink);
+    }
+    .search-item:hover, .search-item:focus-visible {
+      background: var(--surface-subtle);
+      outline: none;
+    }
+    .search-item-title { font-weight: 600; font-size: 13.5px; }
+    .search-item-sub { font-size: 12px; color: var(--ink-muted); font-family: var(--font-mono); margin-top: 2px; }
+
+    /* Responsive */
+    @media (max-width: 1060px) {
+      .topo-body { grid-template-columns: 1fr; }
+      .topo-stage { border-right: none; border-bottom: 1px solid var(--border); }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 860px) {
+      .mobile-menu-btn { display: inline-flex; }
+      .brand-meta { display: none; }
+      .sidebar {
+        transform: translateX(-100%);
+        transition: transform 180ms ease;
+        box-shadow: var(--shadow-float);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; padding: 24px 18px 72px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="mobileMenuBtn" class="btn mobile-menu-btn" type="button" aria-label="開啟章節導覽">目錄</button>
+      <a class="brand" href="#overview">
+        <span class="brand-mark">RI</span>
+        <span>robot-infra 架構手冊</span>
+      </a>
+      <span class="brand-meta">Chart v2.0.0 · Multi-User · Ingress / · /ssh · /rdp</span>
+    </div>
+    <div class="topbar-right">
+      <button id="openSearchBtn" class="btn" type="button" aria-label="開啟全文搜尋">
+        <span>搜尋手冊</span>
+        <span class="kbd">⌘K</span>
+      </button>
+      <button id="themeToggleBtn" class="btn" type="button" aria-label="切換深淺色主題">深色模式</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar" class="sidebar" aria-label="手冊章節目錄">
+      <div class="sidebar-label">架構與操作手冊 v2.0</div>
+      <ul id="navList" class="nav-list"></ul>
+      <div class="sidebar-footer">
+        <div><strong>單一容器映像</strong><br /><span class="mono">fritingo/robot-infra:minimal</span></div>
+        <div><strong>單一 Helm Chart</strong><br /><span class="mono">charts/robot-infra (v2.0.0)</span></div>
+        <div><strong>核心設計原則</strong><br />0 Cluster-Scoped · 0 Sidecars · Multi-User</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="container">
+
+        <!-- Chapter 01: Overview & Interactive Topology -->
+        <section id="overview" class="chapter">
+          <div class="hero">
+            <div class="meta-line">v2.0.0 MINIMAL &amp; MULTI-USER · UBUNTU 24.04 · ROS 2 JAZZY · SELKIES 2.3.0 · XRDP /rdp WS · BLENDER 4.5.17 MCP</div>
+            <h1>單一映像、單一 Namespace 多用戶機器人開發架構</h1>
+            <p class="hero-desc">
+              <code>robot-infra</code> 以單一容器映像 <code>docker.io/fritingo/robot-infra:minimal</code> 與單一 Helm Chart <code>charts/robot-infra</code> 打造零 Sidecar、零 Cluster-scoped 資源的 GPU / MIG / CPU 遠端開發平台。單一 Ingress 入口同時以 WebSocket 暴露 <code>/</code>（Selkies 桌面）、<code>/ssh</code>（OpenSSH）與 <code>/rdp</code>（XRDP），並支援 <code>users.&lt;name&gt;</code> 多用戶隔離與 By-User PVC。
+            </p>
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <div class="kpi-label">單一 Ingress 三協定</div>
+                <div class="kpi-value">/ · /ssh · /rdp</div>
+                <div class="kpi-sub">8080 · 2223 · 3390 WebSocket</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">多用戶與隔離範圍</div>
+                <div class="kpi-value">users.&lt;name&gt; · 0 Cluster</div>
+                <div class="kpi-sub">Subdomain / Subfolder · By-User PVC</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">容器執行與通訊</div>
+                <div class="kpi-value">1 Container · FastDDS</div>
+                <div class="kpi-sub">0 Sidecars · 127.0.0.1 UDPv4</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">安全上下文與驗證</div>
+                <div class="kpi-value">UID 1000 · 6 Profiles</div>
+                <div class="kpi-sub">Drop ALL + 6 Caps · verify-helm-scope</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="chapter-eyebrow">CHAPTER 01 · ARCHITECTURE &amp; DATA FLOW</div>
+          <h2 class="chapter-title">互動式資料流拓撲圖</h2>
+          <p class="chapter-lead">
+            切換下方資料流路徑即可即時動畫高亮封包流向；滑鼠移至或鍵盤聚焦任一節點（<code>.topo-node</code>）可檢視即時 CPU、RAM 與 GPU/VRAM 資源負載，點擊節點則於右側顯示完整技術規格。
+          </p>
+
+          <div class="topo-shell">
+            <div class="topo-toolbar">
+              <div id="flowTabs" class="flow-tabs" role="tablist" aria-label="切換資料流路徑"></div>
+              <button id="startTourBtn" class="btn btn-primary" type="button">啟動導覽 (Guided Tour)</button>
+            </div>
+
+            <!-- Accessible Guided Tour Overlay -->
+            <div id="guidedTourOverlay" class="tour-overlay" tabindex="-1" role="dialog" aria-modal="false" aria-labelledby="tourStepTitle" aria-live="polite">
+              <div class="tour-top">
+                <div id="tourStepTitle" class="tour-title">步驟導覽</div>
+                <div class="tour-keys">鍵盤：← / → 切換 · Home / End · Esc 關閉</div>
+              </div>
+              <p id="tourStepBody" class="tour-body"></p>
+              <div class="tour-actions">
+                <span id="tourProgress" class="tour-progress tnum">1 / 6</span>
+                <div style="display:flex;gap:8px;">
+                  <button id="tourPrevBtn" class="btn" type="button">← 上一步</button>
+                  <button id="tourNextBtn" class="btn btn-primary" type="button">下一步 →</button>
+                  <button id="tourCloseBtn" class="btn" type="button">結束導覽</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="topo-body">
+              <div id="topoStage" class="topo-stage">
+                <div id="topoSummary" class="topo-summary"></div>
+
+                <!-- Dynamic Tooltip for .topo-node hover/focus -->
+                <div id="topoTooltip" class="topo-tooltip" role="tooltip" aria-hidden="true">
+                  <div class="tt-head">
+                    <span id="ttTitle" class="tt-title"></span>
+                    <span id="ttPort" class="tt-port"></span>
+                  </div>
+                  <div id="ttLayer" class="tt-layer"></div>
+                  <div class="tt-metric">
+                    <div class="tt-row"><span>CPU</span><span id="ttCpuVal"></span></div>
+                    <div class="tt-bar"><div id="ttCpuBar" class="tt-fill"></div></div>
+                  </div>
+                  <div class="tt-metric">
+                    <div class="tt-row"><span>RAM</span><span id="ttRamVal"></span></div>
+                    <div class="tt-bar"><div id="ttRamBar" class="tt-fill ram"></div></div>
+                  </div>
+                  <div class="tt-metric">
+                    <div class="tt-row"><span>GPU / VRAM</span><span id="ttGpuVal"></span></div>
+                    <div class="tt-bar"><div id="ttGpuBar" class="tt-fill gpu"></div></div>
+                  </div>
+                </div>
+
+                <!-- Interactive SVG Architecture Diagram -->
+                <svg id="topologySvg" viewBox="0 0 820 432" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="robot-infra v2.0 單一 Namespace 多用戶與單一 Ingress (/ /ssh /rdp) 資料流拓撲圖">
+                  <defs>
+                    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--flow-teal)" />
+                    </marker>
+                    <marker id="arrowMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--border-strong)" />
+                    </marker>
+                  </defs>
+
+                  <!-- Namespace Zone -->
+                  <rect class="topo-zone" x="172" y="14" width="634" height="404" />
+                  <text class="topo-zone-label" x="186" y="34">NAMESPACE: .Release.Namespace (0 CLUSTER-SCOPED · BY-USER STACKS VIA users.&lt;name&gt;)</text>
+
+                  <!-- Single Pod Zone -->
+                  <rect class="topo-zone" x="380" y="48" width="412" height="278" />
+                  <text class="topo-zone-label" x="394" y="68">POD: robot-infra-&lt;user&gt; (UID 1000 · 0 SIDECARS · GPU / MIG / CPU)</text>
+
+                  <!-- Edges -->
+                  <path id="e-client-ingress" class="topo-edge" d="M 148 128 L 194 128" />
+                  <path id="e-client-xrdp" class="topo-edge" d="M 84 166 L 84 268 L 194 268" />
+                  <path id="e-ingress-svc" class="topo-edge" d="M 272 170 L 272 222" />
+                  <path id="e-svc-selkies" class="topo-edge" d="M 350 242 C 370 242, 370 118, 398 118" />
+                  <path id="e-svc-ssh" class="topo-edge" d="M 350 252 C 374 252, 374 188, 398 188" />
+                  <path id="e-svc-xrdp" class="topo-edge" d="M 350 264 L 398 264" />
+                  <path id="e-selkies-ros" class="topo-edge" d="M 564 118 L 606 118" />
+                  <path id="e-ros-blender" class="topo-edge" d="M 690 150 L 690 166" />
+                  <path id="e-podman-gpu" class="topo-edge" d="M 564 196 C 584 196, 584 264, 606 264" />
+                  <path id="e-pod-pvc" class="topo-edge" d="M 586 326 L 586 346" />
+
+                  <!-- Node: Client -->
+                  <g class="topo-node" data-node="client" tabindex="0" role="button" aria-label="開發者用戶端">
+                    <rect class="node-box" x="14" y="92" width="134" height="74" />
+                    <text class="node-title" x="26" y="117">開發者用戶端</text>
+                    <text class="node-sub" x="26" y="135">Browser (Selkies)</text>
+                    <text class="node-sub" x="26" y="149">VS Code + websocat</text>
+                    <text class="node-sub" x="26" y="162">RDP Client (/rdp)</text>
+                  </g>
+
+                  <!-- Node: Ingress -->
+                  <g class="topo-node" data-node="ingress" tabindex="0" role="button" aria-label="單一 Ingress 入口">
+                    <rect class="node-box" x="194" y="88" width="156" height="82" />
+                    <text class="node-title" x="206" y="112">Ingress (Single Entry)</text>
+                    <text class="node-sub" x="206" y="129">/ → 8080 (Selkies)</text>
+                    <text class="node-sub" x="206" y="143">/ssh → 2223 (WS)</text>
+                    <text class="node-sub" x="206" y="157">/rdp → 3390 (WS)</text>
+                  </g>
+
+                  <!-- Node: ClusterIP Service -->
+                  <g class="topo-node" data-node="svc" tabindex="0" role="button" aria-label="By-User ClusterIP Service">
+                    <rect class="node-box" x="194" y="222" width="156" height="76" />
+                    <text class="node-title" x="206" y="246">By-User Service</text>
+                    <text class="node-sub" x="206" y="264">8080 · 3389 / 3390</text>
+                    <text class="node-sub" x="206" y="278">2222 / 2223</text>
+                    <text class="node-sub" x="206" y="291">user=&lt;name&gt;</text>
+                  </g>
+
+                  <!-- Pod Internal Left Column -->
+                  <g class="topo-node" data-node="pod-selkies" tabindex="0" role="button" aria-label="Selkies 2.3.0 Rust">
+                    <rect class="node-box" x="398" y="84" width="166" height="62" />
+                    <text class="node-title" x="410" y="109">Selkies 2.3.0 (Rust)</text>
+                    <text class="node-sub" x="410" y="126">:8080 · WebRTC / WS</text>
+                    <text class="node-sub" x="410" y="139">X11 XFCE / Wayland</text>
+                  </g>
+
+                  <g class="topo-node" data-node="pod-ssh" tabindex="0" role="button" aria-label="Rootless SSH 與 ssh-ws">
+                    <rect class="node-box" x="398" y="158" width="166" height="62" />
+                    <text class="node-title" x="410" y="183">SSH + ssh-ws</text>
+                    <text class="node-sub" x="410" y="200">:2222 TCP · :2223 WS</text>
+                    <text class="node-sub" x="410" y="213">~/.ssh/host_keys</text>
+                  </g>
+
+                  <g class="topo-node" data-node="pod-xrdp" tabindex="0" role="button" aria-label="XRDP 與 rdp-ws 橋接">
+                    <rect class="node-box" x="398" y="232" width="166" height="64" />
+                    <text class="node-title" x="410" y="257">XRDP + rdp-ws</text>
+                    <text class="node-sub" x="410" y="274">:3389 TCP · :3390 WS</text>
+                    <text class="node-sub" x="410" y="287">TLS · startwm → XFCE4</text>
+                  </g>
+
+                  <!-- Pod Internal Right Column -->
+                  <g class="topo-node" data-node="pod-ros" tabindex="0" role="button" aria-label="ROS 2 Jazzy FastDDS">
+                    <rect class="node-box" x="606" y="84" width="170" height="66" />
+                    <text class="node-title" x="618" y="109">ROS 2 Jazzy + FastDDS</text>
+                    <text class="node-sub" x="618" y="126">127.0.0.1 UDPv4</text>
+                    <text class="node-sub" x="618" y="140">Outer ↔ Inner Bridge</text>
+                  </g>
+
+                  <g class="topo-node" data-node="pod-blender" tabindex="0" role="button" aria-label="Blender 4.5.17 與 MCP">
+                    <rect class="node-box" x="606" y="166" width="170" height="58" />
+                    <text class="node-title" x="618" y="190">Blender 4.5 + MCP</text>
+                    <text class="node-sub" x="618" y="207">:9876 · USD · Node 22</text>
+                  </g>
+
+                  <g class="topo-node" data-node="pod-podman" tabindex="0" role="button" aria-label="Rootless Docker mig-podman">
+                    <rect class="node-box" x="606" y="238" width="170" height="58" />
+                    <text class="node-title" x="618" y="262">Rootless Docker</text>
+                    <text class="node-sub" x="618" y="279">mig-podman · GPU/VFS</text>
+                  </g>
+
+                  <!-- Storage Zone Node -->
+                  <g class="topo-node" data-node="pvc-storage" tabindex="0" role="button" aria-label="By-User 與共享 PVC">
+                    <rect class="node-box" x="398" y="346" width="378" height="56" />
+                    <text class="node-title" x="412" y="369">By-User &amp; Shared PVCs · /dev/shm (8Gi)</text>
+                    <text class="node-sub" x="412" y="388">personal (keepOnDelete) · containers (20Gi) · sharedIsaac RO (existingClaim)</text>
+                  </g>
+                </svg>
+              </div>
+
+              <aside class="topo-inspector" aria-label="選取節點詳細資訊">
+                <div>
+                  <div id="inspKicker" class="insp-kicker">SINGLE POD PROCESS</div>
+                  <h3 id="inspTitle" class="insp-title">Selkies 2.3.0 (Rust)</h3>
+                  <div id="inspSub" class="insp-sub">Priority 40 · :8080</div>
+                </div>
+                <p id="inspDesc" class="insp-desc"></p>
+                <ul id="inspList" class="insp-list"></ul>
+                <div class="insp-metrics">
+                  <div class="insp-m-box">
+                    <div class="insp-m-label">CPU</div>
+                    <div id="inspCpu" class="insp-m-val">--</div>
+                  </div>
+                  <div class="insp-m-box">
+                    <div class="insp-m-label">RAM</div>
+                    <div id="inspRam" class="insp-m-val">--</div>
+                  </div>
+                  <div class="insp-m-box">
+                    <div class="insp-m-label">GPU</div>
+                    <div id="inspGpu" class="insp-m-val">--</div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+
+          <h3 class="sub-title">容器內 Supervisord 程序與連接埠矩陣（EXPOSE 8080 3389 3390 2222 2223）</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Priority</th>
+                  <th>程序名稱</th>
+                  <th>監聽埠號</th>
+                  <th>啟動條件</th>
+                  <th>職責說明</th>
+                </tr>
+              </thead>
+              <tbody id="processTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Chapter 02: Core Subsystems & Principles -->
+        <section id="features" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 02 · SUBSYSTEM PRINCIPLES</div>
+          <h2 class="chapter-title">核心子系統與運作原理</h2>
+          <p class="chapter-lead">
+            單一容器映像 <code>docker.io/fritingo/robot-infra:minimal</code>（<code>ubuntu:24.04</code>，預設 UID 1000 <code>ubuntu</code>）將三大遠端桌面/終端 WebSocket 通道、ROS 2 FastDDS 本機隔離、Rootless Docker 與多用戶編排整合於零 Sidecar 架構中。
+          </p>
+          <div id="subsystemsGrid" class="grid-2"></div>
+        </section>
+
+        <!-- Chapter 03: Quickstart & Multi-User Deployment Modes -->
+        <section id="quickstart" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 03 · DEPLOYMENT PROFILES</div>
+          <h2 class="chapter-title">快速啟動與多用戶部署模式</h2>
+          <p class="chapter-lead">
+            完整覆蓋 <code>README.md</code>、<code>doc/helm-multiuser-pvc.md</code> 與 <code>scripts/verify-helm-scope.sh</code> 的本機 Docker 與 6 組 Helm 官方 Profile，點選情境即可直接複製執行。
+          </p>
+
+          <div class="card">
+            <div id="profileTabs" class="flow-tabs" role="tablist" aria-label="部署模式切換" style="margin-bottom:16px;"></div>
+            <div id="profilePanel"></div>
+          </div>
+
+          <div class="grid-2" style="margin-top:16px;">
+            <div class="card">
+              <div class="sub-kicker">STANDALONE MANIFEST WORKFLOW</div>
+              <h3 style="margin:6px 0 8px;font-size:15.5px;">批次預渲染獨立用戶 YAML（render-users.sh）</h3>
+              <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
+                若團隊採 GitOps 或純 <code>kubectl apply</code> 流程，可使用 <code>scripts/render-users.sh</code> 將 <code>examples/users/*.yaml</code> 逐一渲染成零 Cluster-scoped 的獨立 Manifests 至 <code>examples/manifests/</code>。
+              </p>
+              <div class="code-card">
+                <div class="code-head">
+                  <span>渲染並套用 user1 / user2 獨立 Manifests</span>
+                  <button class="copy-btn" type="button" data-copy="bash scripts/render-users.sh robot-dev
+kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml">複製</button>
+                </div>
+                <pre class="code-body">bash scripts/render-users.sh robot-dev
+kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml</pre>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="sub-kicker">NVIDIA MIG &amp; AIR-GAPPED</div>
+              <h3 style="margin:6px 0 8px;font-size:15.5px;">MIG 切分範本與離線環境支援</h3>
+              <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
+                參考 <code>charts/robot-infra/examples/mig-parted-config.yaml</code> 配置節點 MIG 切片；映像預設離線 <code>rtc-config-airgap.json</code>，受限跳板環境亦附 <code>scripts/split-push-b64.sh</code> 輔助傳輸。
+              </p>
+              <div class="code-card">
+                <div class="code-head">
+                  <span>查詢節點已暴露之 NVIDIA / MIG 資源鍵</span>
+                  <button class="copy-btn" type="button" data-copy="kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(select(.key | startswith(\"nvidia.com/\")))'">複製</button>
+                </div>
+                <pre class="code-body">kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(select(.key | startswith("nvidia.com/")))'</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Chapter 04: Helm Multi-User, By-User PVC & Security -->
+        <section id="helm-chart" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 04 · HELM MULTI-USER &amp; BY-USER PVC</div>
+          <h2 class="chapter-title">Helm 多用戶架構、By-User PVC 與安全模型</h2>
+          <p class="chapter-lead">
+            <code>charts/robot-infra</code>（v2.0.0）嚴格遵守 100% Namespace-scoped。當 <code>users</code> 區塊非空時，模板會自動對每位用戶深度合併全域預設值，產出獨立隔離的 5 種資源並以 <code>app.kubernetes.io/user</code> 標記。
+          </p>
+
+          <h3 class="sub-title">Subdomain vs. Subfolder 雙 Ingress 路由模式</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>routingMode</th>
+                  <th>Selkies 桌面 (:8080)</th>
+                  <th>SSH WebSocket (:2223)</th>
+                  <th>XRDP WebSocket (:3390)</th>
+                  <th>適用情境</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono"><span class="cell-primary">subdomain</span> (預設)</td>
+                  <td class="mono">http://user1.robot.local/</td>
+                  <td class="mono">ws://user1.robot.local/ssh</td>
+                  <td class="mono">ws://user1.robot.local/rdp</td>
+                  <td>支援萬用字元 DNS / TLS（<code>*.robot.local</code>），路徑最乾淨。</td>
+                </tr>
+                <tr>
+                  <td class="mono"><span class="cell-primary">subfolder</span></td>
+                  <td class="mono">http://robot.local/user1</td>
+                  <td class="mono">ws://robot.local/user1/ssh</td>
+                  <td class="mono">ws://robot.local/user1/rdp</td>
+                  <td>僅有單一網域與單一憑證時，無需替新增用戶修改 DNS。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 class="sub-title">僅 5 種 Namespace-Scoped 模板資源（支援 By-User 展開）</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kind</th>
+                  <th>模板路徑</th>
+                  <th>Scope</th>
+                  <th>設計行為</th>
+                </tr>
+              </thead>
+              <tbody id="helmResourcesBody"></tbody>
+            </table>
+          </div>
+
+          <h3 class="sub-title">By-User 與共享儲存卷（PVC）掛載映射</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>設定項目</th>
+                  <th>預設與防誤刪策略</th>
+                  <th>掛載路徑</th>
+                  <th>權限</th>
+                  <th>用途</th>
+                </tr>
+              </thead>
+              <tbody id="pvcMountsBody"></tbody>
+            </table>
+          </div>
+
+          <h3 class="sub-title">多用戶覆寫範例（examples/users/user1.yaml）與最小權限上下文</h3>
+          <div class="grid-2">
+            <div class="card">
+              <div class="sub-kicker">MULTI-USER OVERRIDE EXAMPLE</div>
+              <div class="code-card">
+                <div class="code-head">
+                  <span>examples/users/user1.yaml（MIG + Docker + 共享 Isaac）</span>
+                  <button class="copy-btn" type="button" data-copy="users:
+  user1:
+    user:
+      name: user1
+      rosDomainId: 1
+      auth:
+        username: user1
+        password: user1-changeme
+    gpu:
+      enabled: true
+      resourceName: nvidia.com/mig-1g.24gb.gfx
+      count: 1
+    rootlessDocker:
+      enabled: true
+      storage:
+        size: 50Gi
+    storage:
+      personalPvc:
+        size: 100Gi
+      sharedIsaacPvc:
+        enabled: true
+        existingClaim: shared-isaac-sim-pvc">複製</button>
+                </div>
+                <pre class="code-body">users:
+  user1:
+    user:
+      name: user1
+      rosDomainId: 1
+    gpu:
+      enabled: true
+      resourceName: nvidia.com/mig-1g.24gb.gfx
+    rootlessDocker:
+      enabled: true
+      storage:
+        size: 50Gi
+    storage:
+      personalPvc:
+        size: 100Gi
+      sharedIsaacPvc:
+        enabled: true
+        existingClaim: shared-isaac-sim-pvc</pre>
+              </div>
+            </div>
+            <div class="card">
+              <div class="sub-kicker">LEAST-PRIVILEGE SECURITY CONTEXT</div>
+              <div class="code-card">
+                <div class="code-head">
+                  <span>charts/robot-infra/values.yaml (UID 1000 · Drop ALL)</span>
+                  <button class="copy-btn" type="button" data-copy="podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  privileged: false
+  allowPrivilegeEscalation: true
+  capabilities:
+    drop: [ALL]
+    add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, AUDIT_WRITE]">複製</button>
+                </div>
+                <pre class="code-body">podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault   # rootlessDocker=true 時切 Localhost
+
+containerSecurityContext:
+  privileged: false
+  allowPrivilegeEscalation: true
+  capabilities:
+    drop: [ALL]
+    add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, AUDIT_WRITE]</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Chapter 05: Daily Operations -->
+        <section id="operations" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 05 · DAILY OPERATIONS</div>
+          <h2 class="chapter-title">日常連線與操作指南</h2>
+          <p class="chapter-lead">
+            整合 <code>doc/selkies-rdp-ssh.md</code> 與 <code>doc/ros2-rootless-docker.md</code> 的完整實戰指令，涵蓋瀏覽器 Selkies、Ingress <code>/rdp</code> 與 <code>/ssh</code> WebSocket 隧道，以及宿主 ↔ 巢狀容器 ROS 2 通訊。
+          </p>
+          <div class="card">
+            <div id="opsTabs" class="flow-tabs" role="tablist" aria-label="操作情境切換" style="margin-bottom:16px;"></div>
+            <div id="opsPanel"></div>
+          </div>
+        </section>
+
+        <!-- Chapter 06: Blender MCP x Isaac Sim -->
+        <section id="blender-mcp" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 06 · 3D &amp; SIMULATION TOOLCHAIN</div>
+          <h2 class="chapter-title">Blender 4.5 + MCP × Isaac Sim 6.2 × ROS 2</h2>
+          <p class="chapter-lead">
+            對應 <code>doc/blender-isaac-sim.md</code>，預裝 <code>Blender 4.5.17 LTS</code>、<code>Node.js 22.23.5 LTS</code>（含 <code>npm</code>/<code>npx</code>）與 <code>mcp-for-blender 2.4.1</code>，支援 OpenUSD 匯出並無縫對接唯讀共享的 Isaac Sim 6.2 與 <code>isaacsim.ros2.bridge</code>。
+          </p>
+
+          <div class="grid-3" style="margin-bottom:16px;">
+            <div class="card">
+              <div class="sub-kicker">BLENDER + MCP + USD</div>
+              <h3 style="margin:6px 0 8px;font-size:15px;">1. AI 輔助建模與 USD 匯出</h3>
+              <ul style="margin:0;padding-left:18px;font-size:13.2px;color:var(--ink-secondary);display:flex;flex-direction:column;gap:4px;">
+                <li>Blender <code>4.5.17 LTS</code> + Node <code>22.23.5</code></li>
+                <li><code>blender-mcp-launch</code> 離線自動掛載 Addon（<code>127.0.0.1:9876</code>）</li>
+                <li><code>File → Export → Universal Scene Description (.usd/.usda/.usdc)</code></li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="sub-kicker">ISAAC SIM 6.2 MODES</div>
+              <h3 style="margin:6px 0 8px;font-size:15px;">2. 三種啟動模式（唯讀共享 PVC）</h3>
+              <ul style="margin:0;padding-left:18px;font-size:13.2px;color:var(--ink-secondary);display:flex;flex-direction:column;gap:4px;">
+                <li>GUI 桌面：<code>launch-isaac-sim</code></li>
+                <li>無頭模擬：<code>launch-isaac-sim --headless</code></li>
+                <li>Python 腳本：<code>launch-isaac-sim --python script.py</code></li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="sub-kicker">ISAACSIM.ROS2.BRIDGE</div>
+              <h3 style="margin:6px 0 8px;font-size:15px;">3. 宿主 ROS 2 FastDDS 直連互通</h3>
+              <p style="margin:0;font-size:13.2px;color:var(--ink-secondary);">
+                <code>launch-isaac-sim</code> 自動對齊 <code>rmw_fastrtps_cpp</code> 與 <code>fastdds-localhost.xml</code>（並淨化 <code>LD_LIBRARY_PATH</code>），啟用 <code>isaacsim.ros2.bridge</code> 後於桌面 <code>ros2 topic list</code> 即可看見 <code>/clock</code>、<code>/tf</code> 與感測器話題。
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="sub-kicker">BLENDER &amp; ISAAC COMMANDS</div>
+              <h3 style="margin:6px 0 8px;font-size:15px;">Blender MCP 與 Isaac Sim 常用指令</h3>
+              <div class="code-card">
+                <div class="code-head">
+                  <span>bash</span>
+                  <button class="copy-btn" type="button" data-copy="blender-mcp-launch --port 9876
+ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
+launch-isaac-sim --headless
+launch-isaac-sim --python /home/ubuntu/sim_task.py">複製</button>
+                </div>
+                <pre class="code-body"># 啟動 Blender 4.5 + MCP Socket (127.0.0.1:9876)
+blender-mcp-launch --port 9876
+
+# 啟動 Isaac Sim 6.2（GUI + ROS 2 Bridge / Headless / Python）
+ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
+launch-isaac-sim --headless
+launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
+              </div>
+            </div>
+            <div class="card">
+              <div class="sub-kicker">MCP CLIENT CONFIG</div>
+              <h3 style="margin:6px 0 8px;font-size:15px;">容器內 MCP Client 設定範例</h3>
+              <div class="code-card">
+                <div class="code-head">
+                  <span>mcpServers JSON</span>
+                  <button class="copy-btn" type="button" data-copy='{
+  "mcpServers": {
+    "blender": {
+      "command": "blender-mcp-launch",
+      "args": ["--mcp-server"]
+    }
+  }
+}'>複製</button>
+                </div>
+                <pre class="code-body">{
+  "mcpServers": {
+    "blender": {
+      "command": "blender-mcp-launch",
+      "args": ["--mcp-server"]
+    }
+  }
+}</pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Chapter 07: Verification & Troubleshooting -->
+        <section id="verification" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 07 · VERIFICATION &amp; TROUBLESHOOTING</div>
+          <h2 class="chapter-title">驗證規範與常見排錯指南</h2>
+          <p class="chapter-lead">
+            依據最新 <code>scripts/verify-helm-scope.sh</code>（6 組 Profile + 多用戶 Manifest 審計）與執行期核心驗證整理為互動清單，勾選狀態將自動儲存在瀏覽器中。
+          </p>
+
+          <div class="check-header">
+            <div style="font-weight:700;font-size:15px;">上線前驗證清單 <span id="checkProgress" class="mono tnum" style="color:var(--accent);margin-left:8px;">0 / 7 已完成</span></div>
+            <button id="resetChecksBtn" class="btn" type="button">重設勾選進度</button>
+          </div>
+          <div id="checklistContainer"></div>
+
+          <h3 class="sub-title">現行版本常見排錯對照</h3>
+          <div id="faqContainer"></div>
+        </section>
+
+        <!-- Chapter 08: Parameter Reference & Repo Tree -->
+        <section id="reference" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 08 · REFERENCE &amp; REPOSITORY</div>
+          <h2 class="chapter-title">完整參數字典與專案目錄結構</h2>
+          <p class="chapter-lead">
+            收錄最新版 <code>charts/robot-infra/values.yaml</code> 所有參數（含 <code>xrdp.wsPort</code>、<code>ingress.routingMode</code>、<code>keepOnDelete</code> 與 <code>users.&lt;name&gt;</code>），支援即時過濾與點擊複製 <code>--set</code> 旗標。
+          </p>
+
+          <div class="filter-bar">
+            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 rdp, routingMode, keepOnDelete, users）..." aria-label="篩選 Helm 參數" />
+            <div id="refSectionTabs" class="flow-tabs" role="tablist" aria-label="依區塊篩選參數"></div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>區塊</th>
+                  <th>參數鍵名（點擊複製 --set）</th>
+                  <th>預設值</th>
+                  <th>功能說明</th>
+                </tr>
+              </thead>
+              <tbody id="refTableBody"></tbody>
+            </table>
+          </div>
+
+          <h3 class="sub-title">現行專案目錄結構（含 doc/、examples/ 與 rdp-ws）</h3>
+          <div class="code-card">
+            <div class="code-head">
+              <span>Repository Tree</span>
+              <button id="copyTreeBtn" class="copy-btn" type="button">複製目錄樹</button>
+            </div>
+            <pre id="repoTreePre" class="code-body"></pre>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Global Command Palette Search Modal -->
+  <div id="searchModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="全域手冊搜尋">
+    <div class="modal-box">
+      <div class="modal-input-row">
+        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、連接埠、/rdp、multi-user 參數或排錯項目..." />
+        <button id="closeSearchBtn" class="btn" type="button">Esc</button>
+      </div>
+      <div id="modalResults" class="modal-results"></div>
+    </div>
+  </div>
+
+  <script src="./assets/handbook-data.js"></script>
+  <script>
+    (function () {
+      const DATA = window.HANDBOOK_DATA;
+      if (!DATA) return;
+
+      /* ---------------- Theme Persistence ---------------- */
+      const htmlEl = document.documentElement;
+      const themeBtn = document.getElementById('themeToggleBtn');
+      const savedTheme = localStorage.getItem('robot-infra-theme') || 'light';
+      function applyTheme(theme) {
+        htmlEl.setAttribute('data-theme', theme);
+        themeBtn.textContent = theme === 'dark' ? '淺色模式' : '深色模式';
+        localStorage.setItem('robot-infra-theme', theme);
+      }
+      applyTheme(savedTheme);
+      themeBtn.addEventListener('click', () => {
+        applyTheme(htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+
+      /* ---------------- Mobile Sidebar ---------------- */
+      const sidebar = document.getElementById('sidebar');
+      const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+      mobileMenuBtn.addEventListener('click', () => sidebar.classList.toggle('open'));
+
+      /* ---------------- Sidebar Nav + ScrollSpy ---------------- */
+      const navList = document.getElementById('navList');
+      navList.innerHTML = DATA.chapters.map((c, idx) => `
+        <li>
+          <a class="nav-link${idx === 0 ? ' active' : ''}" href="#${c.id}" data-section="${c.id}">
+            <span class="nav-num tnum">${c.num}</span>
+            <span>${c.title}</span>
+          </a>
+        </li>
+      `).join('');
+
+      navList.addEventListener('click', (e) => {
+        if (e.target.closest('a')) sidebar.classList.remove('open');
+      });
+
+      const navLinks = Array.from(navList.querySelectorAll('.nav-link'));
+      const sections = DATA.chapters.map(c => document.getElementById(c.id)).filter(Boolean);
+      const spy = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            navLinks.forEach(a => a.classList.toggle('active', a.dataset.section === entry.target.id));
+          }
+        });
+      }, { rootMargin: '-20% 0px -65% 0px' });
+      sections.forEach(s => spy.observe(s));
+
+      /* ---------------- Clipboard Helper ---------------- */
+      function bindCopyButtons(root) {
+        root.querySelectorAll('[data-copy]').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const text = btn.getAttribute('data-copy');
+            try {
+              await navigator.clipboard.writeText(text);
+              const orig = btn.textContent;
+              btn.textContent = '已複製';
+              setTimeout(() => { btn.textContent = orig; }, 1400);
+            } catch (_) {
+              btn.textContent = '複製失敗';
+            }
+          });
+        });
+      }
+      bindCopyButtons(document);
+
+      /* ---------------- Chapter 1: Interactive Topology ---------------- */
+      const flowTabsEl = document.getElementById('flowTabs');
+      const topoSummaryEl = document.getElementById('topoSummary');
+      const topoStageEl = document.getElementById('topoStage');
+      const tooltipEl = document.getElementById('topoTooltip');
+      const topoNodes = Array.from(document.querySelectorAll('.topo-node'));
+      const topoEdges = Array.from(document.querySelectorAll('.topo-edge'));
+
+      let activeFlowId = 'all';
+      let selectedNodeId = 'pod-selkies';
+      let tourActive = false;
+      let tourIndex = 0;
+
+      flowTabsEl.innerHTML = DATA.topology.flows.map(f => `
+        <button class="tab-btn${f.id === activeFlowId ? ' active' : ''}" type="button" role="tab" aria-selected="${f.id === activeFlowId}" data-flow="${f.id}">
+          ${f.label}
+        </button>
+      `).join('');
+
+      function renderInspector(nodeId) {
+        const node = DATA.topology.nodes[nodeId];
+        if (!node) return;
+        selectedNodeId = nodeId;
+        document.getElementById('inspKicker').textContent = node.layer.toUpperCase();
+        document.getElementById('inspTitle').textContent = node.title;
+        document.getElementById('inspSub').textContent = `${node.subtitle} · ${node.port}`;
+        document.getElementById('inspDesc').textContent = node.desc;
+        document.getElementById('inspList').innerHTML = node.details.map(d => `<li>${d}</li>`).join('');
+        document.getElementById('inspCpu').textContent = `${node.metrics.cpu}%`;
+        document.getElementById('inspRam').textContent = `${node.metrics.ram}%`;
+        document.getElementById('inspGpu').textContent = `${node.metrics.gpu}%`;
+
+        topoNodes.forEach(el => {
+          el.classList.toggle('selected', el.dataset.node === nodeId);
+        });
+      }
+
+      function applyFlow(flowId) {
+        const flow = DATA.topology.flows.find(f => f.id === flowId) || DATA.topology.flows[0];
+        activeFlowId = flow.id;
+        topoSummaryEl.textContent = flow.summary;
+
+        flowTabsEl.querySelectorAll('.tab-btn').forEach(btn => {
+          const isAct = btn.dataset.flow === flow.id;
+          btn.classList.toggle('active', isAct);
+          btn.setAttribute('aria-selected', String(isAct));
+        });
+
+        topoNodes.forEach(el => {
+          const on = flow.activeNodes.includes(el.dataset.node);
+          el.classList.toggle('dimmed', !on);
+        });
+
+        topoEdges.forEach(edge => {
+          const on = flow.activeEdges.includes(edge.id);
+          edge.classList.toggle('active', on);
+          edge.setAttribute('marker-end', on ? 'url(#arrowTeal)' : 'url(#arrowMuted)');
+        });
+      }
+
+      flowTabsEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-flow]');
+        if (!btn) return;
+        applyFlow(btn.dataset.flow);
+      });
+
+      /* Dynamic .topo-node Hover & Focus Resource Tooltip */
+      function showNodeTooltip(nodeEl) {
+        const node = DATA.topology.nodes[nodeEl.dataset.node];
+        if (!node) return;
+        document.getElementById('ttTitle').textContent = node.title;
+        document.getElementById('ttPort').textContent = node.port;
+        document.getElementById('ttLayer').textContent = node.layer;
+        document.getElementById('ttCpuVal').textContent = `${node.metrics.cpu}% (${node.metrics.cpuText})`;
+        document.getElementById('ttRamVal').textContent = `${node.metrics.ram}% (${node.metrics.ramText})`;
+        document.getElementById('ttGpuVal').textContent = `${node.metrics.gpu}% (${node.metrics.gpuText})`;
+        document.getElementById('ttCpuBar').style.width = `${node.metrics.cpu}%`;
+        document.getElementById('ttRamBar').style.width = `${node.metrics.ram}%`;
+        document.getElementById('ttGpuBar').style.width = `${node.metrics.gpu}%`;
+
+        const stageRect = topoStageEl.getBoundingClientRect();
+        const nodeRect = nodeEl.getBoundingClientRect();
+        const ttW = 252;
+        const ttH = 160;
+        let left = (nodeRect.left - stageRect.left) + (nodeRect.width / 2) - (ttW / 2);
+        let top = (nodeRect.top - stageRect.top) - ttH - 10;
+        if (left < 10) left = 10;
+        if (left + ttW > stageRect.width - 10) left = Math.max(10, stageRect.width - ttW - 10);
+        if (top < 10) top = (nodeRect.bottom - stageRect.top) + 10;
+
+        tooltipEl.style.left = `${left}px`;
+        tooltipEl.style.top = `${top}px`;
+        tooltipEl.classList.add('visible');
+        tooltipEl.setAttribute('aria-hidden', 'false');
+      }
+
+      function hideNodeTooltip() {
+        tooltipEl.classList.remove('visible');
+        tooltipEl.setAttribute('aria-hidden', 'true');
+      }
+
+      topoNodes.forEach(el => {
+        el.addEventListener('click', () => renderInspector(el.dataset.node));
+        el.addEventListener('mouseenter', () => showNodeTooltip(el));
+        el.addEventListener('mouseleave', hideNodeTooltip);
+        el.addEventListener('focus', () => showNodeTooltip(el));
+        el.addEventListener('blur', hideNodeTooltip);
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            renderInspector(el.dataset.node);
+          }
+        });
+      });
+
+      /* Guided Tour with Keyboard Navigation + Focus Management */
+      const startTourBtn = document.getElementById('startTourBtn');
+      const tourOverlay = document.getElementById('guidedTourOverlay');
+      const tourStepTitle = document.getElementById('tourStepTitle');
+      const tourStepBody = document.getElementById('tourStepBody');
+      const tourProgress = document.getElementById('tourProgress');
+      const tourPrevBtn = document.getElementById('tourPrevBtn');
+      const tourNextBtn = document.getElementById('tourNextBtn');
+      const tourCloseBtn = document.getElementById('tourCloseBtn');
+
+      function renderTourStep(idx) {
+        const steps = DATA.topology.tourSteps;
+        tourIndex = Math.max(0, Math.min(steps.length - 1, idx));
+        const step = steps[tourIndex];
+        tourStepTitle.textContent = step.title;
+        tourStepBody.textContent = step.body;
+        tourProgress.textContent = `${tourIndex + 1} / ${steps.length}`;
+        tourPrevBtn.disabled = tourIndex === 0;
+        tourNextBtn.textContent = tourIndex === steps.length - 1 ? '完成導覽' : '下一步 →';
+
+        applyFlow(step.flowId);
+        renderInspector(step.nodeId);
+        topoNodes.forEach(el => {
+          el.classList.toggle('tour-highlight', el.dataset.node === step.nodeId);
+        });
+      }
+
+      function openTour() {
+        tourActive = true;
+        tourOverlay.classList.add('open');
+        renderTourStep(0);
+        tourOverlay.focus();
+      }
+
+      function closeTour() {
+        tourActive = false;
+        tourOverlay.classList.remove('open');
+        topoNodes.forEach(el => el.classList.remove('tour-highlight'));
+        startTourBtn.focus();
+      }
+
+      startTourBtn.addEventListener('click', openTour);
+      tourCloseBtn.addEventListener('click', closeTour);
+      tourPrevBtn.addEventListener('click', () => renderTourStep(tourIndex - 1));
+      tourNextBtn.addEventListener('click', () => {
+        if (tourIndex >= DATA.topology.tourSteps.length - 1) closeTour();
+        else renderTourStep(tourIndex + 1);
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (!tourActive) return;
+        if (document.getElementById('searchModal').classList.contains('open')) return;
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          if (tourIndex < DATA.topology.tourSteps.length - 1) renderTourStep(tourIndex + 1);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          if (tourIndex > 0) renderTourStep(tourIndex - 1);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          renderTourStep(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          renderTourStep(DATA.topology.tourSteps.length - 1);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeTour();
+        }
+      });
+
+      applyFlow('all');
+      renderInspector('pod-selkies');
+
+      /* Process Table */
+      document.getElementById('processTableBody').innerHTML = DATA.processes.map(p => `
+        <tr>
+          <td class="mono tnum"><strong>${p.priority}</strong></td>
+          <td class="mono"><span class="cell-primary">${p.name}</span></td>
+          <td class="mono tnum">${p.port}</td>
+          <td>${p.trigger}</td>
+          <td>${p.role}</td>
+        </tr>
+      `).join('');
+
+      /* ---------------- Chapter 2: Subsystems ---------------- */
+      const subsystemsGrid = document.getElementById('subsystemsGrid');
+      subsystemsGrid.innerHTML = DATA.subsystems.map(s => `
+        <article class="subsystem-card">
+          <div class="sub-kicker">${s.tag}</div>
+          <h3>${s.title}</h3>
+          <p>${s.summary}</p>
+          <ul>${s.bullets.map(b => `<li>${b}</li>`).join('')}</ul>
+          <div class="code-card">
+            <div class="code-head">
+              <span>${s.snippetTitle}</span>
+              <button class="copy-btn" type="button" data-copy="${s.snippet.replace(/"/g, '&quot;')}">複製</button>
+            </div>
+            <pre class="code-body">${escapeHtml(s.snippet)}</pre>
+          </div>
+        </article>
+      `).join('');
+      bindCopyButtons(subsystemsGrid);
+
+      /* ---------------- Chapter 3: Deployment Profiles ---------------- */
+      const profileTabs = document.getElementById('profileTabs');
+      const profilePanel = document.getElementById('profilePanel');
+      let currentProfileId = DATA.deployProfiles[2].id;
+
+      function renderProfile(id) {
+        currentProfileId = id;
+        const p = DATA.deployProfiles.find(x => x.id === id) || DATA.deployProfiles[0];
+        profileTabs.innerHTML = DATA.deployProfiles.map(item => `
+          <button class="tab-btn${item.id === id ? ' active' : ''}" type="button" role="tab" aria-selected="${item.id === id}" data-profile="${item.id}">
+            ${item.name}
+          </button>
+        `).join('');
+
+        profilePanel.innerHTML = `
+          <div class="meta-line">${p.badge.toUpperCase()} · GPU: ${p.gpu} · ${p.transport}</div>
+          <p style="margin:0 0 12px;color:var(--ink-secondary);font-size:14px;">${p.desc}</p>
+          <div class="code-card">
+            <div class="code-head">
+              <span>${p.name} — 執行指令</span>
+              <button class="copy-btn" type="button" data-copy="${p.command.replace(/"/g, '&quot;')}">複製指令</button>
+            </div>
+            <pre class="code-body">${escapeHtml(p.command)}</pre>
+          </div>
+          <ul style="margin:12px 0 0;padding-left:18px;font-size:13.2px;color:var(--ink-secondary);display:flex;flex-direction:column;gap:4px;">
+            ${p.notes.map(n => `<li>${n}</li>`).join('')}
+          </ul>
+        `;
+        bindCopyButtons(profilePanel);
+      }
+
+      profileTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-profile]');
+        if (btn) renderProfile(btn.dataset.profile);
+      });
+      renderProfile(currentProfileId);
+
+      /* ---------------- Chapter 4: Helm Tables ---------------- */
+      document.getElementById('helmResourcesBody').innerHTML = DATA.helmResources.map(r => `
+        <tr>
+          <td class="mono"><span class="cell-primary">${r.kind}</span></td>
+          <td class="mono">${r.file}</td>
+          <td class="mono">${r.scope}</td>
+          <td>${r.details}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('pvcMountsBody').innerHTML = DATA.pvcMounts.map(m => `
+        <tr>
+          <td class="mono"><span class="cell-primary">${m.name}</span></td>
+          <td class="tnum">${m.defaultOn}</td>
+          <td class="mono">${m.mountPath}</td>
+          <td class="mono">${m.access}</td>
+          <td>${m.purpose}</td>
+        </tr>
+      `).join('');
+
+      /* ---------------- Chapter 5: Daily Operations ---------------- */
+      const opsTabs = document.getElementById('opsTabs');
+      const opsPanel = document.getElementById('opsPanel');
+      let currentOpsId = DATA.operationsTabs[0].id;
+
+      function renderOps(id) {
+        currentOpsId = id;
+        const tab = DATA.operationsTabs.find(x => x.id === id) || DATA.operationsTabs[0];
+        opsTabs.innerHTML = DATA.operationsTabs.map(item => `
+          <button class="tab-btn${item.id === id ? ' active' : ''}" type="button" role="tab" aria-selected="${item.id === id}" data-ops="${item.id}">
+            ${item.label}
+          </button>
+        `).join('');
+
+        opsPanel.innerHTML = `
+          <h3 style="margin:0 0 12px;font-size:15.5px;">${tab.title}</h3>
+          ${tab.steps.map(st => `
+            <div style="margin-bottom:14px;">
+              <div style="font-size:13px;font-weight:600;color:var(--ink-secondary);margin-bottom:4px;">${st.label}</div>
+              <div class="code-card" style="margin-top:0;">
+                <div class="code-head">
+                  <span>bash</span>
+                  <button class="copy-btn" type="button" data-copy="${st.code.replace(/"/g, '&quot;')}">複製</button>
+                </div>
+                <pre class="code-body">${escapeHtml(st.code)}</pre>
+              </div>
+            </div>
+          `).join('')}
+        `;
+        bindCopyButtons(opsPanel);
+      }
+
+      opsTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-ops]');
+        if (btn) renderOps(btn.dataset.ops);
+      });
+      renderOps(currentOpsId);
+
+      /* ---------------- Chapter 7: Verification Checklist & FAQ ---------------- */
+      const CHECK_KEY = 'robot-infra-v2-multiuser-checks';
+      let checkedMap = {};
+      try { checkedMap = JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch (_) {}
+
+      const checklistEl = document.getElementById('checklistContainer');
+      const checkProgressEl = document.getElementById('checkProgress');
+
+      function renderChecklist() {
+        const groups = {};
+        DATA.verificationItems.forEach(item => {
+          if (!groups[item.group]) groups[item.group] = [];
+          groups[item.group].push(item);
+        });
+
+        checklistEl.innerHTML = Object.entries(groups).map(([gName, items]) => `
+          <div style="font-size:12.5px;font-weight:700;color:var(--ink-muted);margin:16px 0 8px;font-family:var(--font-mono);">${gName}</div>
+          ${items.map(it => {
+            const done = Boolean(checkedMap[it.id]);
+            return `
+              <div class="check-item${done ? ' done' : ''}">
+                <input type="checkbox" id="${it.id}" data-check="${it.id}" ${done ? 'checked' : ''} />
+                <div class="check-body">
+                  <label class="check-title" for="${it.id}" style="cursor:pointer;display:block;">${it.title}</label>
+                  <div class="code-card" style="margin-top:6px;">
+                    <div class="code-head">
+                      <span>驗證指令</span>
+                      <button class="copy-btn" type="button" data-copy="${it.cmd.replace(/"/g, '&quot;')}">複製</button>
+                    </div>
+                    <pre class="code-body">${escapeHtml(it.cmd)}</pre>
+                  </div>
+                  <div class="check-expect">預期結果：${it.expect}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        `).join('');
+
+        const total = DATA.verificationItems.length;
+        const doneCount = DATA.verificationItems.filter(i => checkedMap[i.id]).length;
+        checkProgressEl.textContent = `${doneCount} / ${total} 已完成`;
+        bindCopyButtons(checklistEl);
+      }
+
+      checklistEl.addEventListener('change', (e) => {
+        const cb = e.target.closest('[data-check]');
+        if (!cb) return;
+        checkedMap[cb.dataset.check] = cb.checked;
+        localStorage.setItem(CHECK_KEY, JSON.stringify(checkedMap));
+        renderChecklist();
+      });
+
+      document.getElementById('resetChecksBtn').addEventListener('click', () => {
+        checkedMap = {};
+        localStorage.removeItem(CHECK_KEY);
+        renderChecklist();
+      });
+      renderChecklist();
+
+      document.getElementById('faqContainer').innerHTML = DATA.troubleshooting.map((f, i) => `
+        <details class="faq-item"${i === 0 ? ' open' : ''}>
+          <summary>
+            <span>${f.symptom}</span>
+            <span class="faq-cat">${f.category}</span>
+          </summary>
+          <div class="faq-body">
+            <p><strong>根因：</strong>${f.cause}</p>
+            <p><strong>對策：</strong>${f.fix}</p>
+          </div>
+        </details>
+      `).join('');
+
+      /* ---------------- Chapter 8: Values Dictionary & Repo Tree ---------------- */
+      const refSearchInput = document.getElementById('refSearchInput');
+      const refSectionTabs = document.getElementById('refSectionTabs');
+      const refTableBody = document.getElementById('refTableBody');
+      const uniqueSections = ['all', ...Array.from(new Set(DATA.valuesReference.map(r => r.section)))];
+      let refSection = 'all';
+
+      function renderRefTable() {
+        const q = refSearchInput.value.trim().toLowerCase();
+        refSectionTabs.innerHTML = uniqueSections.map(sec => `
+          <button class="tab-btn${sec === refSection ? ' active' : ''}" type="button" data-refsec="${sec}">
+            ${sec === 'all' ? '全部' : sec}
+          </button>
+        `).join('');
+
+        const filtered = DATA.valuesReference.filter(row => {
+          const matchSec = refSection === 'all' || row.section === refSection;
+          const matchQ = !q || row.key.toLowerCase().includes(q) || row.def.toLowerCase().includes(q) || row.desc.toLowerCase().includes(q);
+          return matchSec && matchQ;
+        });
+
+        refTableBody.innerHTML = filtered.length ? filtered.map(r => `
+          <tr>
+            <td class="mono">${r.section}</td>
+            <td class="mono">
+              <button class="btn" type="button" style="height:auto;padding:3px 7px;font-family:var(--font-mono);font-size:12px;" data-copy="--set ${r.key}=${r.def}" title="點擊複製 Helm --set 旗標">
+                ${r.key}
+              </button>
+            </td>
+            <td class="mono tnum">${escapeHtml(r.def)}</td>
+            <td>${r.desc}</td>
+          </tr>
+        `).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:24px;">查無符合條件的參數</td></tr>`;
+
+        bindCopyButtons(refTableBody);
+      }
+
+      refSectionTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-refsec]');
+        if (!btn) return;
+        refSection = btn.dataset.refsec;
+        renderRefTable();
+      });
+      refSearchInput.addEventListener('input', renderRefTable);
+      renderRefTable();
+
+      const repoTreePre = document.getElementById('repoTreePre');
+      repoTreePre.textContent = DATA.repoTree;
+      const copyTreeBtn = document.getElementById('copyTreeBtn');
+      copyTreeBtn.setAttribute('data-copy', DATA.repoTree);
+      bindCopyButtons(copyTreeBtn.parentElement);
+
+      /* ---------------- Global Command Palette (Cmd+K / Ctrl+K) ---------------- */
+      const searchModal = document.getElementById('searchModal');
+      const modalSearchInput = document.getElementById('modalSearchInput');
+      const modalResults = document.getElementById('modalResults');
+
+      const searchItems = [
+        ...DATA.chapters.map(c => ({ title: `${c.num} ${c.title}`, sub: '章節', target: `#${c.id}` })),
+        ...DATA.subsystems.map(s => ({ title: s.title, sub: `子系統 · ${s.tag}`, target: '#features' })),
+        ...DATA.processes.map(p => ({ title: `${p.name} (${p.port})`, sub: `Supervisord Priority ${p.priority} · ${p.role}`, target: '#overview' })),
+        ...DATA.valuesReference.map(v => ({ title: `${v.key} = ${v.def}`, sub: `values.yaml · ${v.desc}`, target: '#reference', filterKey: v.key })),
+        ...DATA.troubleshooting.map(f => ({ title: f.symptom, sub: `排錯 · ${f.category}`, target: '#verification' }))
+      ];
+
+      function renderSearchResults(q) {
+        const term = q.trim().toLowerCase();
+        const list = (term ? searchItems.filter(it => it.title.toLowerCase().includes(term) || it.sub.toLowerCase().includes(term)) : searchItems.slice(0, 10)).slice(0, 14);
+        modalResults.innerHTML = list.length ? list.map((it, idx) => `
+          <button class="search-item" type="button" data-sidx="${idx}" data-target="${it.target}" data-fkey="${it.filterKey || ''}">
+            <div class="search-item-title">${escapeHtml(it.title)}</div>
+            <div class="search-item-sub">${escapeHtml(it.sub)}</div>
+          </button>
+        `).join('') : `<div style="padding:20px;text-align:center;color:var(--ink-muted);font-size:13px;">找不到相關項目</div>`;
+      }
+
+      function openSearch() {
+        searchModal.classList.add('open');
+        modalSearchInput.value = '';
+        renderSearchResults('');
+        modalSearchInput.focus();
+      }
+      function closeSearch() {
+        searchModal.classList.remove('open');
+      }
+
+      document.getElementById('openSearchBtn').addEventListener('click', openSearch);
+      document.getElementById('closeSearchBtn').addEventListener('click', closeSearch);
+      searchModal.addEventListener('click', (e) => { if (e.target === searchModal) closeSearch(); });
+      modalSearchInput.addEventListener('input', () => renderSearchResults(modalSearchInput.value));
+      modalResults.addEventListener('click', (e) => {
+        const btn = e.target.closest('.search-item');
+        if (!btn) return;
+        const target = btn.dataset.target;
+        const fkey = btn.dataset.fkey;
+        closeSearch();
+        if (fkey) {
+          refSection = 'all';
+          refSearchInput.value = fkey;
+          renderRefTable();
+        }
+        const el = document.querySelector(target);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (searchModal.classList.contains('open')) closeSearch();
+          else openSearch();
+        } else if (e.key === 'Escape' && searchModal.classList.contains('open')) {
+          closeSearch();
+        }
+      });
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+    })();
+  </script>
+</body>
+</html>
