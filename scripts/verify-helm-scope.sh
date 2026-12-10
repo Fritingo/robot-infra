@@ -74,4 +74,67 @@ audit_manifest() {
 audit_manifest "examples/manifests/user1.yaml" "robot-dev"
 audit_manifest "examples/manifests/user2.yaml" "robot-dev"
 
+check_multi_user_profile() {
+  local name="$1"
+  shift
+  local tmp_out
+  tmp_out=$(mktemp)
+  echo "=== Checking multi-user profile: $name ==="
+  helm template test-release charts/robot-infra -n robot-dev "$@" > "$tmp_out"
+
+  local dep_count svc_count ing_count
+  dep_count=$(grep -c '^kind: Deployment$' "$tmp_out" || true)
+  svc_count=$(grep -c '^kind: Service$' "$tmp_out" || true)
+  ing_count=$(grep -c '^kind: Ingress$' "$tmp_out" || true)
+  if [ "$dep_count" -ne 2 ] || [ "$svc_count" -ne 2 ] || [ "$ing_count" -ne 2 ]; then
+    echo "FAIL [$name]: expected Deployment=2, Service=2, Ingress=2; got Deployment=$dep_count, Service=$svc_count, Ingress=$ing_count"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  for pattern in \
+    "name: test-release-robot-infra-user1-personal" \
+    "storage: 100Gi" \
+    "name: test-release-robot-infra-user1-containers" \
+    "storage: 50Gi" \
+    "name: test-release-robot-infra-user2-personal" \
+    '"helm.sh/resource-policy": keep' \
+    'app.kubernetes.io/user: "user1"' \
+    'app.kubernetes.io/user: "user2"'; do
+    if ! grep -qF "$pattern" "$tmp_out"; then
+      echo "FAIL [$name]: missing expected pattern: $pattern"
+      rm -f "$tmp_out"
+      exit 1
+    fi
+  done
+
+  for path_regex in \
+    "path: .*/ssh$" \
+    "path: .*/rdp$" \
+    "path: /(user1)?$"; do
+    if ! grep -qE "$path_regex" "$tmp_out"; then
+      echo "FAIL [$name]: missing expected ingress path matching: $path_regex"
+      rm -f "$tmp_out"
+      exit 1
+    fi
+  done
+
+  if grep -qE 'name: .*shared-isaac-sim-pvc' "$tmp_out"; then
+    echo "FAIL [$name]: shared-isaac-sim-pvc PVC should not be recreated"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  rm -f "$tmp_out"
+  echo "PASS [$name]: multi-user Deployment=2, Service=2, Ingress=2, PVCs, selectors, and Ingress paths verified"
+}
+
+check_multi_user_profile "multi-user-subdomain" \
+  -f examples/users/user1.yaml \
+  -f examples/users/user2.yaml
+check_multi_user_profile "multi-user-subfolder" \
+  --set ingress.routingMode=subfolder \
+  -f examples/users/user1.yaml \
+  -f examples/users/user2.yaml
+
 echo "All Helm scope checks passed!"

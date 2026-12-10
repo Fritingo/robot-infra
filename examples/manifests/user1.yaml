@@ -30,12 +30,15 @@ metadata:
     app.kubernetes.io/user: "user1"
     app.kubernetes.io/version: "minimal"
     app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: personal
+  annotations:
+    "helm.sh/resource-policy": keep
 spec:
   accessModes:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 30Gi
+      storage: 100Gi
 ---
 # Source: robot-infra/templates/pvc.yaml
 apiVersion: v1
@@ -50,12 +53,15 @@ metadata:
     app.kubernetes.io/user: "user1"
     app.kubernetes.io/version: "minimal"
     app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: containers
+  annotations:
+    "helm.sh/resource-policy": keep
 spec:
   accessModes:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 20Gi
+      storage: 50Gi
 ---
 # Source: robot-infra/templates/service.yaml
 apiVersion: v1

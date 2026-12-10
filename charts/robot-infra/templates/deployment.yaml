@@ -9,6 +9,7 @@
 {{- range $userName := keys $users | sortAlpha }}
 {{- $u := index $users $userName -}}
 {{- $cfg := mergeOverwrite (deepCopy $base) (deepCopy ($u | default dict)) -}}
+{{- if ne (toString ($cfg.enabled | default true)) "false" }}
 {{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
 {{- $fullName := include "robot-infra.userFullname" $ctx -}}
 {{- $authSecret := include "robot-infra.userAuthSecretName" $ctx -}}
@@ -228,7 +229,7 @@ spec:
         {{- if $cfg.rootlessDocker.enabled }}
         - name: containers-storage
           persistentVolumeClaim:
-            claimName: {{ $fullName }}-containers
+            claimName: {{ $cfg.rootlessDocker.storage.existingClaim | default (printf "%s-containers" $fullName) }}
         {{- if $cfg.rootlessDocker.mountTun }}
         - name: dev-tun
           hostPath:
@@ -236,4 +237,5 @@ spec:
             type: CharDevice
         {{- end }}
         {{- end }}
+{{- end }}
 {{- end }}

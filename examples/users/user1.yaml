@@ -1,27 +1,33 @@
-user:
-  name: user1
-  rosDomainId: 1
-  auth:
-    username: user1
-    password: user1-changeme
+users:
+  user1:
+    user:
+      name: user1
+      rosDomainId: 1
+      auth:
+        username: user1
+        password: user1-changeme
 
-gpu:
-  enabled: true
-  resourceName: nvidia.com/mig-1g.24gb.gfx
-  count: 1
+    gpu:
+      enabled: true
+      resourceName: nvidia.com/mig-1g.24gb.gfx
+      count: 1
 
-resources:
-  requests:
-    cpu: "4"
-    memory: "8Gi"
-  limits:
-    cpu: "8"
-    memory: "16Gi"
+    resources:
+      requests:
+        cpu: "4"
+        memory: "8Gi"
+      limits:
+        cpu: "8"
+        memory: "16Gi"
 
-rootlessDocker:
-  enabled: true
+    rootlessDocker:
+      enabled: true
+      storage:
+        size: 50Gi
 
-storage:
-  sharedIsaacPvc:
-    enabled: true
-    existingClaim: shared-isaac-sim-pvc
+    storage:
+      personalPvc:
+        size: 100Gi
+      sharedIsaacPvc:
+        enabled: true
+        existingClaim: shared-isaac-sim-pvc

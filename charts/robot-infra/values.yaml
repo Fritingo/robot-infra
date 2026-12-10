@@ -47,6 +47,7 @@ storage:
     storageClassName: ""
     accessMode: ReadWriteOnce
     size: 30Gi
+    keepOnDelete: true
   sharedIsaacPvc:
     enabled: false
     existingClaim: ""
@@ -67,8 +68,10 @@ rootlessDocker:
     localhostProfile: podman-rootless-seccomp.json
   mountTun: true
   storage:
+    existingClaim: ""
     size: 20Gi
     storageClassName: ""
+    keepOnDelete: true
 
 ingress:
   enabled: true

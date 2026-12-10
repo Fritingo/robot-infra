@@ -9,6 +9,7 @@
 {{- range $userName := keys $users | sortAlpha }}
 {{- $u := index $users $userName -}}
 {{- $cfg := mergeOverwrite (deepCopy $base) (deepCopy ($u | default dict)) -}}
+{{- if ne (toString ($cfg.enabled | default true)) "false" }}
 {{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
 {{- $fullName := include "robot-infra.userFullname" $ctx -}}
 ---
@@ -54,4 +55,5 @@ spec:
       targetPort: ssh-ws
       protocol: TCP
     {{- end }}
+{{- end }}
 {{- end }}
