@@ -2,15 +2,16 @@
 
 ## Overview
 
-`robot-infra` provides a streamlined, single-image, single-chart remote desktop for robotics development (ROS 2, Isaac Sim) on Kubernetes.
+`robot-infra` provides a streamlined, single-image, single-chart remote desktop for robotics development (ROS 2 Jazzy + MoveIt 2, Blender, Isaac Sim) on Kubernetes, with a built-in lightweight browser (`Epiphany / browser`).
 
 ## Design Principles
 
 1. **Single-Namespace Isolation**: Every Kubernetes resource (`Deployment`, `Service`, `Ingress`, `PersistentVolumeClaim`, `Secret`) is strictly scoped to `.Release.Namespace`. Zero cluster-scoped resources (`ClusterRole`, `ClusterRoleBinding`, `Namespace`, `PersistentVolume`, etc.) are created.
 2. **Zero Sidecars**: The pod runs a single `robot-infra` container without sidecar proxies, metrics exporters, or external message routers.
 3. **Least-Privilege Security**:
-   - Pod security context: `runAsUser: 1000`, `runAsGroup: 1000`, `fsGroup: 1000`, `seccompProfile: RuntimeDefault` (or `podman-rootless-seccomp.json` + `appArmorProfile: Unconfined` when `rootlessDocker.enabled=true`).
+   - Pod security context: `automountServiceAccountToken: false`, `runAsUser: 1000`, `runAsGroup: 1000`, `fsGroup: 1000`, `seccompProfile: RuntimeDefault` (or `podman-rootless-seccomp.json` + `appArmorProfile: Unconfined` when `rootlessDocker.enabled=true`).
    - Container security context: `privileged: false`, `allowPrivilegeEscalation: true`, `capabilities.drop: [ALL]`, `capabilities.add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, AUDIT_WRITE]`.
+   - See `doc/rootless-docker-security.md` for Rootless Docker security audit and hardening details.
 
 ## Chart Configuration (`charts/robot-infra/values.yaml`)
 
