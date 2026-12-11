@@ -38,6 +38,7 @@ spec:
       labels:
         {{- include "robot-infra.userSelectorLabels" $ctx | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       {{- if and $cfg.gpu.enabled $cfg.gpu.nodeSelector }}
       nodeSelector:
         {{- toYaml $cfg.gpu.nodeSelector | nindent 8 }}
