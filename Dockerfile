@@ -138,6 +138,7 @@ RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
       python3-colcon-common-extensions \
       python3-rosdep \
       python3-vcstool \
+      build-essential \
     && (rosdep init || true) \
     && apt-get autoremove --purge -y \
     && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* /usr/share/javascript/mathjax/* /var/lib/apt/lists/* /var/cache/apt/*
