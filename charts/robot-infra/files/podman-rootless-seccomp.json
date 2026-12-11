@@ -9,6 +9,7 @@
       "names": [
         "acct",
         "add_key",
+        "adjtimex",
         "bpf",
         "clock_adjtime",
         "clock_settime",
@@ -47,10 +48,12 @@
         "swapoff",
         "swapon",
         "sysfs",
+        "syslog",
         "_sysctl",
         "uselib",
         "userfaultfd",
         "ustat",
+        "vhangup",
         "vm86",
         "vm86old"
       ],

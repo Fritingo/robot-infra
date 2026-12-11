@@ -53,3 +53,9 @@ OpenSSH 監聽 `2222` 埠，WebSocket SSH 代理監聽 `2223` 埠。
     User user1
     ProxyCommand websocat -b ws://user1.robot.local/ssh
   ```
+
+## 4. 內建輕量瀏覽器 (`browser` / `epiphany`)
+
+桌面環境內建 **Epiphany (GNOME Web)**，可透過終端機執行 `browser` 或 `epiphany` 啟動，用於檢視本地文件、Web UI 或除錯工具。
+
+- 在 Kubernetes 預設 `RuntimeDefault` seccomp 設定下，啟動腳本會自動偵測並降級 WebKitGTK 沙盒（`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`），確保瀏覽器於無特權容器內正常運作。

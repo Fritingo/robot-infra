@@ -12,7 +12,25 @@
   ros2 run demo_nodes_cpp listener
   ```
 
-## 2. Rootless Docker (`docker` / `mig-podman`)
+## 2. ROS 2 MoveIt 2 機械手臂規劃套件
+
+映像檔預裝 **MoveIt 2**（ROS 2 Jazzy）核心與開發套件：
+
+- **預裝套件**：`moveit`、`moveit_py`、`moveit_servo`、`moveit_visual_tools`、`moveit_setup_assistant`、`moveit_resources_panda_moveit_config`。
+- **快速驗證指令**：
+  ```bash
+  # 1. 檢查已安裝的 MoveIt 2 套件
+  ros2 pkg list | grep moveit
+
+  # 2. 驗證 MoveItPy Python 介面
+  python3 -c "from moveit.planning import MoveItPy; print('MoveItPy OK')"
+
+  # 3. 啟動 MoveIt Setup Assistant 或 Panda Demo
+  ros2 launch moveit_setup_assistant setup_assistant.launch.py
+  ros2 launch moveit_resources_panda_moveit_config demo.launch.py
+  ```
+
+## 3. Rootless Docker (`docker` / `mig-podman`)
 
 啟用 `rootlessDocker.enabled=true` 後，容器內會提供 `docker` 指令（底層由 `mig-podman` 驅動），支援在非特權 Pod 內執行巢狀容器。
 
@@ -30,7 +48,11 @@
   - 建議為 Rootless Docker 掛載獨立 PVC（`rootlessDocker.storage`，預設 `20Gi`）以使用 `overlay` 儲存驅動。
   - 若未掛載持久化 Volume（例如純 `emptyDir` 環境），`mig-podman` 會自動降級為 `vfs` 驅動，確保容器仍可正常啟動。
 
-## 3. 宿主持續體與巢狀容器 ROS 2 通訊測試
+- **安全性與最小權限強化**：
+  - 若需限制巢狀容器存取 X11 或 GPU，可設定 `MIG_PODMAN_NO_X11=1` 與 `MIG_PODMAN_NO_GPU=1`；若不需要 slirp4netns TUN 介面，可於 Helm 設定 `rootlessDocker.mountTun: false`。
+  - 完整安全稽核、seccomp/AppArmor 說明與強化建議請參閱 [Rootless Docker 安全性稽核與強化指南](rootless-docker-security.md)。
+
+## 4. 宿主持續體與巢狀容器 ROS 2 通訊測試
 
 由於兩者共享本機網路（`127.0.0.1` UDPv4）與相同的 `ROS_DOMAIN_ID`，宿主持續體（outer）與 Rootless Docker 內（inner）可直接透過 FastDDS 互通：
 
