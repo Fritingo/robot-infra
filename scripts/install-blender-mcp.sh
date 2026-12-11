@@ -94,4 +94,18 @@ install -d -m 0755 "${ADDONS_DIR}" "${STARTUP_DIR}"
 install -m 0644 "${ADDON_SRC}" "${ADDONS_DIR}/blender_mcp_addon.py"
 install -m 0644 /tmp/99_enable_blender_mcp.py "${STARTUP_DIR}/99_enable_blender_mcp.py"
 
-/opt/mcp-for-blender/bin/python3 -c "import blender_mcp.server; print('MCP_OK')"
+# 4. Slim Node.js, Blender, and Python caches without removing runtime features
+rm -rf /usr/local/include/node /usr/local/CHANGELOG.md /usr/local/README.md
+if [ -d "/opt/blender/${BLENDER_SERIES}/datafiles/locale" ]; then
+  find "/opt/blender/${BLENDER_SERIES}/datafiles/locale" -mindepth 1 -maxdepth 1 \
+    ! -name 'en*' ! -name 'zh_*' ! -name 'languages' -exec rm -rf {} +
+fi
+rm -rf /opt/blender/${BLENDER_SERIES}/python/lib/python*/test \
+       /opt/blender/${BLENDER_SERIES}/python/lib/python*/idlelib \
+       /opt/blender/${BLENDER_SERIES}/python/lib/python*/tkinter \
+       /opt/blender/${BLENDER_SERIES}/python/lib/python*/ensurepip \
+       /opt/blender/blender-thumbnailer
+find /opt/blender /opt/mcp-for-blender \( -type d -name '__pycache__' -o -type f -name '*.pyc' \) -exec rm -rf {} +
+rm -rf /root/.cache
+
+/opt/mcp-for-blender/bin/python3 -B -c "import blender_mcp.server; print('MCP_OK')"

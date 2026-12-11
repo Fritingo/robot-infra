@@ -1,6 +1,25 @@
 # syntax=docker/dockerfile:1.7
 # ==============================================================================
-# Fritingo/robot-infra (Ubuntu 24.04 + Selkies 2.3.0 + XRDP + ROS 2 Jazzy)
+# Stage 1: Build patched Selkies Web UI (no npm/git cache in final image)
+# ==============================================================================
+FROM node:22-slim AS selkies-web-builder
+
+ARG SELKIES_VERSION=2.3.0
+ARG DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    python3 \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY scripts/patch-selkies-web-input.py /tmp/patch-selkies-web-input.py
+COPY scripts/build-selkies-web.sh /tmp/build-selkies-web.sh
+RUN chmod +x /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh \
+    && /tmp/build-selkies-web.sh "${SELKIES_VERSION}" /opt/selkies/web-patched
+
+# ==============================================================================
+# Stage 2: Fritingo/robot-infra (Ubuntu 24.04 + Selkies 2.3.0 + XRDP + ROS 2 Jazzy)
 # ==============================================================================
 FROM ubuntu:24.04
 
@@ -13,23 +32,34 @@ ARG DEBIAN_FRONTEND=noninteractive
 USER root
 
 # ==============================================================================
-# 1. 基礎系統、GPU EGL/Vulkan/pixelflux 依賴、輕量桌面 (XFCE)、音訊、OpenSSH 與 Rootless Podman
+# 1. 基礎系統、GPU EGL/Vulkan/pixelflux 依賴、輕量桌面 (XFCE)、XRDP、OpenSSH、Rootless Podman、Python 與輕量瀏覽器
 # ==============================================================================
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN printf '%s\n' \
+      'path-exclude /usr/share/doc/*' \
+      'path-exclude /usr/share/man/*' \
+      'path-exclude /usr/share/info/*' \
+      'path-exclude /usr/share/lintian/*' \
+      'path-exclude /usr/share/linda/*' \
+      'path-exclude /usr/share/gtk-doc/*' \
+      > /etc/dpkg/dpkg.cfg.d/01_nodoc \
+    && apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+      -o Dpkg::Options::="--force-confdef" \
+      -o Dpkg::Options::="--force-confold" \
+    && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     gnupg2 \
     lsb-release \
     locales \
-    software-properties-common \
     sudo \
     supervisor \
     git \
     tmux \
-    vim \
+    vim-tiny \
     iproute2 \
     openssh-server \
-    # X11 / 虛擬顯示 / 輕量桌面 / 音訊（供 selkies session 啟動完整桌面）
+    # X11 / 虛擬顯示 / 輕量桌面 / XRDP / 音訊（供 selkies 與 XRDP session 啟動完整桌面）
     xvfb \
     x11-xserver-utils \
     x11-utils \
@@ -39,13 +69,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus-x11 \
     xfce4 \
     xfce4-terminal \
+    xrdp \
+    xorgxrdp \
+    xserver-xorg-core \
+    openssl \
     labwc \
     xwayland \
     wl-clipboard \
     wlr-randr \
-    fonts-noto-cjk \
+    fonts-wqy-zenhei \
     pulseaudio \
     pulseaudio-utils \
+    epiphany-browser \
     # NVIDIA EGL / OpenGL / Vulkan 與 Selkies pixelflux 擷取引擎必要系統函式庫
     libegl1 \
     libgl1 \
@@ -53,7 +88,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglvnd0 \
     libglx-mesa0 \
     libvulkan1 \
-    mesa-vulkan-drivers \
     libgbm1 \
     libpixman-1-0 \
     libxkbcommon0 \
@@ -62,12 +96,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # Rootless Podman
     podman \
     passt \
-    slirp4netns \
     uidmap \
     fuse-overlayfs \
-    containernetworking-plugins \
+    # Python venv/pip 與桌面剪貼簿/自動化工具
+    python3-venv \
+    python3-pip \
+    xdotool \
+    xclip \
+    netcat-openbsd \
     && locale-gen en_US.UTF-8 \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
 
 ENV LANG=en_US.UTF-8 \
     LC_ALL=en_US.UTF-8 \
@@ -81,7 +119,7 @@ RUN id -u ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash -u 1000 ubuntu \
     && chmod 0440 /etc/sudoers.d/ubuntu
 
 # ==============================================================================
-# 2. 安裝 ROS 2 Jazzy Desktop + MoveIt 2 + ros2_control
+# 2. 安裝 ROS 2 Jazzy Desktop + 完整 MoveIt 2 + ros2_control
 # ==============================================================================
 RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
       -o /usr/share/keyrings/ros-archive-keyring.gpg \
@@ -90,6 +128,10 @@ RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
     && apt-get update && apt-get install -y --no-install-recommends \
       ros-${ROS_DISTRO}-desktop \
       ros-${ROS_DISTRO}-moveit \
+      ros-${ROS_DISTRO}-moveit-py \
+      ros-${ROS_DISTRO}-moveit-servo \
+      ros-${ROS_DISTRO}-moveit-visual-tools \
+      ros-${ROS_DISTRO}-moveit-resources-panda-moveit-config \
       ros-${ROS_DISTRO}-vision-msgs \
       ros-${ROS_DISTRO}-ros2-control \
       ros-${ROS_DISTRO}-ros2-controllers \
@@ -97,7 +139,8 @@ RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
       python3-rosdep \
       python3-vcstool \
     && (rosdep init || true) \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get autoremove --purge -y \
+    && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* /usr/share/javascript/mathjax/* /var/lib/apt/lists/* /var/cache/apt/*
 
 # ==============================================================================
 # 3. 安裝官方 Selkies v2.3.0 .deb（安裝至 /opt/selkies 與 /usr/bin/selkies）
@@ -123,6 +166,7 @@ RUN set -eux; \
       printf '#!/bin/sh\nexec /opt/selkies/libexec/selkies/Xvfb.real "$@" -r\n' > /opt/selkies/libexec/selkies/Xvfb; \
       chmod 0755 /opt/selkies/libexec/selkies/Xvfb; \
     fi; \
+    rm -f /opt/selkies/lib/selkies/preload/*_32.so /usr/lib/i386-linux-gnu/selkies_*; \
     /usr/bin/selkies --version | grep -q "2.3.0"
 
 # ==============================================================================
@@ -139,22 +183,9 @@ RUN ARCH="$(uname -m)" \
     && chmod 0755 /usr/local/bin/websocat
 
 # ==============================================================================
-# 5. 安全漏洞修補（CVE Remediation）+ 無特權 Rootless Podman + Python venv/pip + yq
+# 5. Python pip 設定、pillow/msgpack 安全更新、yq 與 sudo-root
 # ==============================================================================
 RUN set -eux; \
-    (apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=15 || true); \
-    apt-get upgrade -y --no-install-recommends \
-      -o Dpkg::Options::="--force-confdef" \
-      -o Dpkg::Options::="--force-confold"; \
-    apt-get install -y --no-install-recommends \
-      python3-venv \
-      python3-full \
-      python3-pip \
-      pipx \
-      xdotool \
-      xclip \
-      netcat-openbsd; \
-    rm -rf /var/lib/apt/lists/*; \
     printf '[global]\nbreak-system-packages = true\n' > /etc/pip.conf; \
     chmod 0644 /etc/pip.conf; \
     pip3 install --no-cache-dir --upgrade "pillow>=13.0.0" "msgpack>=1.2.4"; \
@@ -217,11 +248,24 @@ RUN chmod +x /tmp/install-blender-mcp.sh \
     && /tmp/install-blender-mcp.sh \
     && rm -f /tmp/install-blender-mcp.sh /tmp/99_enable_blender_mcp.py
 
-COPY scripts/patch-selkies-web-input.py /tmp/patch-selkies-web-input.py
-COPY scripts/build-selkies-web.sh /tmp/build-selkies-web.sh
-RUN chmod +x /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh \
-    && /tmp/build-selkies-web.sh "${SELKIES_VERSION}" /opt/selkies/web-patched \
-    && rm -f /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh
+COPY --from=selkies-web-builder /opt/selkies/web-patched /opt/selkies/web-patched
+
+COPY --chmod=0755 scripts/browser /usr/local/bin/browser
+RUN mkdir -p /usr/local/share/applications \
+    && printf '%s\n' \
+      '[Desktop Entry]' \
+      'Version=1.0' \
+      'Name=Web Browser' \
+      'GenericName=Web Browser' \
+      'Comment=Browse the Web' \
+      'Exec=/usr/local/bin/browser %U' \
+      'Icon=org.gnome.Epiphany' \
+      'Terminal=false' \
+      'Type=Application' \
+      'Categories=Network;WebBrowser;' \
+      'MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;' \
+      > /usr/local/share/applications/browser.desktop \
+    && chmod 0644 /usr/local/share/applications/browser.desktop
 
 COPY --chmod=0755 scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
@@ -269,10 +313,7 @@ RUN mkdir -p /etc/selkies
 COPY config/rtc-config-airgap.json /etc/selkies/rtc-config.json
 COPY config/apps-catalog-airgap.yml /etc/selkies/apps-catalog.yml
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        xrdp xorgxrdp xserver-xorg-core openssl \
-    && rm -rf /var/lib/apt/lists/* \
-    && sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/xrdp-sesman \
+RUN sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/xrdp-sesman \
     && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/xrdp-sesman \
     && printf 'allowed_users=anybody\nneeds_root_rights=no\n' > /etc/X11/Xwrapper.config \
     && rm -f /etc/xrdp/cert.pem /etc/xrdp/key.pem \
