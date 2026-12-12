@@ -97,6 +97,7 @@ RUN printf '%s\n' \
     podman \
     netavark \
     aardvark-dns \
+    iptables \
     passt \
     slirp4netns \
     uidmap \
