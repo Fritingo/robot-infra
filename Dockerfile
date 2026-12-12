@@ -238,7 +238,7 @@ RUN test -s /etc/profile.d/99-robotics-env.sh \
     && printf '%s\n' \
       'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
       'ROS_DISTRO=jazzy' \
-      'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST' \
+      'ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET' \
       'FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
       'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
       'DOCKER_HOST=unix:///run/user/1000/podman.sock' \
@@ -252,6 +252,7 @@ COPY scripts/install-blender-mcp.sh /tmp/install-blender-mcp.sh
 COPY config/blender/99_enable_blender_mcp.py /tmp/99_enable_blender_mcp.py
 RUN chmod +x /tmp/install-blender-mcp.sh \
     && /tmp/install-blender-mcp.sh \
+    && echo '/opt/mcp-for-blender/lib/python3.12/site-packages' > /usr/local/lib/python3.12/dist-packages/blender_mcp.pth \
     && rm -f /tmp/install-blender-mcp.sh /tmp/99_enable_blender_mcp.py
 
 COPY --from=selkies-web-builder /opt/selkies/web-patched /opt/selkies/web-patched
@@ -385,7 +386,7 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     XRDP_PORT=3389 \
     XRDP_WS_PORT=3390 \
     ROS_DOMAIN_ID=0 \
-    ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
+    ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET \
     FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
     FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
     BASH_ENV=/etc/profile.d/99-robotics-env.sh \

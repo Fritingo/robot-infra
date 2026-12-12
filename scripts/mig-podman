@@ -220,7 +220,8 @@ fi
 FASTDDS_XML="/etc/ros/fastdds-localhost.xml"
 INJECT_ARGS+=(
   -e "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}"
-  -e "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST"
+  # fastdds-localhost.xml enforces strict 127.0.0.1 UDPv4-only without SHM
+  -e "ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET"
 )
 if [[ -f "$FASTDDS_XML" ]]; then
   INJECT_ARGS+=(
