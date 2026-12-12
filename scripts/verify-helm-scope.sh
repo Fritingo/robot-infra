@@ -229,4 +229,180 @@ PY
 
 check_hardened_multitenant_gpu
 
+check_airgap_mig_gfx() {
+  local val_file="examples/users/values-airgap-mig-gfx.yaml"
+  if [ ! -f "$val_file" ]; then
+    echo "SKIP [airgap-mig-gfx]: $val_file not found"
+    return 0
+  fi
+  local name="airgap-mig-gfx"
+  local tmp_out
+  tmp_out=$(mktemp)
+  echo "=== Checking profile: $name ==="
+  helm template test-release "$CHART" --namespace "$NS" -f "$val_file" > "$tmp_out"
+
+  if grep -qE '^kind: (ClusterRole|ClusterRoleBinding|Namespace|PersistentVolume|StorageClass|CustomResourceDefinition|Node|IngressClass)$' "$tmp_out"; then
+    echo "FAIL [$name]: Found cluster-scoped resource!"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  local kind_count ns_count
+  kind_count=$(grep -c '^kind:' "$tmp_out" || true)
+  ns_count=$(grep -c "^  namespace: ${NS}$" "$tmp_out" || true)
+  if [ "$kind_count" -eq 0 ] || [ "$kind_count" -ne "$ns_count" ]; then
+    echo "FAIL [$name]: kind count ($kind_count) != namespace '$NS' count ($ns_count)"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  if grep -qF "/dev/net/tun" "$tmp_out"; then
+    echo "FAIL [$name]: /dev/net/tun should be ABSENT"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  for pattern in \
+    "automountServiceAccountToken: false" \
+    "podman-rootless" \
+    "Localhost" \
+    "registries.conf" \
+    "kind: ConfigMap" \
+    "kind: Secret" \
+    "kind: LimitRange" \
+    "kind: ResourceQuota" \
+    "kind: NetworkPolicy"; do
+    if ! grep -qF "$pattern" "$tmp_out"; then
+      echo "FAIL [$name]: missing expected pattern: $pattern"
+      rm -f "$tmp_out"
+      exit 1
+    fi
+  done
+
+  if ! python3 - "$tmp_out" <<'PY'
+import ipaddress
+import sys
+import yaml
+
+with open(sys.argv[1], "r", encoding="utf-8") as f:
+    docs = [d for d in yaml.safe_load_all(f) if d]
+
+for doc in docs:
+    kind = doc.get("kind")
+    if kind == "Deployment":
+        containers = doc.get("spec", {}).get("template", {}).get("spec", {}).get("containers", [])
+        if len(containers) > 1:
+            print(f"Deployment has {len(containers)} containers (expected <= 1, 0 sidecars)", file=sys.stderr)
+            sys.exit(1)
+        for c in containers:
+            res = c.get("resources", {})
+            req = res.get("requests", {})
+            lim = res.get("limits", {})
+            if not req or req != lim:
+                print(f"Container {c.get('name')} not Guaranteed QoS: requests={req} limits={lim}", file=sys.stderr)
+                sys.exit(1)
+    elif kind == "NetworkPolicy":
+        spec = doc.get("spec", {})
+        for direction in ("ingress", "egress"):
+            for rule in spec.get(direction, []) or []:
+                peers = rule.get("from", []) if direction == "ingress" else rule.get("to", [])
+                for peer in peers or []:
+                    ip_block = peer.get("ipBlock")
+                    if not ip_block:
+                        continue
+                    if direction == "egress" and ip_block.get("cidr") == "0.0.0.0/0" and not ip_block.get("except"):
+                        print("Public 0.0.0.0/0 egress without except found", file=sys.stderr)
+                        sys.exit(1)
+                    cidr = ipaddress.ip_network(ip_block["cidr"], strict=False)
+                    for exc in ip_block.get("except", []) or []:
+                        exc_net = ipaddress.ip_network(exc, strict=False)
+                        if not exc_net.subnet_of(cidr) or exc_net == cidr:
+                            print(f"Invalid ipBlock.except {exc} for cidr {cidr}", file=sys.stderr)
+                            sys.exit(1)
+PY
+  then
+    echo "FAIL [$name]: Deployment/QoS/NetworkPolicy validation failed"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  rm -f "$tmp_out"
+  echo "PASS [$name]: $kind_count resources, airgap/MIG/AppArmor/QoS/NetworkPolicy verified"
+}
+
+check_strict_unprivileged() {
+  local val_file="examples/users/values-strict-unprivileged.yaml"
+  if [ ! -f "$val_file" ]; then
+    echo "SKIP [strict-unprivileged]: $val_file not found"
+    return 0
+  fi
+  local name="strict-unprivileged"
+  local tmp_out
+  tmp_out=$(mktemp)
+  echo "=== Checking profile: $name ==="
+  helm template test-release "$CHART" --namespace "$NS" -f "$val_file" > "$tmp_out"
+
+  if grep -qE '^kind: (ClusterRole|ClusterRoleBinding|Namespace|PersistentVolume|StorageClass|CustomResourceDefinition|Node|IngressClass)$' "$tmp_out"; then
+    echo "FAIL [$name]: Found cluster-scoped resource!"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  local kind_count ns_count
+  kind_count=$(grep -c '^kind:' "$tmp_out" || true)
+  ns_count=$(grep -c "^  namespace: ${NS}$" "$tmp_out" || true)
+  if [ "$kind_count" -eq 0 ] || [ "$kind_count" -ne "$ns_count" ]; then
+    echo "FAIL [$name]: kind count ($kind_count) != namespace '$NS' count ($ns_count)"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  for forbidden in "/dev/net/tun" "containers-storage"; do
+    if grep -qF "$forbidden" "$tmp_out"; then
+      echo "FAIL [$name]: forbidden pattern found: $forbidden"
+      rm -f "$tmp_out"
+      exit 1
+    fi
+  done
+
+  for pattern in \
+    "automountServiceAccountToken: false" \
+    "allowPrivilegeEscalation: false" \
+    "RuntimeDefault" \
+    "STRICT_UNPRIVILEGED" \
+    "/etc/sudoers.d"; do
+    if ! grep -qF "$pattern" "$tmp_out"; then
+      echo "FAIL [$name]: missing expected pattern: $pattern"
+      rm -f "$tmp_out"
+      exit 1
+    fi
+  done
+
+  if ! python3 - "$tmp_out" <<'PY'
+import sys
+import yaml
+
+with open(sys.argv[1], "r", encoding="utf-8") as f:
+    docs = [d for d in yaml.safe_load_all(f) if d]
+
+for doc in docs:
+    if doc.get("kind") == "Deployment":
+        containers = doc.get("spec", {}).get("template", {}).get("spec", {}).get("containers", [])
+        if len(containers) > 1:
+            print(f"Deployment has {len(containers)} containers (expected <= 1, 0 sidecars)", file=sys.stderr)
+            sys.exit(1)
+PY
+  then
+    echo "FAIL [$name]: Deployment sidecar check failed"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+
+  rm -f "$tmp_out"
+  echo "PASS [$name]: $kind_count resources, strict-unprivileged assertions verified"
+}
+
+check_airgap_mig_gfx
+check_strict_unprivileged
+
 echo "All Helm scope checks passed!"
