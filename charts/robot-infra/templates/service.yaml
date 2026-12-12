@@ -55,5 +55,13 @@ spec:
       targetPort: ssh-ws
       protocol: TCP
     {{- end }}
+    - name: isaac-api
+      port: {{ ($cfg.workspacePorts).isaacApi | default 8226 }}
+      targetPort: isaac-api
+      protocol: TCP
+    - name: blender-mcp
+      port: {{ ($cfg.workspacePorts).blenderMcp | default 9876 }}
+      targetPort: blender-mcp
+      protocol: TCP
 {{- end }}
 {{- end }}
