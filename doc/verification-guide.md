@@ -17,7 +17,6 @@ docker run -d --name robot-infra \
   --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
   -v robot-podman-storage:/home/ubuntu/.local/share/containers \
   -v /opt/isaac-sim:/opt/isaac-sim:ro \
-  --device /dev/net/tun:/dev/net/tun \
   -p 8080:8080 -p 3389:3389 -p 2222:2222 -p 2223:2223 -p 3390:3390 \
   -e NVIDIA_DRIVER_CAPABILITIES=all \
   -e USER_NAME=dio \
@@ -26,6 +25,8 @@ docker run -d --name robot-infra \
   -e PASSWD=changeme \
   docker.io/fritingo/robot-infra:minimal
 ```
+
+> **註**：`--network=host` 模式下的 Rootless Podman 不需要 `/dev/net/tun`；僅在明確需要使用內層 bridge / slirp 網路時才需額外掛載 `--device /dev/net/tun:/dev/net/tun`。
 
 確認容器與服務就緒：
 
@@ -215,7 +216,21 @@ browser http://localhost:8080 &
 
 ```bash
 docker cp scripts/smoke-test-tenant.sh robot-infra:/tmp/smoke-test-tenant.sh
-docker exec -u dio robot-infra bash /tmp/smoke-test-tenant.sh
+docker exec -u dio robot-infra bash /tmp/smoke-test-tenant.sh --expect-no-tun
+```
+
+若要測試 **Strict Unprivileged（零提權）** 模式（關閉 `sudo` 與 Rootless Podman）：
+
+```bash
+docker run -d --name robot-infra-strict \
+  --shm-size=4g \
+  --cap-drop=ALL --security-opt no-new-privileges:true \
+  -p 18080:8080 -p 12222:2222 \
+  -e STRICT_UNPRIVILEGED=true \
+  -e USER_NAME=dio -e SELKIES_BASIC_AUTH_USER=dio -e SELKIES_BASIC_AUTH_PASSWORD=changeme -e PASSWD=changeme \
+  docker.io/fritingo/robot-infra:minimal
+docker cp scripts/smoke-test-tenant.sh robot-infra-strict:/tmp/smoke-test-tenant.sh
+docker exec -u dio robot-infra-strict bash /tmp/smoke-test-tenant.sh --strict-unprivileged --cpu-only --expect-no-tun
 ```
 
 ---
@@ -365,4 +380,42 @@ kubectl -n robot-dev exec -it deploy/robot-infra-alice -- ls /var/run/secrets/ku
 # 檢視 ResourceQuota 與 LimitRange 生效狀態
 kubectl -n robot-dev describe resourcequota
 kubectl -n robot-dev describe limitrange
+```
+
+---
+
+### 7. Air-Gap MIG +gfx、AppArmor、Strict Unprivileged 與 PVC 災難復原測試
+
+1. **於 Ubuntu 24.04+ 節點安裝自訂 AppArmor Profile（`podman-rootless`）**：
+
+```bash
+sudo bash security/apparmor/install-apparmor-profile.sh
+```
+
+2. **部署 Air-Gap MIG `+gfx` 環境**：
+
+```bash
+helm upgrade --install robot-infra charts/robot-infra --namespace robot-dev --create-namespace -f examples/users/values-airgap-mig-gfx.yaml
+```
+
+3. **部署 Strict Unprivileged 環境（無提權、無 Rootless Podman）**：
+
+```bash
+helm upgrade --install robot-sim charts/robot-infra --namespace robot-sim --create-namespace -f examples/users/values-strict-unprivileged.yaml
+```
+
+4. **執行對應的 Pod 內 `smoke-test-tenant.sh` 驗證**：
+
+```bash
+# Standard / Air-gap MIG (+gfx)
+bash /tmp/smoke-test-tenant.sh --expect-no-tun --check-airgap --check-netpol
+
+# Strict Unprivileged
+bash /tmp/smoke-test-tenant.sh --strict-unprivileged --expect-no-tun
+```
+
+5. **執行自動化 Pod-kill PVC 災難復原 Chaos 測試**：
+
+```bash
+bash scripts/test-pvc-recovery.sh --namespace robot-dev --deployment robot-infra-alice --user alice
 ```

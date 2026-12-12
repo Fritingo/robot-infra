@@ -49,7 +49,7 @@ users:
         size: 30Gi
 ```
 
-> 若需啟用多租戶 `ResourceQuota`、`LimitRange` 與 `NetworkPolicy` 隔離，可參考 [examples/users/hardened-multitenant-gpu.yaml](../examples/users/hardened-multitenant-gpu.yaml) 與 [多租戶 Compose 指南與維運 Runbook](tenant-compose-runbook.md)。
+> 若需啟用多租戶 `ResourceQuota`、`LimitRange` 與 `NetworkPolicy` 隔離，或部署 Air-Gap MIG / Strict Unprivileged 環境，可參考 [examples/users/hardened-multitenant-gpu.yaml](../examples/users/hardened-multitenant-gpu.yaml)、[examples/users/values-airgap-mig-gfx.yaml](../examples/users/values-airgap-mig-gfx.yaml)、[examples/users/values-strict-unprivileged.yaml](../examples/users/values-strict-unprivileged.yaml) 與 [多租戶 Compose 指南與維運 Runbook](tenant-compose-runbook.md)。
 
 ## 3. Ingress 路由模式 (`subdomain` / `subfolder`)
 
@@ -58,7 +58,7 @@ users:
 
 ## 4. 驗證 Chart 與 Namespace 隔離
 
-執行驗證腳本以檢查 `helm lint`、7 種部署 Profile（含 `hardened-multitenant-gpu` 與 `NetworkPolicy` CIDR 驗證）的渲染結果，以及確保零 Cluster-scoped 資源：
+執行驗證腳本以檢查 `helm lint`、9 種部署 Profile（含 `hardened-multitenant-gpu`、`values-airgap-mig-gfx`、`values-strict-unprivileged` 與 `NetworkPolicy` CIDR 驗證）的渲染結果，以及確保零 Cluster-scoped 資源：
 ```bash
 bash scripts/verify-helm-scope.sh
 ```
