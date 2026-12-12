@@ -96,6 +96,7 @@ RUN printf '%s\n' \
     # Rootless Podman
     podman \
     passt \
+    slirp4netns \
     uidmap \
     fuse-overlayfs \
     # Python venv/pip 與桌面剪貼簿/自動化工具
