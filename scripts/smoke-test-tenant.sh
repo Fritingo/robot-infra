@@ -271,10 +271,10 @@ EOF
       fail "Gate C.3b: docker ps does not list compose container"
     fi
 
-    if (cd "$COMPOSE_TMP" && docker compose down -v >/dev/null 2>&1); then
+    if COMPOSE_DOWN_OUT=$(cd "$COMPOSE_TMP" && docker compose down -t 1 --remove-orphans -v 2>&1); then
       pass "Gate C.3c: docker compose down succeeded"
     else
-      fail "Gate C.3c: docker compose down failed"
+      fail "Gate C.3c: docker compose down failed: ${COMPOSE_DOWN_OUT}"
     fi
   else
     fail "Gate C.3: docker compose up -d failed: ${COMPOSE_UP_OUT}"
