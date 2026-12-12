@@ -95,6 +95,8 @@ RUN printf '%s\n' \
     mesa-utils \
     # Rootless Podman
     podman \
+    netavark \
+    aardvark-dns \
     passt \
     slirp4netns \
     uidmap \
