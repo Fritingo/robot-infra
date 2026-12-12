@@ -105,7 +105,7 @@ done
 set -- "${FILTERED_ARGS[@]}"
 
 INJECT_ARGS=(--security-opt label=disable)
-HAS_NET=0 HAS_IPC=0 HAS_CGROUPS=0 HAS_PID=0 HAS_SHM_SIZE=0 HAS_ULIMIT=0 HAS_USERNS=0
+HAS_NET=0 HAS_IPC=0 HAS_CGROUPS=0 HAS_PID=0 HAS_SHM_SIZE=0 HAS_ULIMIT=0 HAS_USERNS=0 HAS_USER=0
 _expect_val=0
 for arg in "$@"; do
   if [[ "$_expect_val" -eq 1 ]]; then
@@ -121,12 +121,18 @@ for arg in "$@"; do
     --shm-size|--shm-size=*)             HAS_SHM_SIZE=1 ;;
     --ulimit|--ulimit=*)                 HAS_ULIMIT=1 ;;
     --userns|--userns=*)                 HAS_USERNS=1 ;;
-    -e|--env|-v|--volume|-p|--publish|-w|--workdir|-u|--user|--name|--entrypoint|--hostname|-h|--device|--mount|--security-opt|--cap-add|--cap-drop|--label|-l|--env-file|--cidfile|--gpus|--runtime|--restart|--pull|--platform|--log-driver|--log-opt)
+    -u|--user)                           HAS_USER=1; _expect_val=1 ;;
+    -u=*|--user=*)                       HAS_USER=1 ;;
+    -e|--env|-v|--volume|-p|--publish|-w|--workdir|--name|--entrypoint|--hostname|-h|--device|--mount|--security-opt|--cap-add|--cap-drop|--label|-l|--env-file|--cidfile|--gpus|--runtime|--restart|--pull|--platform|--log-driver|--log-opt)
       _expect_val=1
       ;;
   esac
 done
 unset _expect_val
+
+if [[ "$HAS_USER" -eq 0 ]] && ! grep -q "^$(id -un):" /etc/subuid 2>/dev/null; then
+  INJECT_ARGS+=(--user 0:0)
+fi
 
 # K8s 非特權 Pod 遮罩 /proc/* 時改用 --pid=host（僅共享當前 Pod PID namespace）
 if [[ "$HAS_PID" -eq 0 ]] && grep -qE ' /proc/(acpi|kcore|keys|scsi) ' /proc/self/mountinfo 2>/dev/null; then

@@ -271,7 +271,14 @@ RUN mkdir -p /usr/local/share/applications \
       'Categories=Network;WebBrowser;' \
       'MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;' \
       > /usr/local/share/applications/browser.desktop \
-    && chmod 0644 /usr/local/share/applications/browser.desktop
+    && chmod 0644 /usr/local/share/applications/browser.desktop \
+    && ln -snf /usr/local/bin/browser /usr/local/bin/epiphany \
+    && if [ -f /etc/xdg/xfce4/helpers.rc ] && grep -q '^WebBrowser=' /etc/xdg/xfce4/helpers.rc; then \
+         sed -i 's/^WebBrowser=.*/WebBrowser=epiphany/' /etc/xdg/xfce4/helpers.rc; \
+       else \
+         mkdir -p /etc/xdg/xfce4 && echo 'WebBrowser=epiphany' >> /etc/xdg/xfce4/helpers.rc; \
+       fi \
+    && update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/local/bin/browser 100
 
 COPY --chmod=0755 scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
@@ -384,6 +391,9 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     BASH_ENV=/etc/profile.d/99-robotics-env.sh \
     DOCKER_HOST=unix:///run/user/1000/podman.sock \
     PODMAN_SOCKET_ENABLED=true \
+    BROWSER=/usr/local/bin/browser \
+    WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+    WEBKIT_DISABLE_DMABUF_RENDERER=1 \
     PATH="/opt/ros/jazzy/bin:${PATH}"
 
 USER 1000:1000
