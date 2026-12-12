@@ -42,7 +42,7 @@ docker run -d --name robot-infra \
   docker.io/fritingo/robot-infra:minimal
 ```
 
-> 離線 Base64 還原（`fritingo/robot-infra:minimal_00..02`，tar SHA256 `1ed55c4ed59e567fb83fc58354835f38627cb7d285b29769ae02eceee90e5f51`）：`cat minimal_* | base64 -d | docker load`
+> 離線 Base64 還原（`fritingo/robot-infra:minimal_00..02`，tar SHA256 `b13624d8acfdbd6fcaa314ebe5858c3135d26d7ff1477de38776efbb4636894b`）：`cat minimal_* | base64 -d | docker load`
 
 ### 2. Helm 單用戶部署 (GPU)
 
