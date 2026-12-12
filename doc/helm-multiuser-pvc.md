@@ -24,7 +24,7 @@ kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml
 | 欄位 | 說明 | 預設值 |
 | :--- | :--- | :--- |
 | `storage.personalPvc` | 用戶家目錄 `/home/<user>` 持久化儲存 | `enabled: true`, `size: 30Gi` |
-| `rootlessDocker.storage` | Rootless Docker (`mig-podman`) 映像檔與容器儲存 | `enabled: true`, `size: 20Gi` |
+| `rootlessDocker.storage` | Rootless Docker (`mig-podman`) 儲存設定 | `type: pvc`, `size: 20Gi`, `emptyDirSizeLimit: 20Gi` |
 | `storage.sharedIsaacPvc` | 共享 Isaac Sim 6.2 主程式 PVC（支援 `existingClaim`） | `enabled: false` |
 | `storage.sharedIsaacAssetsPvc` | 共享 Isaac Sim 資產庫 PVC（支援 `existingClaim`） | `enabled: false` |
 | `existingClaim` | 指定既有的 PVC 名稱，略過自動建立 | `""` |
@@ -49,6 +49,8 @@ users:
         size: 30Gi
 ```
 
+> 若需啟用多租戶 `ResourceQuota`、`LimitRange` 與 `NetworkPolicy` 隔離，可參考 [examples/users/hardened-multitenant-gpu.yaml](../examples/users/hardened-multitenant-gpu.yaml) 與 [多租戶 Compose 指南與維運 Runbook](tenant-compose-runbook.md)。
+
 ## 3. Ingress 路由模式 (`subdomain` / `subfolder`)
 
 - **`subdomain`（預設）**：`ingress.routingMode=subdomain`，搭配 `ingress.baseDomain=robot.local`，自動產生 `http://user1.robot.local/`、`ws://user1.robot.local/ssh`、`ws://user1.robot.local/rdp`。
@@ -56,7 +58,7 @@ users:
 
 ## 4. 驗證 Chart 與 Namespace 隔離
 
-執行驗證腳本以檢查 `helm lint`、6 種部署 Profile 的渲染結果，以及確保零 Cluster-scoped 資源：
+執行驗證腳本以檢查 `helm lint`、7 種部署 Profile（含 `hardened-multitenant-gpu` 與 `NetworkPolicy` CIDR 驗證）的渲染結果，以及確保零 Cluster-scoped 資源：
 ```bash
 bash scripts/verify-helm-scope.sh
 ```
