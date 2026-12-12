@@ -1,0 +1,830 @@
+---
+# Source: robot-infra/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: robot-infra
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: robot-infra
+      app.kubernetes.io/instance: robot-infra
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 2223
+        - protocol: TCP
+          port: 3390
+        - protocol: TCP
+          port: 8080
+  egress:
+    # Allow DNS resolution to kube-dns / CoreDNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow public HTTPS/HTTP egress (package registries, apt/pip/npm mirrors)
+    # while blocking private RFC1918, link-local/cloud-metadata, and loopback CIDRs
+    - to:
+        - ipBlock:
+            cidr: "0.0.0.0/0"
+            except:
+              - "10.0.0.0/8"
+              - "172.16.0.0/12"
+              - "192.168.0.0/16"
+              - "169.254.0.0/16"
+              - "127.0.0.0/8"
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
+---
+# Source: robot-infra/templates/resourcequota.yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: robot-infra-quota
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  hard:
+    configmaps: "20"
+    limits.cpu: "32"
+    limits.memory: "64Gi"
+    persistentvolumeclaims: "10"
+    pods: "10"
+    requests.cpu: "16"
+    requests.memory: "32Gi"
+    requests.storage: "250Gi"
+    secrets: "20"
+    services: "10"
+    requests.nvidia.com/gpu: "2"
+---
+# Source: robot-infra/templates/limitrange.yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: robot-infra-limits
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: "4"
+        memory: "8Gi"
+      defaultRequest:
+        cpu: "500m"
+        memory: "1Gi"
+      min:
+        cpu: "100m"
+        memory: "128Mi"
+      max:
+        cpu: "16"
+        memory: "64Gi"
+    - type: PersistentVolumeClaim
+      min:
+        storage: "1Gi"
+      max:
+        storage: "200Gi"
+---
+# Source: robot-infra/templates/secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: robot-infra-alice-auth
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "alice"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+type: Opaque
+stringData:
+  username: "developer"
+  password: "changeme"
+---
+# Source: robot-infra/templates/secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: robot-infra-bob-auth
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "bob"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+type: Opaque
+stringData:
+  username: "developer"
+  password: "changeme"
+---
+# Source: robot-infra/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: robot-infra-alice-personal
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "alice"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: personal
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 30Gi
+---
+# Source: robot-infra/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: robot-infra-alice-containers
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "alice"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: containers
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
+# Source: robot-infra/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: robot-infra-bob-personal
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "bob"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: personal
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 30Gi
+---
+# Source: robot-infra/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: robot-infra-bob-containers
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "bob"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: containers
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
+# Source: robot-infra/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: robot-infra-alice
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "alice"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/user: "alice"
+  ports:
+    - name: selkies
+      port: 8080
+      targetPort: selkies
+      protocol: TCP
+    - name: xrdp
+      port: 3389
+      targetPort: xrdp
+      protocol: TCP
+    - name: rdp-ws
+      port: 3390
+      targetPort: rdp-ws
+      protocol: TCP
+    - name: ssh
+      port: 2222
+      targetPort: ssh
+      protocol: TCP
+    - name: ssh-ws
+      port: 2223
+      targetPort: ssh-ws
+      protocol: TCP---
+apiVersion: v1
+kind: Service
+metadata:
+  name: robot-infra-bob
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "bob"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/user: "bob"
+  ports:
+    - name: selkies
+      port: 8080
+      targetPort: selkies
+      protocol: TCP
+    - name: xrdp
+      port: 3389
+      targetPort: xrdp
+      protocol: TCP
+    - name: rdp-ws
+      port: 3390
+      targetPort: rdp-ws
+      protocol: TCP
+    - name: ssh
+      port: 2222
+      targetPort: ssh
+      protocol: TCP
+    - name: ssh-ws
+      port: 2223
+      targetPort: ssh-ws
+      protocol: TCP
+---
+# Source: robot-infra/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robot-infra-alice
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "alice"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: robot-infra
+      app.kubernetes.io/instance: robot-infra
+      app.kubernetes.io/user: "alice"
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: robot-infra
+        app.kubernetes.io/instance: robot-infra
+        app.kubernetes.io/user: "alice"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          localhostProfile: podman-rootless-seccomp.json
+          type: Localhost
+        appArmorProfile:
+          type: Unconfined
+      initContainers:
+        - name: fix-rootless-ownership
+          image: "busybox:1.36"
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
+              chown 1000:1000 /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
+              chmod 0700 /run/user/1000
+          securityContext:
+            runAsUser: 0
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - FOWNER
+          volumeMounts:
+            - name: personal-data
+              mountPath: /home/ubuntu
+            - name: containers-storage
+              mountPath: /home/ubuntu/.local/share/containers
+            - name: runtime-dir
+              mountPath: /run/user/1000
+      containers:
+        - name: robot-infra
+          image: "docker.io/fritingo/robot-infra:minimal"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: true
+            capabilities:
+              add:
+              - SETUID
+              - SETGID
+              - CHOWN
+              - DAC_OVERRIDE
+              - FOWNER
+              - AUDIT_WRITE
+              drop:
+              - ALL
+            privileged: false
+          env:
+            - name: TZ
+              value: "UTC"
+            - name: USER_NAME
+              value: "alice"
+            - name: ROS_DOMAIN_ID
+              value: "1"
+            - name: SELKIES_BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-alice-auth
+                  key: username
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-alice-auth
+                  key: password
+            - name: PASSWD
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-alice-auth
+                  key: password
+            - name: SELKIES_PORT
+              value: "8080"
+            - name: SELKIES_MODE
+              value: "webrtc"
+            - name: SELKIES_WEBRTC_UDP_MUX_PORT
+              value: "0"
+            - name: SELKIES_WAYLAND
+              value: "false"
+            - name: SELKIES_FRAMERATE
+              value: "30"
+            - name: SELKIES_VIDEO_BITRATE
+              value: "4000"
+            - name: SELKIES_ENABLE_BASIC_AUTH
+              value: "true"
+            - name: XRDP_ENABLED
+              value: "true"
+            - name: XRDP_PORT
+              value: "3389"
+            - name: XRDP_WS_PORT
+              value: "3390"
+            - name: SSH_ENABLED
+              value: "true"
+            - name: SSH_PORT
+              value: "2222"
+            - name: SSH_WS_PORT
+              value: "2223"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: "all"
+            - name: PODMAN_SOCKET_ENABLED
+              value: "true"
+            - name: PODMAN_SOCKET_PATH
+              value: "/run/user/1000/podman.sock"
+            - name: DOCKER_HOST
+              value: "unix:///run/user/1000/podman.sock"
+          ports:
+            - name: selkies
+              containerPort: 8080
+              protocol: TCP
+            - name: xrdp
+              containerPort: 3389
+              protocol: TCP
+            - name: rdp-ws
+              containerPort: 3390
+              protocol: TCP
+            - name: ssh
+              containerPort: 2222
+              protocol: TCP
+            - name: ssh-ws
+              containerPort: 2223
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+              nvidia.com/gpu: 1
+            limits:
+              cpu: "8"
+              memory: "16Gi"
+              nvidia.com/gpu: 1
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+            - name: personal-data
+              mountPath: /home/ubuntu
+            - name: containers-storage
+              mountPath: /home/ubuntu/.local/share/containers
+            - name: runtime-dir
+              mountPath: /run/user/1000
+            - name: dev-tun
+              mountPath: /dev/net/tun
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+        - name: personal-data
+          persistentVolumeClaim:
+            claimName: robot-infra-alice-personal
+        - name: containers-storage
+          persistentVolumeClaim:
+            claimName: robot-infra-alice-containers
+        - name: runtime-dir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+        - name: dev-tun
+          hostPath:
+            path: /dev/net/tun
+            type: CharDevice---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: robot-infra-bob
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "bob"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: robot-infra
+      app.kubernetes.io/instance: robot-infra
+      app.kubernetes.io/user: "bob"
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: robot-infra
+        app.kubernetes.io/instance: robot-infra
+        app.kubernetes.io/user: "bob"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          localhostProfile: podman-rootless-seccomp.json
+          type: Localhost
+        appArmorProfile:
+          type: Unconfined
+      initContainers:
+        - name: fix-rootless-ownership
+          image: "busybox:1.36"
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
+              chown 1000:1000 /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
+              chmod 0700 /run/user/1000
+          securityContext:
+            runAsUser: 0
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - FOWNER
+          volumeMounts:
+            - name: personal-data
+              mountPath: /home/ubuntu
+            - name: containers-storage
+              mountPath: /home/ubuntu/.local/share/containers
+            - name: runtime-dir
+              mountPath: /run/user/1000
+      containers:
+        - name: robot-infra
+          image: "docker.io/fritingo/robot-infra:minimal"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: true
+            capabilities:
+              add:
+              - SETUID
+              - SETGID
+              - CHOWN
+              - DAC_OVERRIDE
+              - FOWNER
+              - AUDIT_WRITE
+              drop:
+              - ALL
+            privileged: false
+          env:
+            - name: TZ
+              value: "UTC"
+            - name: USER_NAME
+              value: "bob"
+            - name: ROS_DOMAIN_ID
+              value: "2"
+            - name: SELKIES_BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-bob-auth
+                  key: username
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-bob-auth
+                  key: password
+            - name: PASSWD
+              valueFrom:
+                secretKeyRef:
+                  name: robot-infra-bob-auth
+                  key: password
+            - name: SELKIES_PORT
+              value: "8080"
+            - name: SELKIES_MODE
+              value: "webrtc"
+            - name: SELKIES_WEBRTC_UDP_MUX_PORT
+              value: "0"
+            - name: SELKIES_WAYLAND
+              value: "false"
+            - name: SELKIES_FRAMERATE
+              value: "30"
+            - name: SELKIES_VIDEO_BITRATE
+              value: "4000"
+            - name: SELKIES_ENABLE_BASIC_AUTH
+              value: "true"
+            - name: XRDP_ENABLED
+              value: "true"
+            - name: XRDP_PORT
+              value: "3389"
+            - name: XRDP_WS_PORT
+              value: "3390"
+            - name: SSH_ENABLED
+              value: "true"
+            - name: SSH_PORT
+              value: "2222"
+            - name: SSH_WS_PORT
+              value: "2223"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: "all"
+            - name: PODMAN_SOCKET_ENABLED
+              value: "true"
+            - name: PODMAN_SOCKET_PATH
+              value: "/run/user/1000/podman.sock"
+            - name: DOCKER_HOST
+              value: "unix:///run/user/1000/podman.sock"
+          ports:
+            - name: selkies
+              containerPort: 8080
+              protocol: TCP
+            - name: xrdp
+              containerPort: 3389
+              protocol: TCP
+            - name: rdp-ws
+              containerPort: 3390
+              protocol: TCP
+            - name: ssh
+              containerPort: 2222
+              protocol: TCP
+            - name: ssh-ws
+              containerPort: 2223
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+              nvidia.com/mig-1g.24gb.gfx: 1
+            limits:
+              cpu: "8"
+              memory: "16Gi"
+              nvidia.com/mig-1g.24gb.gfx: 1
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+            - name: personal-data
+              mountPath: /home/ubuntu
+            - name: containers-storage
+              mountPath: /home/ubuntu/.local/share/containers
+            - name: runtime-dir
+              mountPath: /run/user/1000
+            - name: dev-tun
+              mountPath: /dev/net/tun
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+        - name: personal-data
+          persistentVolumeClaim:
+            claimName: robot-infra-bob-personal
+        - name: containers-storage
+          persistentVolumeClaim:
+            claimName: robot-infra-bob-containers
+        - name: runtime-dir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+        - name: dev-tun
+          hostPath:
+            path: /dev/net/tun
+            type: CharDevice
+---
+# Source: robot-infra/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: robot-infra-alice
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "alice"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 4g
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  rules:
+    - host: "alice.robot.local"
+      http:
+        paths:
+          - path: /ssh
+            pathType: Exact
+            backend:
+              service:
+                name: robot-infra-alice
+                port:
+                  number: 2223
+          - path: /rdp
+            pathType: Exact
+            backend:
+              service:
+                name: robot-infra-alice
+                port:
+                  number: 3390
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: robot-infra-alice
+                port:
+                  number: 8080---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: robot-infra-bob
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.0.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "bob"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 4g
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  rules:
+    - host: "bob.robot.local"
+      http:
+        paths:
+          - path: /ssh
+            pathType: Exact
+            backend:
+              service:
+                name: robot-infra-bob
+                port:
+                  number: 2223
+          - path: /rdp
+            pathType: Exact
+            backend:
+              service:
+                name: robot-infra-bob
+                port:
+                  number: 3390
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: robot-infra-bob
+                port:
+                  number: 8080

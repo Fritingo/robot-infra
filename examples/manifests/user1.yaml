@@ -208,6 +208,12 @@ spec:
               value: "2223"
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "all"
+            - name: PODMAN_SOCKET_ENABLED
+              value: "true"
+            - name: PODMAN_SOCKET_PATH
+              value: "/run/user/1000/podman.sock"
+            - name: DOCKER_HOST
+              value: "unix:///run/user/1000/podman.sock"
           ports:
             - name: selkies
               containerPort: 8080
@@ -255,6 +261,8 @@ spec:
               readOnly: true
             - name: containers-storage
               mountPath: /home/ubuntu/.local/share/containers
+            - name: runtime-dir
+              mountPath: /run/user/1000
             - name: dev-tun
               mountPath: /dev/net/tun
       volumes:
@@ -271,6 +279,10 @@ spec:
         - name: containers-storage
           persistentVolumeClaim:
             claimName: robot-infra-user1-containers
+        - name: runtime-dir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
         - name: dev-tun
           hostPath:
             path: /dev/net/tun

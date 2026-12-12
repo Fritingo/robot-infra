@@ -186,6 +186,8 @@ spec:
               value: ""
             - name: SELKIES_USE_CPU
               value: "true"
+            - name: PODMAN_SOCKET_ENABLED
+              value: "false"
           ports:
             - name: selkies
               containerPort: 8080
