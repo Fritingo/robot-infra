@@ -51,6 +51,30 @@ fi
 
 SUBCMD="$1"
 shift
+
+if [[ "$SUBCMD" == "compose" ]]; then
+  export DOCKER_HOST="${DOCKER_HOST:-unix:///run/user/$(id -u)/podman.sock}"
+  if [[ -x /usr/local/bin/docker-compose ]]; then
+    exec /usr/local/bin/docker-compose "$@"
+  fi
+fi
+
+# Resolve desktop XAUTHORITY before switching XDG_RUNTIME_DIR to /run/user/$(id -u)
+RESOLVED_XAUTH="${XAUTHORITY:-}"
+if [[ -z "$RESOLVED_XAUTH" ]]; then
+  _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+  for _xauth_candidate in "${_xdg_dir}/Xauthority" "${_xdg_dir}"/selkies-*/Xauthority /tmp/selkies-*/Xauthority; do
+    [[ -f "$_xauth_candidate" ]] && { RESOLVED_XAUTH="$_xauth_candidate"; break; }
+  done
+  unset _xdg_dir _xauth_candidate
+fi
+
+_podman_run_dir="/run/user/$(id -u)"
+if [[ -d "$_podman_run_dir" && -w "$_podman_run_dir" ]]; then
+  export XDG_RUNTIME_DIR="$_podman_run_dir"
+fi
+unset _podman_run_dir
+
 [[ "$SUBCMD" != "run" && "$SUBCMD" != "create" ]] && exec "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "$@"
 
 FILTERED_ARGS=()

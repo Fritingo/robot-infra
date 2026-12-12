@@ -237,6 +237,7 @@ RUN test -s /etc/profile.d/99-robotics-env.sh \
       'ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST' \
       'FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
       'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
+      'DOCKER_HOST=unix:///run/user/1000/podman.sock' \
       >> /etc/environment \
     && bash -c 'source /opt/ros/jazzy/setup.bash && env | grep -E "^(AMENT_PREFIX_PATH|PYTHONPATH|LD_LIBRARY_PATH|ROS_VERSION|ROS_PYTHON_VERSION)="' >> /etc/environment
 
@@ -273,10 +274,14 @@ COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
 COPY scripts/start-selkies-session.sh /usr/local/bin/start-selkies.sh
 COPY scripts/start-sshd.sh /usr/local/bin/start-sshd.sh
 COPY scripts/mig-podman /usr/local/bin/mig-podman
+COPY --chmod=0755 scripts/start-podman-service.sh /usr/local/bin/start-podman-service.sh
+COPY --chmod=0755 scripts/podman-prune-safe /usr/local/bin/podman-prune-safe
 COPY scripts/launch-isaac-sim /usr/local/bin/launch-isaac-sim
 COPY scripts/blender-mcp-launch /usr/local/bin/blender-mcp-launch
-RUN mkdir -p /run/sshd /etc/supervisor/conf.d \
+RUN mkdir -p /run/sshd /run/user/1000 /etc/supervisor/conf.d \
     && chown ubuntu:ubuntu /run/sshd \
+    && chown 1000:1000 /run/user/1000 \
+    && chmod 0700 /run/user/1000 \
     && chmod 0755 \
     /run/sshd \
     /usr/local/bin/init-perms.sh \
@@ -286,6 +291,14 @@ RUN mkdir -p /run/sshd /etc/supervisor/conf.d \
     /usr/local/bin/launch-isaac-sim \
     /usr/local/bin/blender-mcp-launch \
     && ln -snf /usr/local/bin/mig-podman /usr/local/bin/docker
+
+ARG COMPOSE_VERSION=v2.35.1
+RUN curl -fsSL "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64" \
+      -o /usr/local/bin/docker-compose \
+    && chmod 0755 /usr/local/bin/docker-compose \
+    && mkdir -p /usr/libexec/docker/cli-plugins \
+    && ln -snf /usr/local/bin/docker-compose /usr/libexec/docker/cli-plugins/docker-compose \
+    && /usr/local/bin/docker-compose version
 
 # 建立專為非 Root (ubuntu) 設計的乾淨 supervisord.conf（pid/sock/log 全寫入 /tmp）
 COPY supervisor/supervisord-nonroot.conf /etc/supervisor/supervisord.conf
@@ -301,6 +314,7 @@ RUN ln -snf /etc/supervisor/supervisord.conf /etc/supervisord.conf \
     && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/sshd
 
 COPY supervisor/init-perms.conf /etc/supervisor/conf.d/init-perms.conf
+COPY supervisor/podman.conf /etc/supervisor/conf.d/podman.conf
 COPY supervisor/selkies.conf /etc/supervisor/conf.d/selkies.conf
 COPY supervisor/sshd.conf /etc/supervisor/conf.d/sshd.conf
 COPY supervisor/ssh-ws.conf /etc/supervisor/conf.d/ssh-ws.conf
@@ -364,6 +378,8 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
     FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
     BASH_ENV=/etc/profile.d/99-robotics-env.sh \
+    DOCKER_HOST=unix:///run/user/1000/podman.sock \
+    PODMAN_SOCKET_ENABLED=true \
     PATH="/opt/ros/jazzy/bin:${PATH}"
 
 USER 1000:1000

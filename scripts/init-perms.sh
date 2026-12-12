@@ -131,6 +131,13 @@ if [[ "$(stat -c '%u' "${RUNTIME_DIR}" 2>/dev/null || echo 0)" != "1000" ]]; the
 fi
 chmod 700 "${RUNTIME_DIR}" 2>/dev/null || run_root chmod 700 "${RUNTIME_DIR}" || true
 
+PODMAN_RUN_DIR="/run/user/1000"
+mkdir -p "${PODMAN_RUN_DIR}" 2>/dev/null || run_root mkdir -p "${PODMAN_RUN_DIR}" || true
+if [[ "$(stat -c '%u' "${PODMAN_RUN_DIR}" 2>/dev/null || echo 0)" != "1000" ]]; then
+  run_root chown 1000:1000 "${PODMAN_RUN_DIR}" || true
+fi
+chmod 0700 "${PODMAN_RUN_DIR}" 2>/dev/null || run_root chmod 0700 "${PODMAN_RUN_DIR}" || true
+
 ACTIVE_USER="$(getent passwd 1000 | cut -d: -f1)"
 ACTIVE_HOME="$(getent passwd 1000 | cut -d: -f6)"
 
@@ -154,12 +161,14 @@ ENV_FILE="/tmp/pod-robotics.env"
 printf 'export USER=%q\n' "$ACTIVE_USER" >> "$ENV_FILE"
 printf 'export LOGNAME=%q\n' "$ACTIVE_USER" >> "$ENV_FILE"
 printf 'export HOME=%q\n' "$ACTIVE_HOME" >> "$ENV_FILE"
+printf 'export DOCKER_HOST=%q\n' "unix:///run/user/1000/podman.sock" >> "$ENV_FILE"
 for var in \
   TZ ROS_DISTRO ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE \
   FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE \
   SELKIES_BASIC_AUTH_USER BASIC_AUTH_USER SELKIES_FLAVOR SELKIES_ENCODER SELKIES_SESSION \
   NVIDIA_DRIVER_CAPABILITIES LIBGL_ALWAYS_SOFTWARE \
-  VGL_DISPLAY ISAAC_SIM_RO_DIR ISAAC_ASSETS_RO_DIR; do
+  VGL_DISPLAY ISAAC_SIM_RO_DIR ISAAC_ASSETS_RO_DIR \
+  PODMAN_SOCKET_ENABLED; do
   if [[ -n "${!var:-}" ]]; then
     printf 'export %s=%q\n' "$var" "${!var}" >> "$ENV_FILE"
   fi
