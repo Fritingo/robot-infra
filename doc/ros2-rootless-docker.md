@@ -47,6 +47,8 @@
 - **無 Volume 時自動 `vfs` 降級**：
   - 建議為 Rootless Docker 掛載獨立 PVC（`rootlessDocker.storage`，預設 `20Gi`）以使用 `overlay` 儲存驅動。
   - 若未掛載持久化 Volume（例如純 `emptyDir` 環境），`mig-podman` 會自動降級為 `vfs` 驅動，確保容器仍可正常啟動。
+- **單一 UID Rootless 自動處理 `--user 0:0`**：
+  - 在單一 UID（無 subuid/subgid）Rootless 模式下，`mig-podman` 會自動注入 `--user 0:0`，讓預設使用非 root `USER` 的映像（包括 `fritingo/robot-infra:minimal`）也能正常執行，不會發生 `setresgid` 錯誤。
 
 - **安全性與最小權限強化**：
   - 若需限制巢狀容器存取 X11 或 GPU，可設定 `MIG_PODMAN_NO_X11=1` 與 `MIG_PODMAN_NO_GPU=1`；若不需要 slirp4netns TUN 介面，可於 Helm 設定 `rootlessDocker.mountTun: false`。

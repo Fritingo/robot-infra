@@ -141,10 +141,10 @@ ldd /opt/ros/jazzy/lib/moveit_ros_move_group/move_group | grep "not found" || ec
 
 ```bash
 # Panda MoveIt Demo（5 秒煙霧驗證或互動操作）
-ros2 launch moveit2_tutorials demo.launch.py
+ros2 launch moveit_resources_panda_moveit_config demo.launch.py
 
 # 或啟動 MoveIt Setup Assistant
-ros2 run moveit_setup_assistant moveit_setup_assistant
+ros2 launch moveit_setup_assistant setup_assistant.launch.py
 ```
 
 ---
@@ -192,11 +192,13 @@ ls -lh /tmp/test.usda
 2. **Blender MCP 與 Node.js / npm 驗證**：
 
 ```bash
-python3 -c "import blender_mcp.server; print('BLENDER_MCP_OK')"
+/opt/mcp-for-blender/bin/python3 -c "import blender_mcp.server; print('BLENDER_MCP_OK')"
 node --version && npm --version
 ```
 
 3. **輕量瀏覽器（Epiphany）開啟測試（於 Selkies 桌面終端機執行）**：
+
+> XFCE 面板預設的 Web Browser 圖示亦會透過 `/usr/local/bin/browser` 啟動 Epiphany；在單一 UID Rootless 模式下，`mig-podman` 會自動注入 `--user 0:0`，使帶有非 root `USER` 的映像（包含 `fritingo/robot-infra:minimal`）能正常啟動而不發生 `setresgid` 錯誤。
 
 ```bash
 browser https://localhost:8080 &
