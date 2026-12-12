@@ -2,7 +2,7 @@
 
 ## 1. ROS 2 預設 FastDDS 配置
 
-本環境採用 **ROS 2 Jazzy**，預設 RMW 為 `rmw_fastrtps_cpp`，並搭配 `fastdds-localhost.xml` 限制為 `127.0.0.1` UDPv4 本機通訊，無需額外啟動 Zenoh 路由器即可穩定運作。
+本環境採用 **ROS 2 Jazzy**，預設 RMW 為 `rmw_fastrtps_cpp`，並搭配 `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` 與 `/etc/ros/fastdds-localhost.xml`（設定 `interfaceWhiteList: 127.0.0.1`、`useBuiltinTransports=false`）限制為 `127.0.0.1` UDPv4 本機通訊，避免 ROS 2 Jazzy 跨 Pod 與 Rootless Podman 的 `/dev/shm` 邊界強制使用 SHM，無需額外啟動 Zenoh 路由器即可穩定運作。
 
 - **多用戶隔離**：透過 `user.rosDomainId` 為不同用戶指定獨立的 `ROS_DOMAIN_ID`（預設 `0`）。
 - **驗證本機通訊**：
