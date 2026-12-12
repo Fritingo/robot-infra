@@ -249,6 +249,7 @@ else
 services:
   web:
     image: ${SMOKE_COMPOSE_IMAGE}
+    stop_signal: SIGKILL
     network_mode: host
     volumes:
       - ./www:/www:rw
