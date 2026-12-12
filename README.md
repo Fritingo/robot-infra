@@ -68,3 +68,4 @@ helm upgrade --install robot-infra charts/robot-infra \
 - [Blender 4.5 LTS 與 Isaac Sim 6.2 指南](doc/blender-isaac-sim.md)
 - [Helm 多用戶部署與 By-User PVC 指南](doc/helm-multiuser-pvc.md)
 - [多租戶 Compose 指南與維運 Runbook](doc/tenant-compose-runbook.md)
+- [完整功能測試與驗證指南（Docker & K8s 多租戶）](doc/verification-guide.md)
