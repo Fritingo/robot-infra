@@ -28,7 +28,7 @@
 | **Pod 內普通使用者（UID 1000）提權至 Pod 內 UID 0** | **Pod-scoped** | `privileged: false`、`capabilities.drop: [ALL]`、僅保留 6 個最小 capabilities、seccomp 阻擋 49 個 syscalls、User Namespace 隔離 | 低（僅限 Pod 內，無法取得宿主 root） |
 | **巢狀容器逃逸至外層 Pod（`--pid=host` / `--network=host`）** | **Pod-scoped** | Pod 本身有獨立 PID/Network Namespace，外層 Pod 僅為該單一使用者所有 | 低（屬同租戶單一 Pod 範圍，不影響其他使用者） |
 | **透過 K8s ServiceAccount Token 存取叢集 API** | **Cluster-scoped（已阻斷）** | `automountServiceAccountToken: false`（外層 Pod 與巢狀容器皆無 Token） | **無**（已完全阻斷） |
-| **透過 `/dev/net/tun` `hostPath` 進行網路層攻擊** | **Host-node-scoped** | 僅在需要 slirp4netns / pasta 橋接網路時掛載；預設 `--network=host` 可設 `rootlessDocker.mountTun: false` 完全移除 | 低～中（建議關閉 `mountTun`） |
+| **透過 `/dev/net/tun` `hostPath` 進行網路層攻擊** | **Host-node-scoped** | 預設 `rootlessDocker.mountTun: false`（完全移除 `/dev/net/tun` `hostPath`）；僅在明確需要 slirp4netns / pasta 橋接網路時才手動開啟 | **無**（預設已移除） |
 | **透過 `appArmorProfile: Unconfined` + `userns` 觸發 Kernel CVE** | **Host-node-scoped** | Seccomp 封鎖 `io_uring_*`、`bpf`、`userfaultfd`、`keyctl` 等常見提權 syscall；建議改用自訂 AppArmor profile | 中（依賴 Kernel 修補與 Seccomp） |
 | **透過 GPU 裝置（`/dev/nvidia*`）或 X11 進行側通道 / DoS** | **Pod-scoped / GPU-slice-scoped** | MIG 硬體切分隔離 GPU 記憶體與算力；可透過 `MIG_PODMAN_NO_X11=1` / `MIG_PODMAN_NO_GPU=1` 關閉 | 低 |
 | **Fork bomb / FD 耗盡導致宿主節點不穩定** | **Pod-scoped / Host-node-scoped** | `--ulimit core=0 --ulimit nofile=65536 --ulimit nproc=2048` + Pod `resources.limits` | 低 |
@@ -58,29 +58,19 @@
 ### 3.4 `appArmorProfile: Unconfined`（Ubuntu 24.04+ `userns` 限制）
 Ubuntu 24.04+ 預設啟用 `kernel.apparmor_restrict_unprivileged_userns=1`，會阻擋未受信任程序建立 Unprivileged User Namespace。為讓 Rootless Podman 運作，Helm 預設在開啟 `rootlessDocker` 時設定 `appArmorProfile.type: Unconfined`。
 - **殘餘風險**：`Unconfined` 移除了 AppArmor 對該 Pod 的強制存取控制（MAC），擴大 Kernel `userns` 相關 CVE 的暴露面。
-- **強化方案（自訂 AppArmor Profile）**：建議在宿主節點載入僅開放 `userns` 的自訂 AppArmor Profile（例如 `podman-rootless`），並在 Helm 中改用 `Localhost`：
+- **強化方案（自訂 AppArmor Profile 與節點部署）**：本專案已於 `security/apparmor/podman-rootless` 提供生產環境用 Ubuntu 24.04+ AppArmor Profile（僅開放 `userns` 與受限的 Podman/桌面權限，並明確拒絕 `/proc/kcore`、`/sys/firmware/**`、`/sys/kernel/security/**`、`/boot/**` 與 `umount /`）。請先於所有目標 Kubernetes 節點執行安裝腳本：
 
-```apparmor
-# /etc/apparmor.d/podman-rootless
-abi <abi/4.0>,
-include <tunables/global>
+```bash
+sudo ./security/apparmor/install-apparmor-profile.sh
+```
 
-profile podman-rootless flags=(attach_disconnected,mediate_deleted) {
-  include <abstractions/base>
+接著在 Helm `values.yaml` 中設定 `security.appArmor` 改用 `Localhost`：
 
-  # 僅允許建立 user namespace，其餘維持受限
-  userns,
-
-  # 允許網路、檔案與程序執行（依實際需求進一步收斂）
-  network,
-  capability,
-  file,
-  mount,
-  umount,
-  pivot_root,
-  ptrace peer=@{profile_name},
-  signal peer=@{profile_name},
-}
+```yaml
+security:
+  appArmor:
+    type: Localhost
+    localhostProfile: podman-rootless
 ```
 
 ### 3.5 巢狀容器共享範圍（`--pid=host`、`--network=host`、X11 與 GPU）
@@ -89,15 +79,8 @@ profile podman-rootless flags=(attach_disconnected,mediate_deleted) {
   - `MIG_PODMAN_NO_X11=1`：停用 X11 socket 掛載。
   - `MIG_PODMAN_NO_GPU=1`：停用 GPU 裝置與 NVIDIA 環境變數注入。
 
-### 3.6 `/dev/net/tun` `hostPath` 掛載
-當 `rootlessDocker.enabled: true` 且 `rootlessDocker.mountTun: true` 時，Pod 會透過 `hostPath` 掛載宿主節點的 `/dev/net/tun`（用於 `slirp4netns` 或 `pasta` 網路模式）。
-- **強化建議**：由於 `mig-podman` 預設使用 `--network=host`（共享 Pod 網路），大多數情境下並不需要 `/dev/net/tun`。建議在 `values.yaml` 中設定：
-  ```yaml
-  rootlessDocker:
-    enabled: true
-    mountTun: false
-  ```
-  即可完全移除 `hostPath` 掛載，消除此項宿主節點接觸面。
+### 3.6 `/dev/net/tun` `hostPath` 掛載（預設已停用）
+`values.yaml` 預設設定 `rootlessDocker.mountTun: false`，完全不掛載宿主節點的 `/dev/net/tun` `hostPath`。由於 `mig-podman` 預設使用 `--network=host`（共享 Pod 網路），一般情境下無需 `/dev/net/tun`；僅在明確需要 `slirp4netns` 或 `pasta` 橋接網路模式時，才需將 `rootlessDocker.mountTun` 設為 `true`。
 
 ### 3.7 `automountServiceAccountToken: false` 與單一 Namespace / PVC 隔離
 - **零叢集憑證**：`deployment.yaml` 在 `spec.template.spec` 層級強制設定 `automountServiceAccountToken: false`，確保外層 Pod 及所有巢狀容器內皆不存在 `/var/run/secrets/kubernetes.io/serviceaccount/token`，即使發生 Pod 內提權也無法存取 Kubernetes API Server。
@@ -110,15 +93,27 @@ profile podman-rootless flags=(attach_disconnected,mediate_deleted) {
   - `--ulimit nofile=65536`：限制單一巢狀容器開啟的檔案描述符數量。
   - `--ulimit nproc=2048`：限制單一巢狀容器的程序數，防範 Fork Bomb。
 
+### 3.9 `security.strictUnprivileged: true` 租戶設定檔
+針對不需要 `sudo` 與 Pod 內建置/執行容器的高安全性多租戶環境，可啟用 `security.strictUnprivileged: true`：
+- **`allowPrivilegeEscalation: false`**：於 Kubernetes `securityContext` 強制停用權限提升，核心層級鎖定 `NoNewPrivs=1`。
+- **`RuntimeDefault` Seccomp**：使用 Kubernetes 預設 Allowlist Seccomp Profile，不載入 `podman-rootless-seccomp.json`。
+- **清空 `/etc/sudoers.d`**：容器啟動或映像檔層級不保留免密碼 `sudo` 規則，徹底消除 Pod 內 UID 1000 提權至 UID 0 的路徑。
+- **無 Podman / 無 `/dev/net/tun`**：停用 `rootlessDocker` 與 `mountTun`，維持最小化攻擊面。
+
+### 3.10 Air-Gap `airgap.registries` ConfigMap 與 `robot-skill` ROX PVC 安全模型
+- **Air-Gap `airgap.registries` ConfigMap**：在離線（Air-Gap）叢集中，搭配 `networkPolicy.allowPublicEgress: false` 阻斷對外 443/80 連線後，透過 `airgap.registries` ConfigMap 掛載內部容器映像檔倉庫（Registry）設定，僅允許透過 `networkPolicy.allowRegistryCidrs` 存取受信任的私有 Registry。
+- **`robot-skill` ROX PVC 安全模型**：共享技能套件儲存區（`robot-skill`）採用 `ReadOnlyMany`（`ROX`）PVC 掛載至各使用者 Pod（`readOnly: true`），確保開發者 Pod 僅能讀取已驗證的技能資源，無法竄改或寫入共享磁碟區，防止跨租戶供應鏈污染。
+
 ---
 
 ## 4. 生產環境強化檢查清單（Production Hardening Checklist）
 
 ### Kubernetes / Helm 層級
 - [ ] **非必要不開啟**：僅針對確實需要 `docker build` / `docker run` 的使用者開啟 `rootlessDocker.enabled: true`，其餘維持 `false`（`RuntimeDefault`）。
-- [ ] **關閉 `/dev/net/tun`**：若巢狀容器僅使用預設 `--network=host`，設定 `rootlessDocker.mountTun: false` 以移除 `hostPath`。
+- [ ] **維持 `/dev/net/tun` 關閉**：確認 `rootlessDocker.mountTun` 維持預設 `false` 以避免 `hostPath` 掛載。
 - [ ] **確認 Token 停用**：驗證渲染後的 Deployment 包含 `automountServiceAccountToken: false`。
-- [ ] **替換 AppArmor `Unconfined`**：在 Ubuntu 24.04+ 節點部署自訂 `podman-rootless` AppArmor Profile，並將 Helm 的 `appArmorProfile` 改為 `type: Localhost, localhostProfile: podman-rootless`。
+- [ ] **替換 AppArmor `Unconfined`**：於 Ubuntu 24.04+ 節點執行 `sudo ./security/apparmor/install-apparmor-profile.sh`，並將 Helm `security.appArmor` 設為 `type: Localhost, localhostProfile: podman-rootless`。
+- [ ] **高安全租戶啟用嚴格模式**：對不需容器建置的租戶設定 `security.strictUnprivileged: true`（`allowPrivilegeEscalation: false`、`NoNewPrivs=1`、`RuntimeDefault`、無 `/etc/sudoers.d`）。
 - [ ] **設定 Pod 資源上限**：確保 `resources.limits.cpu` 與 `resources.limits.memory` 已設定，防止巢狀容器耗盡節點資源。
 
 ### Docker CLI / 執行期層級
