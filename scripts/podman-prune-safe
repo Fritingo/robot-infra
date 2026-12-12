@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+INCLUDE_VOLUMES=0
+for arg in "$@"; do
+  case "$arg" in
+    --include-volumes)
+      INCLUDE_VOLUMES=1
+      ;;
+    -h|--help)
+      echo "Usage: podman-prune-safe [--include-volumes]"
+      echo "Prunes stopped containers, dangling images, and unused networks/build cache."
+      echo "Named volumes are preserved unless --include-volumes is explicitly passed."
+      exit 0
+      ;;
+    *)
+      echo "[podman-prune-safe] Unknown argument: $arg" >&2
+      exit 2
+      ;;
+  esac
+done
+
+PODMAN_GLOBAL_ARGS=()
+if [ -z "${CONTAINERS_STORAGE_CONF:-}" ]; then
+  _sdir="${HOME:-/home/ubuntu}/.local/share/containers"
+  _fstype="$(stat -L -f -c '%T' "${_sdir}" 2>/dev/null || true)"
+  if [ "${_fstype}" = "overlayfs" ] && [ ! -c /dev/fuse ]; then
+    PODMAN_GLOBAL_ARGS+=(--storage-driver=vfs --storage-opt vfs.ignore_chown_errors=true)
+  fi
+  unset _sdir _fstype
+fi
+
+export XDG_RUNTIME_DIR="/run/user/1000"
+
+PRUNE_ARGS=(system prune -f)
+if [ "${INCLUDE_VOLUMES}" -eq 1 ]; then
+  PRUNE_ARGS+=(--volumes)
+fi
+
+exec /usr/bin/podman "${PODMAN_GLOBAL_ARGS[@]}" "${PRUNE_ARGS[@]}"

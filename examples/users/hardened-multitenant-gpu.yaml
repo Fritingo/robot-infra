@@ -1,0 +1,38 @@
+strategy:
+  type: Recreate
+
+rootlessDocker:
+  enabled: true
+  ownershipInitContainer:
+    enabled: true
+
+limitRange:
+  enabled: true
+
+tenantQuota:
+  enabled: true
+  extendedResources:
+    "requests.nvidia.com/gpu": "2"
+
+networkPolicy:
+  enabled: true
+
+users:
+  alice:
+    user:
+      rosDomainId: 1
+    gpu:
+      enabled: true
+      resourceName: nvidia.com/gpu
+      count: 1
+    rootlessDocker:
+      enabled: true
+  bob:
+    user:
+      rosDomainId: 2
+    gpu:
+      enabled: true
+      resourceName: nvidia.com/mig-1g.24gb.gfx
+      count: 1
+    rootlessDocker:
+      enabled: true

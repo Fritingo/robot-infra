@@ -17,8 +17,8 @@
 | 遠端連線 | OpenSSH (`2222`) / WS Proxy (`2223`) | 支援直連與 Ingress `/ssh` WebSocket 通道 |
 | 機器人開發 | ROS 2 Jazzy + MoveIt 2 (`rmw_fastrtps_cpp`) | 預設 FastDDS `127.0.0.1` UDPv4，預裝 `moveit`、`moveit_py`、`moveit_servo`、`moveit_visual_tools` 與 Panda 設定 |
 | 3D 與模擬 | Blender 4.5 LTS + MCP、Isaac Sim 6.2 | 支援 USD 匯出、`launch-isaac-sim` 與 ROS 2 Bridge |
-| 容器執行 | Rootless Docker (`mig-podman`) | 支援 GPU 穿透、無 Volume 自動 `vfs` 降級與最小權限安全強化 |
-| 多用戶與儲存 | `users.<name>`、By-User PVC | 支援 Subdomain / Subfolder 路由與獨立 / 共享 PVC |
+| 容器執行 | Rootless Docker (`mig-podman`) | 支援 `docker compose`、GPU 穿透、無 Volume 自動 `vfs` 降級與最小權限安全強化 |
+| 多用戶與儲存 | `users.<name>`、By-User PVC | 支援 Subdomain / Subfolder 路由、獨立 / 共享 PVC 與多租戶 `ResourceQuota` + `LimitRange` + `NetworkPolicy` 隔離 |
 
 ## 快速開始
 
@@ -67,3 +67,4 @@ helm upgrade --install robot-infra charts/robot-infra \
 - [Rootless Docker 安全性稽核與強化指南](doc/rootless-docker-security.md)
 - [Blender 4.5 LTS 與 Isaac Sim 6.2 指南](doc/blender-isaac-sim.md)
 - [Helm 多用戶部署與 By-User PVC 指南](doc/helm-multiuser-pvc.md)
+- [多租戶 Compose 指南與維運 Runbook](doc/tenant-compose-runbook.md)
