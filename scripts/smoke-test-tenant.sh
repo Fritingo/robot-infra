@@ -129,7 +129,8 @@ if [[ "$NO_ROOTLESS" -eq 0 ]]; then
   SUPERVISOR_SERVICES+=(podman)
 fi
 
-if SUP_OUT=$(supervisorctl -c /etc/supervisord.conf status 2>&1); then
+SUP_OUT="$(supervisorctl -c /etc/supervisord.conf status 2>&1 || true)"
+if [[ -n "$SUP_OUT" ]]; then
   for svc in "${SUPERVISOR_SERVICES[@]}"; do
     if echo "$SUP_OUT" | grep -E "^${svc}[[:space:]]+RUNNING" >/dev/null 2>&1; then
       pass "Gate B.1: supervisor service '$svc' is RUNNING"
@@ -188,7 +189,7 @@ OWNERSHIP_DIRS=(
 )
 for dir in "${OWNERSHIP_DIRS[@]}"; do
   if [[ -e "$dir" ]]; then
-    OWNER_UID=$(stat -c '%u' "$dir" 2>/dev/null || echo "unknown")
+    OWNER_UID=$(stat -L -c '%u' "$dir" 2>/dev/null || echo "unknown")
     if [[ "$OWNER_UID" == "1000" ]]; then
       pass "Gate B.5: '$dir' owned by UID 1000"
     else
@@ -243,6 +244,7 @@ else
   trap cleanup_compose EXIT
 
   mkdir -p "${COMPOSE_TMP}/www"
+  chmod 0777 "${COMPOSE_TMP}/www"
   echo "smoke-ok" > "${COMPOSE_TMP}/www/index.html"
   cat > "${COMPOSE_TMP}/compose.yaml" <<EOF
 services:
@@ -255,7 +257,7 @@ services:
     command: ["sh", "-c", "echo write-ok > /www/rw-check.txt && httpd -f -p 80 -h /www"]
 EOF
 
-  if (cd "$COMPOSE_TMP" && docker compose up -d >/dev/null 2>&1); then
+  if COMPOSE_UP_OUT=$(cd "$COMPOSE_TMP" && docker compose up -d 2>&1); then
     sleep 2
     if curl -sf http://127.0.0.1:18080/index.html | grep -q "smoke-ok" && \
        [[ -f "${COMPOSE_TMP}/www/rw-check.txt" ]] && \
@@ -277,7 +279,7 @@ EOF
       fail "Gate C.3c: docker compose down failed"
     fi
   else
-    fail "Gate C.3: docker compose up -d failed"
+    fail "Gate C.3: docker compose up -d failed: ${COMPOSE_UP_OUT}"
   fi
 fi
 
