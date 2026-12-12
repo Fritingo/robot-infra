@@ -1,0 +1,36 @@
+# Strict unprivileged workstation profile:
+# - No privilege escalation, all capabilities dropped, RuntimeDefault seccomp & AppArmor
+# - No Podman / containers-storage / /dev/net/tun / sudoers.d
+# - Guaranteed QoS, Recreate strategy, locked-down NetworkPolicy, LimitRange, ResourceQuota
+
+security:
+  strictUnprivileged: true
+
+resources:
+  guaranteedQos: true
+  requests:
+    cpu: "4"
+    memory: "16Gi"
+  limits:
+    cpu: "4"
+    memory: "16Gi"
+
+strategy:
+  type: Recreate
+
+networkPolicy:
+  enabled: true
+  allowPublicEgress: false
+
+limitRange:
+  enabled: true
+
+tenantQuota:
+  enabled: true
+
+sshHostKeys:
+  enabled: true
+
+storage:
+  sharedIsaacAssetsPvc:
+    enabled: true

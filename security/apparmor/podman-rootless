@@ -1,0 +1,47 @@
+# /etc/apparmor.d/podman-rootless
+# Production-ready AppArmor profile for Ubuntu 24.04+ enabling unprivileged
+# user namespaces for rootless Podman inside Kubernetes Pods without
+# falling back to Unconfined.
+
+abi <abi/4.0>,
+
+include <tunables/global>
+
+profile podman-rootless flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/base>
+
+  # Allow creating unprivileged user namespaces (required on Ubuntu 24.04+
+  # when kernel.apparmor_restrict_unprivileged_userns=1)
+  userns,
+
+  # Confined capabilities for rootless Podman and desktop workloads
+  capability chown,
+  capability dac_override,
+  capability dac_read_search,
+  capability fowner,
+  capability fsetid,
+  capability kill,
+  capability net_bind_service,
+  capability setgid,
+  capability setuid,
+  capability setpcap,
+  capability sys_chroot,
+  capability sys_admin,
+  capability audit_write,
+
+  # Network, file, mount, and intra-profile process controls
+  network,
+  file,
+  mount,
+  umount,
+  pivot_root,
+  ptrace peer=@{profile_name},
+  signal peer=@{profile_name},
+
+  # Explicitly deny sensitive host paths and root umount
+  deny /proc/kcore rwkx,
+  deny /sys/firmware/** rwkx,
+  deny /sys/kernel/security/** rwkx,
+  deny /boot/** rwkx,
+  deny umount /,
+}

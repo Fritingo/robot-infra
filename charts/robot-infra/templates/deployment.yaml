@@ -13,6 +13,7 @@
 {{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
 {{- $fullName := include "robot-infra.userFullname" $ctx -}}
 {{- $authSecret := include "robot-infra.userAuthSecretName" $ctx -}}
+{{- $strict := ($cfg.security).strictUnprivileged | default false -}}
 {{- $mode := $cfg.ingress.routingMode | default "subdomain" -}}
 {{- $healthPath := "/api/health" -}}
 {{- if eq $mode "subfolder" -}}
@@ -53,6 +54,12 @@ spec:
         runAsUser: {{ $cfg.podSecurityContext.runAsUser }}
         runAsGroup: {{ $cfg.podSecurityContext.runAsGroup }}
         fsGroup: {{ $cfg.podSecurityContext.fsGroup }}
+        {{- if $strict }}
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: RuntimeDefault
+        {{- else }}
         {{- if $cfg.rootlessDocker.enabled }}
         seccompProfile:
           {{- toYaml $cfg.rootlessDocker.seccompProfile | nindent 10 }}
@@ -60,11 +67,16 @@ spec:
         seccompProfile:
           {{- toYaml $cfg.podSecurityContext.seccompProfile | nindent 10 }}
         {{- end }}
-        {{- if and $cfg.rootlessDocker.enabled $cfg.rootlessDocker.appArmorProfile }}
+        {{- if and $cfg.rootlessDocker.enabled (($cfg.security).appArmor).enabled }}
+        appArmorProfile:
+          type: {{ $cfg.security.appArmor.type | default "Localhost" }}
+          localhostProfile: {{ $cfg.security.appArmor.localhostProfile | default "podman-rootless" }}
+        {{- else if and $cfg.rootlessDocker.enabled $cfg.rootlessDocker.appArmorProfile }}
         appArmorProfile:
           {{- toYaml $cfg.rootlessDocker.appArmorProfile | nindent 10 }}
         {{- end }}
-      {{- if and $cfg.rootlessDocker.enabled $cfg.rootlessDocker.ownershipInitContainer.enabled }}
+        {{- end }}
+      {{- if and (not $strict) $cfg.rootlessDocker.enabled $cfg.rootlessDocker.ownershipInitContainer.enabled }}
       initContainers:
         - name: fix-rootless-ownership
           image: {{ $cfg.rootlessDocker.ownershipInitContainer.image | default "busybox:1.36" | quote }}
@@ -85,6 +97,13 @@ spec:
               add:
                 - CHOWN
                 - FOWNER
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "100m"
+              memory: "128Mi"
           volumeMounts:
             {{- if $cfg.storage.personalPvc.enabled }}
             - name: personal-data
@@ -100,7 +119,15 @@ spec:
           image: "{{ $cfg.image.repository }}:{{ $cfg.image.tag }}"
           imagePullPolicy: {{ $cfg.image.pullPolicy }}
           securityContext:
+            {{- if $strict }}
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            {{- else }}
             {{- toYaml $cfg.containerSecurityContext | nindent 12 }}
+            {{- end }}
           env:
             - name: TZ
               value: {{ $cfg.user.timezone | quote }}
@@ -172,7 +199,11 @@ spec:
             - name: SELKIES_USE_CPU
               value: "true"
             {{- end }}
-            {{- $podmanSocketEnabled := and $cfg.rootlessDocker.enabled $cfg.rootlessDocker.socket.enabled }}
+            {{- if $strict }}
+            - name: STRICT_UNPRIVILEGED
+              value: "true"
+            {{- end }}
+            {{- $podmanSocketEnabled := and (not $strict) $cfg.rootlessDocker.enabled $cfg.rootlessDocker.socket.enabled }}
             - name: PODMAN_SOCKET_ENABLED
               value: {{ ternary "true" "false" $podmanSocketEnabled | quote }}
             {{- if $podmanSocketEnabled }}
@@ -208,6 +239,12 @@ spec:
               containerPort: {{ $cfg.ssh.wsPort }}
               protocol: TCP
             {{- end }}
+            - name: isaac-api
+              containerPort: {{ ($cfg.workspacePorts).isaacApi | default 8226 }}
+              protocol: TCP
+            - name: blender-mcp
+              containerPort: {{ ($cfg.workspacePorts).blenderMcp | default 9876 }}
+              protocol: TCP
           livenessProbe:
             httpGet:
               path: {{ $healthPath }}
@@ -220,10 +257,11 @@ spec:
               port: selkies
             initialDelaySeconds: 10
             periodSeconds: 10
+          {{- $guaranteed := ($cfg.resources).guaranteedQos | default false }}
           resources:
             requests:
-              cpu: {{ $cfg.resources.requests.cpu | quote }}
-              memory: {{ $cfg.resources.requests.memory | quote }}
+              cpu: {{ ternary $cfg.resources.limits.cpu $cfg.resources.requests.cpu $guaranteed | quote }}
+              memory: {{ ternary $cfg.resources.limits.memory $cfg.resources.requests.memory $guaranteed | quote }}
               {{- if $cfg.gpu.enabled }}
               {{ $cfg.gpu.resourceName }}: {{ $cfg.gpu.count }}
               {{- end }}
@@ -236,6 +274,13 @@ spec:
           volumeMounts:
             - name: dshm
               mountPath: /dev/shm
+            - name: tmp-dir
+              mountPath: /tmp
+            {{- if $strict }}
+            - name: sudoers-empty
+              mountPath: /etc/sudoers.d
+              readOnly: true
+            {{- end }}
             {{- if $cfg.storage.personalPvc.enabled }}
             - name: personal-data
               mountPath: /home/ubuntu
@@ -250,7 +295,23 @@ spec:
               mountPath: /opt/isaac-sim-assets
               readOnly: true
             {{- end }}
-            {{- if $cfg.rootlessDocker.enabled }}
+            {{- if eq (($cfg.robotSkill).mode | default "disabled") "roxPvc" }}
+            - name: robot-skill
+              mountPath: {{ ($cfg.robotSkill).mountPath | default "/opt/robot-skill" }}
+              readOnly: true
+            {{- end }}
+            {{- if (($cfg.airgap).registries).enabled }}
+            - name: airgap-registries
+              mountPath: /etc/containers/registries.conf
+              subPath: registries.conf
+              readOnly: true
+            {{- end }}
+            {{- if ($cfg.sshHostKeys).enabled }}
+            - name: ssh-hostkeys
+              mountPath: /etc/ssh/ssh_host_keys
+              readOnly: true
+            {{- end }}
+            {{- if and (not $strict) $cfg.rootlessDocker.enabled }}
             - name: containers-storage
               mountPath: /home/ubuntu/.local/share/containers
             - name: runtime-dir
@@ -265,6 +326,13 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: {{ $cfg.shmSizeLimit }}
+        - name: tmp-dir
+          emptyDir:
+            sizeLimit: {{ ($cfg.storage).tmpDirSizeLimit | default "4Gi" }}
+        {{- if $strict }}
+        - name: sudoers-empty
+          emptyDir: {}
+        {{- end }}
         {{- if $cfg.storage.personalPvc.enabled }}
         - name: personal-data
           persistentVolumeClaim:
@@ -280,7 +348,24 @@ spec:
           persistentVolumeClaim:
             claimName: {{ $cfg.storage.sharedIsaacAssetsPvc.existingClaim | default (printf "%s-isaac-assets" $fullName) }}
         {{- end }}
-        {{- if $cfg.rootlessDocker.enabled }}
+        {{- if eq (($cfg.robotSkill).mode | default "disabled") "roxPvc" }}
+        - name: robot-skill
+          persistentVolumeClaim:
+            claimName: {{ (($cfg.robotSkill).pvc).existingClaim | default (printf "%s-robot-skill" $fullName) }}
+            readOnly: true
+        {{- end }}
+        {{- if (($cfg.airgap).registries).enabled }}
+        - name: airgap-registries
+          configMap:
+            name: {{ $fullName }}-registries
+        {{- end }}
+        {{- if ($cfg.sshHostKeys).enabled }}
+        - name: ssh-hostkeys
+          secret:
+            secretName: {{ $cfg.sshHostKeys.existingSecret | default (printf "%s-ssh-hostkeys" $fullName) }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if and (not $strict) $cfg.rootlessDocker.enabled }}
         - name: containers-storage
           {{- if eq ($cfg.rootlessDocker.storage.type | default "pvc") "emptyDir" }}
           emptyDir:

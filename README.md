@@ -8,6 +8,7 @@
 - **單一 Namespace Helm Chart (`charts/robot-infra`)**：100% Namespace-scoped（零 Cluster-scoped 資源），支援全卡 GPU、NVIDIA MIG 或純 CPU 模式。
 - **ROS 2 預設 FastDDS**：採用 `rmw_fastrtps_cpp` 搭配 `127.0.0.1` UDPv4 本機通訊，無需額外 Zenoh 代理。
 - **單一 Ingress 入口**：透過 WebSocket 同時暴露 `/`（Selkies 桌面）、`/ssh`（OpenSSH）與 `/rdp`（XRDP）。
+- **離線與安全強化**：支援 Air-gap 私有 Registry (`registries.conf`)、自訂 AppArmor `podman-rootless` Profile、`strictUnprivileged` 零提權模式，以及 `robot-skill` ROX 共享預載。
 
 ## 核心功能一覽
 
@@ -69,3 +70,4 @@ helm upgrade --install robot-infra charts/robot-infra \
 - [Helm 多用戶部署與 By-User PVC 指南](doc/helm-multiuser-pvc.md)
 - [多租戶 Compose 指南與維運 Runbook](doc/tenant-compose-runbook.md)
 - [完整功能測試與驗證指南（Docker & K8s 多租戶）](doc/verification-guide.md)
+- [PVC 災難復原 Chaos 測試 (`scripts/test-pvc-recovery.sh`)](scripts/test-pvc-recovery.sh)

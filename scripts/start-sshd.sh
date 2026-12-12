@@ -17,6 +17,15 @@ done
 mkdir -p "$SSH_DIR" "$HOST_KEY_DIR"
 chmod 700 "$SSH_DIR" "$HOST_KEY_DIR"
 
+if [[ -s /etc/ssh/ssh_host_keys/ssh_host_ed25519_key ]]; then
+  cp /etc/ssh/ssh_host_keys/ssh_host_ed25519_key "${HOST_KEY_DIR}/ssh_host_ed25519_key"
+  [[ -s /etc/ssh/ssh_host_keys/ssh_host_ed25519_key.pub ]] && cp /etc/ssh/ssh_host_keys/ssh_host_ed25519_key.pub "${HOST_KEY_DIR}/ssh_host_ed25519_key.pub"
+fi
+if [[ -s /etc/ssh/ssh_host_keys/ssh_host_rsa_key ]]; then
+  cp /etc/ssh/ssh_host_keys/ssh_host_rsa_key "${HOST_KEY_DIR}/ssh_host_rsa_key"
+  [[ -s /etc/ssh/ssh_host_keys/ssh_host_rsa_key.pub ]] && cp /etc/ssh/ssh_host_keys/ssh_host_rsa_key.pub "${HOST_KEY_DIR}/ssh_host_rsa_key.pub"
+fi
+
 if [[ ! -s "${HOST_KEY_DIR}/ssh_host_ed25519_key" ]]; then
   rm -f "${HOST_KEY_DIR}/ssh_host_ed25519_key" "${HOST_KEY_DIR}/ssh_host_ed25519_key.pub"
   ssh-keygen -q -t ed25519 -N "" -f "${HOST_KEY_DIR}/ssh_host_ed25519_key"
@@ -60,7 +69,7 @@ done
 chmod 0644 "$ENV_FILE" || true
 
 PASS_AUTH="yes"
-if [[ "${SSH_DISABLE_PASSWORD_AUTH:-false}" == "true" ]]; then
+if [[ "${SSH_DISABLE_PASSWORD_AUTH:-false}" == "true" || "${STRICT_UNPRIVILEGED:-false}" == "true" ]]; then
   PASS_AUTH="no"
 fi
 

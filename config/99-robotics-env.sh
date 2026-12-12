@@ -32,6 +32,9 @@ fi
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
 export DOCKER_HOST="${DOCKER_HOST:-unix:///run/user/$(id -u)/podman.sock}"
+export ROBOT_SKILL_DIR="${ROBOT_SKILL_DIR:-/opt/robot-skill}"
+export BLENDER_MCP_PORT="${BLENDER_MCP_PORT:-9876}"
+export ISAAC_SIM_API_PORT="${ISAAC_SIM_API_PORT:-8226}"
 
 if [ "${XRDP_SESSION:-0}" != "1" ] && [ "${XDG_SESSION_TYPE:-}" != "x11" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
     for _wsock in \

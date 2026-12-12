@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+UNPRIVILEGED_MODE=false
+if [[ "${STRICT_UNPRIVILEGED:-false}" == "true" ]] || ( [[ "$(id -u)" -ne 0 ]] && ! sudo-root -n true 2>/dev/null ); then
+  UNPRIVILEGED_MODE=true
+fi
+
 run_root() {
   if [[ "$(id -u)" -eq 0 ]]; then
     "$@"
+  elif [[ "${UNPRIVILEGED_MODE}" == "true" ]]; then
+    return 0
   elif command -v sudo-root >/dev/null 2>&1; then
     sudo-root "$@"
   else
@@ -23,7 +30,7 @@ fi
 CUR_USER="$(getent passwd 1000 | cut -d: -f1)"
 CUR_GRP="$(getent group 1000 | cut -d: -f1)"
 
-if [[ "$TARGET_USER" != "$CUR_USER" ]] && ! id -u "$TARGET_USER" >/dev/null 2>&1; then
+if [[ "${UNPRIVILEGED_MODE}" != "true" && "$TARGET_USER" != "$CUR_USER" ]] && ! id -u "$TARGET_USER" >/dev/null 2>&1; then
   if [[ "$TARGET_USER" != "ubuntu" ]]; then
     run_root ln -sfn /home/ubuntu "/home/${TARGET_USER}"
   fi
@@ -146,7 +153,7 @@ if [[ -z "${EFFECTIVE_PASSWD}" && -f /run/secrets/selkies-auth/LINUX_PASSWORD ]]
   EFFECTIVE_PASSWD="$(tr -d '\r\n' < /run/secrets/selkies-auth/LINUX_PASSWORD)"
 fi
 
-if [[ -n "${EFFECTIVE_PASSWD}" ]]; then
+if [[ "${UNPRIVILEGED_MODE}" != "true" && -n "${EFFECTIVE_PASSWD}" ]]; then
   for _ in $(seq 1 5); do
     if printf '%s:%s\n' "${ACTIVE_USER}" "${EFFECTIVE_PASSWD}" | run_root chpasswd 2>/dev/null; then
       break

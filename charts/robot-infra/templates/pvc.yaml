@@ -77,7 +77,10 @@ spec:
     requests:
       storage: {{ $cfg.storage.sharedIsaacAssetsPvc.size }}
 {{- end }}
-{{- if and $cfg.rootlessDocker.enabled (eq ($cfg.rootlessDocker.storage.type | default "pvc") "pvc") (not $cfg.rootlessDocker.storage.existingClaim) }}
+{{- $strict := ($cfg.security).strictUnprivileged | default false }}
+{{- if and (not $strict) $cfg.rootlessDocker.enabled (eq ($cfg.rootlessDocker.storage.type | default "pvc") "pvc") (not $cfg.rootlessDocker.storage.existingClaim) }}
+# WARNING: The containers RWO PVC MUST use Block storage (e.g., local-path, Ceph RBD, EBS, PD) and NOT NFS,
+# because rootless Podman overlayfs/fuse-overlayfs requires native block filesystem semantics.
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -100,6 +103,26 @@ spec:
   resources:
     requests:
       storage: {{ $cfg.rootlessDocker.storage.size }}
+{{- end }}
+{{- if and (eq (($cfg.robotSkill).mode | default "disabled") "roxPvc") (not (($cfg.robotSkill).pvc).existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $fullName }}-robot-skill
+  namespace: {{ $root.Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/storage-type: robot-skill
+spec:
+  accessModes:
+    - {{ (($cfg.robotSkill).pvc).accessMode | default "ReadOnlyMany" }}
+  {{- if (($cfg.robotSkill).pvc).storageClassName }}
+  storageClassName: {{ $cfg.robotSkill.pvc.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ (($cfg.robotSkill).pvc).size | default "5Gi" }}
 {{- end }}
 {{- end }}
 {{- end }}

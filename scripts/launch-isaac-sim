@@ -96,6 +96,8 @@ mkdir -p \
   "${ISAAC_XDG_ROOT}/cache" \
   "${ISAAC_XDG_ROOT}/data" \
   "${ISAAC_XDG_ROOT}/config" \
+  "${USER_HOME}/.cache/ov" \
+  "${USER_HOME}/.local/share/ov" \
   "${ISAAC_TMP_DIR}"
 
 if [[ ! -w "$ISAAC_USER_ROOT" ]]; then

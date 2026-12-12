@@ -60,6 +60,7 @@ storage:
     storageClassName: ""
     accessMode: ReadWriteMany
     size: 100Gi
+  tmpDirSizeLimit: "4Gi"
 
 rootlessDocker:
   enabled: false
@@ -68,7 +69,7 @@ rootlessDocker:
     localhostProfile: podman-rootless-seccomp.json
   appArmorProfile:
     type: Unconfined
-  mountTun: true
+  mountTun: false
   socket:
     enabled: true
     path: /run/user/1000/podman.sock
@@ -97,12 +98,17 @@ ingress:
     secretName: ""
 
 resources:
+  guaranteedQos: false
   requests:
     cpu: "2"
     memory: "4Gi"
   limits:
     cpu: "8"
     memory: "16Gi"
+
+workspacePorts:
+  isaacApi: 8226
+  blenderMcp: 9876
 
 shmSizeLimit: 8Gi
 
@@ -191,6 +197,34 @@ containerSecurityContext:
       - DAC_OVERRIDE
       - FOWNER
       - AUDIT_WRITE
+
+security:
+  strictUnprivileged: false
+  appArmor:
+    enabled: false
+    type: Localhost
+    localhostProfile: podman-rootless
+
+airgap:
+  registries:
+    enabled: false
+    unqualifiedSearchRegistries:
+      - harbor.internal
+    blockDockerIo: false
+    mirrors: []
+
+robotSkill:
+  mode: disabled
+  mountPath: /opt/robot-skill
+  pvc:
+    existingClaim: ""
+    size: 5Gi
+    storageClassName: ""
+    accessMode: ReadOnlyMany
+
+sshHostKeys:
+  enabled: false
+  existingSecret: ""
 
 # Multi-user overrides (when non-empty, renders one isolated stack per user).
 # Each key is the user name and merges onto the global defaults above.
