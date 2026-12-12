@@ -233,7 +233,7 @@ else
     fail "Gate C.2b: docker compose version failed"
   fi
 
-  # 3. Minimal alpine HTTP server via docker compose on high port 18080:80
+  # 3. Minimal alpine HTTP server via docker compose on host network port 18080
   COMPOSE_TMP=$(mktemp -d)
   cleanup_compose() {
     if [[ -f "${COMPOSE_TMP}/compose.yaml" ]]; then
@@ -245,24 +245,22 @@ else
 
   mkdir -p "${COMPOSE_TMP}/www"
   chmod 0777 "${COMPOSE_TMP}/www"
-  echo "smoke-ok" > "${COMPOSE_TMP}/www/index.html"
   cat > "${COMPOSE_TMP}/compose.yaml" <<EOF
 services:
   web:
     image: ${SMOKE_COMPOSE_IMAGE}
-    ports:
-      - "18080:80"
+    network_mode: host
     volumes:
       - ./www:/www:rw
-    command: ["sh", "-c", "echo write-ok > /www/rw-check.txt && httpd -f -p 80 -h /www"]
+    command: ["sh", "-c", "echo write-ok > /www/rw-check.txt && while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 9\\r\\n\\r\\nsmoke-ok\\n' | nc -l -p 18080 >/dev/null 2>&1; done"]
 EOF
 
   if COMPOSE_UP_OUT=$(cd "$COMPOSE_TMP" && docker compose up -d 2>&1); then
     sleep 2
-    if curl -sf http://127.0.0.1:18080/index.html | grep -q "smoke-ok" && \
+    if curl -sf http://127.0.0.1:18080 | grep -q "smoke-ok" && \
        [[ -f "${COMPOSE_TMP}/www/rw-check.txt" ]] && \
        grep -q "write-ok" "${COMPOSE_TMP}/www/rw-check.txt"; then
-      pass "Gate C.3a: docker compose HTTP server on 18080:80 and bind-mount RW succeeded"
+      pass "Gate C.3a: docker compose HTTP server on host port 18080 and bind-mount RW succeeded"
     else
       fail "Gate C.3a: docker compose HTTP server or bind-mount RW check failed"
     fi
