@@ -358,6 +358,9 @@ COPY --chmod=0755 scripts/start-xrdp.sh /usr/local/bin/start-xrdp.sh
 COPY supervisor/rdp-ws.conf /etc/supervisor/conf.d/rdp-ws.conf
 COPY --chmod=0755 scripts/start-rdp-ws.sh /usr/local/bin/start-rdp-ws.sh
 
+ARG ROBOT_SKILL_PRELOAD=false
+RUN mkdir -p /opt/robot-skill && chmod 0755 /opt/robot-skill
+
 # ==============================================================================
 # 8. NVIDIA Container Toolkit、Selkies 2.3.0 與 ROS 2 預設環境變數
 # ==============================================================================
@@ -395,6 +398,10 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     BROWSER=/usr/local/bin/browser \
     WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
     WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+    ROBOT_SKILL_DIR=/opt/robot-skill \
+    BLENDER_MCP_PORT=9876 \
+    ISAAC_SIM_API_PORT=8226 \
+    OMNI_KIT_TELEMETRY_ENABLED=0 \
     PATH="/opt/ros/jazzy/bin:${PATH}"
 
 USER 1000:1000

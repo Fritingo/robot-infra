@@ -6,6 +6,11 @@ if [ "${PODMAN_SOCKET_ENABLED:-true}" != "true" ]; then
   exit 0
 fi
 
+if [ "${STRICT_UNPRIVILEGED:-false}" = "true" ]; then
+  echo "[start-podman-service] STRICT_UNPRIVILEGED=true; skipping podman system service." >&2
+  exit 0
+fi
+
 if ! unshare -U true 2>/dev/null; then
   echo "[start-podman-service] User namespaces unavailable (unshare -U failed); skipping podman system service." >&2
   exit 0
