@@ -28,8 +28,14 @@ metadata:
     {{- include "robot-infra.userLabels" $ctx | nindent 4 }}
 spec:
   replicas: 1
+  {{- $strategyType := $cfg.strategy.type | default "Recreate" }}
   strategy:
-    type: Recreate
+    type: {{ $strategyType }}
+    {{- if eq $strategyType "RollingUpdate" }}
+    rollingUpdate:
+      maxSurge: {{ $cfg.strategy.rollingUpdate.maxSurge | default 0 }}
+      maxUnavailable: {{ $cfg.strategy.rollingUpdate.maxUnavailable | default 1 }}
+    {{- end }}
   selector:
     matchLabels:
       {{- include "robot-infra.userSelectorLabels" $ctx | nindent 6 }}
@@ -58,6 +64,37 @@ spec:
         appArmorProfile:
           {{- toYaml $cfg.rootlessDocker.appArmorProfile | nindent 10 }}
         {{- end }}
+      {{- if and $cfg.rootlessDocker.enabled $cfg.rootlessDocker.ownershipInitContainer.enabled }}
+      initContainers:
+        - name: fix-rootless-ownership
+          image: {{ $cfg.rootlessDocker.ownershipInitContainer.image | default "busybox:1.36" | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              mkdir -p /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
+              chown 1000:1000 /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
+              chmod 0700 /run/user/1000
+          securityContext:
+            runAsUser: 0
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - FOWNER
+          volumeMounts:
+            {{- if $cfg.storage.personalPvc.enabled }}
+            - name: personal-data
+              mountPath: /home/ubuntu
+            {{- end }}
+            - name: containers-storage
+              mountPath: /home/ubuntu/.local/share/containers
+            - name: runtime-dir
+              mountPath: /run/user/1000
+      {{- end }}
       containers:
         - name: robot-infra
           image: "{{ $cfg.image.repository }}:{{ $cfg.image.tag }}"
@@ -135,6 +172,16 @@ spec:
             - name: SELKIES_USE_CPU
               value: "true"
             {{- end }}
+            {{- $podmanSocketEnabled := and $cfg.rootlessDocker.enabled $cfg.rootlessDocker.socket.enabled }}
+            - name: PODMAN_SOCKET_ENABLED
+              value: {{ ternary "true" "false" $podmanSocketEnabled | quote }}
+            {{- if $podmanSocketEnabled }}
+            {{- $podmanSocketPath := $cfg.rootlessDocker.socket.path | default "/run/user/1000/podman.sock" }}
+            - name: PODMAN_SOCKET_PATH
+              value: {{ $podmanSocketPath | quote }}
+            - name: DOCKER_HOST
+              value: {{ printf "unix://%s" $podmanSocketPath | quote }}
+            {{- end }}
           ports:
             - name: selkies
               containerPort: {{ $cfg.selkies.port }}
@@ -206,6 +253,8 @@ spec:
             {{- if $cfg.rootlessDocker.enabled }}
             - name: containers-storage
               mountPath: /home/ubuntu/.local/share/containers
+            - name: runtime-dir
+              mountPath: /run/user/1000
             {{- if $cfg.rootlessDocker.mountTun }}
             - name: dev-tun
               mountPath: /dev/net/tun
@@ -233,8 +282,17 @@ spec:
         {{- end }}
         {{- if $cfg.rootlessDocker.enabled }}
         - name: containers-storage
+          {{- if eq ($cfg.rootlessDocker.storage.type | default "pvc") "emptyDir" }}
+          emptyDir:
+            sizeLimit: {{ $cfg.rootlessDocker.storage.emptyDirSizeLimit | default "20Gi" }}
+          {{- else }}
           persistentVolumeClaim:
             claimName: {{ $cfg.rootlessDocker.storage.existingClaim | default (printf "%s-containers" $fullName) }}
+          {{- end }}
+        - name: runtime-dir
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ $cfg.rootlessDocker.socket.runtimeDirSizeLimit | default "1Gi" }}
         {{- if $cfg.rootlessDocker.mountTun }}
         - name: dev-tun
           hostPath:

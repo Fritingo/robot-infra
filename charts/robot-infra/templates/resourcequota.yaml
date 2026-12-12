@@ -1,0 +1,19 @@
+{{- if .Values.tenantQuota.enabled }}
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ include "robot-infra.fullname" . }}-quota
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-infra.labels" . | nindent 4 }}
+spec:
+  hard:
+    {{- range $k, $v := .Values.tenantQuota.hard }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+    {{- if .Values.tenantQuota.extendedResources }}
+    {{- range $k, $v := .Values.tenantQuota.extendedResources }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+    {{- end }}
+{{- end }}

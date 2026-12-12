@@ -77,7 +77,7 @@ spec:
     requests:
       storage: {{ $cfg.storage.sharedIsaacAssetsPvc.size }}
 {{- end }}
-{{- if and $cfg.rootlessDocker.enabled (not $cfg.rootlessDocker.storage.existingClaim) }}
+{{- if and $cfg.rootlessDocker.enabled (eq ($cfg.rootlessDocker.storage.type | default "pvc") "pvc") (not $cfg.rootlessDocker.storage.existingClaim) }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

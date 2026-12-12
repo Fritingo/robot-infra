@@ -69,7 +69,16 @@ rootlessDocker:
   appArmorProfile:
     type: Unconfined
   mountTun: true
+  socket:
+    enabled: true
+    path: /run/user/1000/podman.sock
+    runtimeDirSizeLimit: 1Gi
+  ownershipInitContainer:
+    enabled: false
+    image: busybox:1.36
   storage:
+    type: pvc
+    emptyDirSizeLimit: 20Gi
     existingClaim: ""
     size: 20Gi
     storageClassName: ""
@@ -96,6 +105,71 @@ resources:
     memory: "16Gi"
 
 shmSizeLimit: 8Gi
+
+strategy:
+  type: Recreate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 1
+
+limitRange:
+  enabled: false
+  container:
+    default:
+      cpu: "4"
+      memory: "8Gi"
+    defaultRequest:
+      cpu: "500m"
+      memory: "1Gi"
+    min:
+      cpu: "100m"
+      memory: "128Mi"
+    max:
+      cpu: "16"
+      memory: "64Gi"
+  pvc:
+    min:
+      storage: "1Gi"
+    max:
+      storage: "200Gi"
+
+tenantQuota:
+  enabled: false
+  hard:
+    requests.cpu: "16"
+    requests.memory: "32Gi"
+    limits.cpu: "32"
+    limits.memory: "64Gi"
+    requests.storage: "250Gi"
+    persistentvolumeclaims: "10"
+    pods: "10"
+    services: "10"
+    configmaps: "20"
+    secrets: "20"
+  extendedResources: {}
+
+networkPolicy:
+  enabled: false
+  ingressControllerNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+  ingressControllerPodSelector: {}
+  allowExtraIngressPorts: []
+  dnsNamespaceSelector:
+    kubernetes.io/metadata.name: kube-system
+  dnsPodSelector:
+    k8s-app: kube-dns
+  allowPublicEgress: true
+  publicEgressCidrs:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+        - 127.0.0.0/8
+  allowRegistryCidrs: []
+  allowWebRtcTurnEgress: false
+  turnEgressCidrs: []
 
 podSecurityContext:
   runAsUser: 1000
