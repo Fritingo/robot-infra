@@ -272,6 +272,7 @@ EOF
       fail "Gate C.3b: docker ps does not list compose container"
     fi
 
+    (cd "$COMPOSE_TMP" && docker compose kill -s SIGKILL >/dev/null 2>&1 || true)
     if COMPOSE_DOWN_OUT=$(cd "$COMPOSE_TMP" && docker compose down -t 0 --remove-orphans -v 2>&1); then
       pass "Gate C.3c: docker compose down succeeded"
     else
