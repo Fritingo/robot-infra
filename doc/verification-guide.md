@@ -86,14 +86,16 @@ docker run --rm --gpus all ubuntu:24.04 nvidia-smi
 
 3. **跨內外層 ROS 2 / UDP 通訊測試**：
 
+> `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` 搭配 `/etc/ros/fastdds-localhost.xml` 可確保在隔離的 `/dev/shm` 之間僅透過 `127.0.0.1` UDPv4 互通；內層容器亦可使用 `fritingo/robot-infra:minimal`。
+
 ```bash
 # 宿主容器背景啟動 talker
 source /opt/ros/jazzy/setup.bash
 ros2 run demo_nodes_cpp talker &
 TALKER_PID=$!
 
-# 內層 Rootless 容器以 --network=host 接收 topic
-docker run --rm --network=host docker.io/fritingo/robot-infra:minimal \
+# 內層 Rootless 容器以 --network=host 接收 topic（亦可使用 fritingo/robot-infra:minimal）
+docker run --rm --network=host ros:jazzy-ros-base \
   bash -lc "source /opt/ros/jazzy/setup.bash && timeout 8 ros2 topic echo /chatter --once"
 
 kill $TALKER_PID 2>/dev/null || true
@@ -192,7 +194,8 @@ ls -lh /tmp/test.usda
 2. **Blender MCP 與 Node.js / npm 驗證**：
 
 ```bash
-/opt/mcp-for-blender/bin/python3 -c "import blender_mcp.server; print('BLENDER_MCP_OK')"
+python3 -c "import blender_mcp.server; print('BLENDER_MCP_OK')"
+# 或指定虛擬環境：/opt/mcp-for-blender/bin/python3 -c "import blender_mcp.server; print('BLENDER_MCP_OK')"
 node --version && npm --version
 ```
 
@@ -201,7 +204,7 @@ node --version && npm --version
 > XFCE 面板預設的 Web Browser 圖示亦會透過 `/usr/local/bin/browser` 啟動 Epiphany；在單一 UID Rootless 模式下，`mig-podman` 會自動注入 `--user 0:0`，使帶有非 root `USER` 的映像（包含 `fritingo/robot-infra:minimal`）能正常啟動而不發生 `setresgid` 錯誤。
 
 ```bash
-browser https://localhost:8080 &
+browser http://localhost:8080 &
 ```
 
 ---
@@ -230,7 +233,10 @@ bash scripts/verify-helm-scope.sh
 
 2. **部署多租戶環境（以 `hardened-multitenant-gpu.yaml` 為例，亦可改用 `-f examples/users/user1.yaml -f examples/users/user2.yaml`）**：
 
+> 部署前請先執行 `kubectl cluster-info` 確認叢集可連線（若出現 `connection refused`，請檢查主機 DHCP IP 與 kubeconfig 設定）。
+
 ```bash
+kubectl cluster-info
 helm upgrade --install robot-infra charts/robot-infra \
   --namespace robot-dev --create-namespace \
   -f examples/users/hardened-multitenant-gpu.yaml
@@ -254,7 +260,7 @@ ssh -o ProxyCommand="websocat --binary ws://alice.robot.local/ssh" alice@localho
 ssh -o ProxyCommand="websocat --binary ws://bob.robot.local/ssh" bob@localhost 'whoami && echo $HOME'
 
 # 方式 B：透過 kubectl port-forward 測試單一租戶 Pod
-kubectl -n robot-dev port-forward pod/robot-infra-alice-0 12222:2222 &
+kubectl -n robot-dev port-forward svc/robot-infra-alice 12222:2222 &
 PF_PID=$!
 ssh -p 12222 alice@localhost 'whoami && echo $HOME'
 kill $PF_PID 2>/dev/null || true
@@ -268,11 +274,11 @@ kill $PF_PID 2>/dev/null || true
 
 ```bash
 # 檢查兩位租戶的 ROS_DOMAIN_ID
-kubectl -n robot-dev exec -it robot-infra-alice-0 -- bash -lc 'echo "alice ROS_DOMAIN_ID=$ROS_DOMAIN_ID"'
-kubectl -n robot-dev exec -it robot-infra-bob-0 -- bash -lc 'echo "bob ROS_DOMAIN_ID=$ROS_DOMAIN_ID"'
+kubectl -n robot-dev exec -it deploy/robot-infra-alice -- bash -lc 'echo "alice ROS_DOMAIN_ID=$ROS_DOMAIN_ID"'
+kubectl -n robot-dev exec -it deploy/robot-infra-bob -- bash -lc 'echo "bob ROS_DOMAIN_ID=$ROS_DOMAIN_ID"'
 
-# 於 alice Pod 內測試 FastDDS 本機通訊與 Rootless Docker
-kubectl -n robot-dev exec -it robot-infra-alice-0 -- su - alice -c '
+# 於 alice Pod 內測試 FastDDS 本機通訊與 Rootless Docker（Pod 預設以 UID 1000 執行）
+kubectl -n robot-dev exec -it deploy/robot-infra-alice -- bash -lc '
   source /opt/ros/jazzy/setup.bash
   ros2 run demo_nodes_cpp talker &
   PID=$!
@@ -289,7 +295,7 @@ kubectl -n robot-dev exec -it robot-infra-alice-0 -- su - alice -c '
 進入指定租戶 Pod 驗證 MoveIt 2 套件、`MoveItPy`、`move_group` 與 `colcon build`：
 
 ```bash
-kubectl -n robot-dev exec -it robot-infra-alice-0 -- su - alice -c '
+kubectl -n robot-dev exec -it deploy/robot-infra-alice -- bash -lc '
   source /opt/ros/jazzy/setup.bash
   ros2 pkg list | grep -c moveit
   python3 -c "import moveit; from moveit.planning import MoveItPy; print(\"MOVEIT_PY_OK\")"
@@ -307,7 +313,7 @@ kubectl -n robot-dev exec -it robot-infra-alice-0 -- su - alice -c '
 ```bash
 # 同時於 alice 與 bob Pod 驗證唯讀掛載與個人快取目錄
 for USER in alice bob; do
-  kubectl -n robot-dev exec -it "robot-infra-${USER}-0" -- su - "${USER}" -c '
+  kubectl -n robot-dev exec -it "deploy/robot-infra-${USER}" -- bash -lc '
     ls -ld /opt/isaac-sim
     ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim --headless --/app/quitAfter=5
     ls -ld "$HOME/.isaac-sim-6.2"
@@ -323,15 +329,15 @@ done
 
 ```bash
 # 1. 匯出 USD 至個人 PVC 並驗證 blender-mcp-launch
-kubectl -n robot-dev exec -it robot-infra-alice-0 -- su - alice -c '
+kubectl -n robot-dev exec -it deploy/robot-infra-alice -- bash -lc '
   blender --background --python-expr "import bpy; bpy.ops.wm.usd_export(filepath=\"/home/alice/tenant-test.usda\"); print(\"USD_OK\")"
   which blender-mcp-launch
 '
 
 # 2. 重啟 Pod 後確認檔案仍留存於個人 PVC
-kubectl -n robot-dev delete pod robot-infra-alice-0
-kubectl -n robot-dev wait --for=condition=Ready pod/robot-infra-alice-0 --timeout=120s
-kubectl -n robot-dev exec -it robot-infra-alice-0 -- ls -lh /home/alice/tenant-test.usda
+kubectl -n robot-dev rollout restart deploy/robot-infra-alice
+kubectl -n robot-dev rollout status deploy/robot-infra-alice --timeout=120s
+kubectl -n robot-dev exec -it deploy/robot-infra-alice -- ls -lh /home/alice/tenant-test.usda
 ```
 
 ---
@@ -341,19 +347,20 @@ kubectl -n robot-dev exec -it robot-infra-alice-0 -- ls -lh /home/alice/tenant-t
 1. **執行 3-Gate 冒煙測試與 NetworkPolicy 驗證（含阻擋 `169.254.169.254`）**：
 
 ```bash
-kubectl -n robot-dev cp scripts/smoke-test-tenant.sh robot-infra-alice-0:/tmp/smoke-test-tenant.sh
-kubectl -n robot-dev exec -it robot-infra-alice-0 -- su - alice -c 'bash /tmp/smoke-test-tenant.sh --check-netpol'
+ALICE_POD=$(kubectl -n robot-dev get pod -l app.kubernetes.io/user=alice -o jsonpath='{.items[0].metadata.name}')
+kubectl -n robot-dev cp scripts/smoke-test-tenant.sh "${ALICE_POD}:/tmp/smoke-test-tenant.sh"
+kubectl -n robot-dev exec -it deploy/robot-infra-alice -- bash -lc 'bash /tmp/smoke-test-tenant.sh --check-netpol'
 ```
 
 2. **驗證跨租戶網路隔離、`ResourceQuota`、`LimitRange` 與 `automountServiceAccountToken: false`**：
 
 ```bash
 # 確認 alice Pod 無法連線至 bob Pod（預期超時失敗）
-BOB_IP=$(kubectl -n robot-dev get pod robot-infra-bob-0 -o jsonpath='{.status.podIP}')
-kubectl -n robot-dev exec -it robot-infra-alice-0 -- timeout 3 bash -c "cat < /dev/null > /dev/tcp/${BOB_IP}/2222" && echo "UNEXPECTED_ALLOW" || echo "NETPOL_ISOLATION_OK"
+BOB_IP=$(kubectl -n robot-dev get pod -l app.kubernetes.io/user=bob -o jsonpath='{.items[0].status.podIP}')
+kubectl -n robot-dev exec -it deploy/robot-infra-alice -- timeout 3 bash -c "cat < /dev/null > /dev/tcp/${BOB_IP}/2222" && echo "UNEXPECTED_ALLOW" || echo "NETPOL_ISOLATION_OK"
 
 # 確認 ServiceAccount Token 未自動掛載
-kubectl -n robot-dev exec -it robot-infra-alice-0 -- ls /var/run/secrets/kubernetes.io/serviceaccount/token 2>&1 || true
+kubectl -n robot-dev exec -it deploy/robot-infra-alice -- ls /var/run/secrets/kubernetes.io/serviceaccount/token 2>&1 || true
 
 # 檢視 ResourceQuota 與 LimitRange 生效狀態
 kubectl -n robot-dev describe resourcequota
