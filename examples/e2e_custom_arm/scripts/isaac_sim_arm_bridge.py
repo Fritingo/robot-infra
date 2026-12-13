@@ -294,10 +294,12 @@ def setup_ros2_omnigraph(arm_prim_path: str) -> None:
 
 def setup_hero_camera(stage):
     cam_prim = UsdGeom.Camera.Define(stage, "/World/HeroCamera")
-    cam_prim.CreateFocalLengthAttr(24.0)
-    xform = UsdGeom.XformCommonAPI(cam_prim)
-    xform.SetTranslate(Gf.Vec3d(2.45, -2.15, 1.35))
-    xform.SetRotate(Gf.Vec3f(66.0, 0.0, 44.0))
+    cam_prim.CreateFocalLengthAttr(22.0)
+    eye = Gf.Vec3d(2.35, -1.95, 1.15)
+    target = Gf.Vec3d(0.24, 0.0, 0.54)
+    up = Gf.Vec3d(0.0, 0.0, 1.0)
+    view_mat = Gf.Matrix4d().SetLookAt(eye, target, up)
+    UsdGeom.Xformable(cam_prim).AddTransformOp().Set(view_mat.GetInverse())
 
     rep.orchestrator.set_capture_on_play(False)
     rp = rep.create.render_product("/World/HeroCamera", (1280, 720))

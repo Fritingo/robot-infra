@@ -23,8 +23,8 @@ TEX_DIR = BASE_DIR / "textures"
 VIS_DIR = PKG_DIR / "meshes" / "visual"
 COL_DIR = PKG_DIR / "meshes" / "collision"
 URDF_OUT = PKG_DIR / "urdf" / "custom_arm.urdf"
-BLEND_PATH = BASE_DIR / "custom_arm.blend"
-USD_PATH = BASE_DIR / "custom_arm.usd"
+BLEND_PATH = Path("/tmp/e2e_custom_arm.blend")
+USD_PATH = Path("/tmp/e2e_custom_arm.usd")
 RENDER_DIR = Path(
     os.environ.get(
         "E2E_RENDER_DIR",

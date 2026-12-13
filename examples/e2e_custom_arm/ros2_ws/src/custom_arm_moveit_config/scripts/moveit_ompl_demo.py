@@ -24,7 +24,7 @@ from moveit_msgs.msg import (
     PlanningScene,
     PositionIKRequest,
 )
-from moveit_msgs.srv import GetPositionIK
+from moveit_msgs.srv import GetPositionIK, GetStateValidity
 from rclpy.action import ActionClient
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -66,6 +66,9 @@ class MoveItOMPLDemo(Node):
         self.ik_client = self.create_client(
             GetPositionIK, "/compute_ik", callback_group=self.cb_group
         )
+        self.validity_client = self.create_client(
+            GetStateValidity, "/check_state_validity", callback_group=self.cb_group
+        )
         self.move_client = ActionClient(
             self, MoveGroup, "/move_action", callback_group=self.cb_group
         )
@@ -93,6 +96,8 @@ class MoveItOMPLDemo(Node):
             raise RuntimeError("Timed out waiting for /joint_states")
         if not self.ik_client.wait_for_service(timeout_sec=timeout_s):
             raise RuntimeError("Timed out waiting for /compute_ik")
+        if not self.validity_client.wait_for_service(timeout_sec=timeout_s):
+            raise RuntimeError("Timed out waiting for /check_state_validity")
         if not self.move_client.wait_for_server(timeout_sec=timeout_s):
             raise RuntimeError("Timed out waiting for /move_action")
 
@@ -193,8 +198,8 @@ class MoveItOMPLDemo(Node):
         req.group_name = "arm"
         req.pipeline_id = "ompl"
         req.planner_id = "RRTConnectkConfigDefault"
-        req.num_planning_attempts = 5
-        req.allowed_planning_time = 5.0
+        req.num_planning_attempts = 10
+        req.allowed_planning_time = 8.0
         req.max_velocity_scaling_factor = 0.6
         req.max_acceleration_scaling_factor = 0.6
 
@@ -237,8 +242,25 @@ class MoveItOMPLDemo(Node):
         if "err" in holder:
             raise RuntimeError(str(holder["err"]))
         res = holder["res"]
-        n_pts = len(res.planned_trajectory.joint_trajectory.points)
-        return int(res.error_code.val), float(res.planning_time), n_pts
+        traj_pts = list(res.planned_trajectory.joint_trajectory.points)
+        return int(res.error_code.val), float(res.planning_time), traj_pts
+
+    def is_state_valid(self, q: List[float], timeout_s: float = 5.0) -> bool:
+        req = GetStateValidity.Request()
+        req.group_name = "arm"
+        req.robot_state.joint_state.name = list(JOINT_NAMES)
+        req.robot_state.joint_state.position = [float(v) for v in q]
+        done = threading.Event()
+        holder: Dict[str, object] = {}
+
+        def _cb(fut) -> None:
+            holder["resp"] = fut.result()
+            done.set()
+
+        self.validity_client.call_async(req).add_done_callback(_cb)
+        if not done.wait(timeout=timeout_s):
+            return False
+        return bool(holder["resp"].valid)
 
     def get_ee_xyz(self) -> Tuple[float, float, float]:
         tf = self.tf_buffer.lookup_transform("base_link", "ee_link", rclpy.time.Time())
@@ -259,20 +281,46 @@ def main() -> None:
         node.publish_markers_and_obstacle()
 
         # Home pose
-        code, plan_s, n_pts = node.plan_and_execute([0.0] * 6)
-        node.get_logger().info(f"[home] MoveGroup code={code}, plan={plan_s:.3f}s, pts={n_pts}")
+        code, plan_s, traj_pts = node.plan_and_execute([0.0] * 6)
+        node.get_logger().info(f"[home] MoveGroup code={code}, plan={plan_s:.3f}s, pts={len(traj_pts)}")
         Path(PHASE_MARKER_FILE).write_text("home", encoding="utf-8")
-        time.sleep(0.8)
+        time.sleep(0.6)
 
         metrics = []
-        for tgt in node.scenario["targets"]:
+        q_solutions: List[List[float]] = []
+        obstacle_avoidance: Dict[str, object] = {
+            "pillar_height_m": float(node.scenario["obstacle"]["size"][2]),
+        }
+
+        for idx, tgt in enumerate(node.scenario["targets"]):
             name = tgt["name"]
             xyz = [float(v) for v in tgt["position"]]
             seed = [float(v) for v in tgt["seed_q"]]
             q_sol, ik_ms = node.compute_ik(xyz, seed)
-            code, plan_s, n_pts = node.plan_and_execute(q_sol)
+            q_solutions.append(q_sol)
+
+            # Before Target1 -> Target2 transit, check naive linear interpolation vs OMPL
+            if idx == 1 and len(q_solutions) >= 2:
+                q_prev = q_solutions[0]
+                naive_invalid = 0
+                for s in range(21):
+                    a = s / 20.0
+                    q_lin = [q_prev[k] + a * (q_sol[k] - q_prev[k]) for k in range(6)]
+                    if not node.is_state_valid(q_lin):
+                        naive_invalid += 1
+                obstacle_avoidance["naive_linear_samples"] = 21
+                obstacle_avoidance["naive_linear_invalid_states"] = naive_invalid
+
+            code, plan_s, traj_pts = node.plan_and_execute(q_sol)
             if code != 1:
                 raise RuntimeError(f"MoveGroup failed for {name}: error_code={code}")
+
+            if idx == 1:
+                ompl_invalid = sum(
+                    1 for pt in traj_pts if not node.is_state_valid(list(pt.positions))
+                )
+                obstacle_avoidance["ompl_waypoints_checked"] = len(traj_pts)
+                obstacle_avoidance["ompl_invalid_states"] = ompl_invalid
 
             time.sleep(0.4)
             q_actual = node.get_current_q()
@@ -281,7 +329,7 @@ def main() -> None:
             ee_err_cm = math.sqrt(sum((a - b) ** 2 for a, b in zip(ee_xyz, xyz))) * 100.0
 
             Path(PHASE_MARKER_FILE).write_text(tgt["phase"], encoding="utf-8")
-            time.sleep(1.0)
+            time.sleep(0.6)
 
             entry = {
                 "target": name,
@@ -290,20 +338,23 @@ def main() -> None:
                 "ee_error_cm": round(ee_err_cm, 3),
                 "ik_solve_ms": round(ik_ms, 2),
                 "ompl_plan_s": round(plan_s, 3),
-                "trajectory_points": n_pts,
+                "trajectory_points": len(traj_pts),
                 "move_group_code": code,
                 "max_q_error_rad": round(max_q_err, 5),
             }
             metrics.append(entry)
             node.get_logger().info(
-                f"[{name}] code={code} ompl={plan_s:.3f}s pts={n_pts} "
+                f"[{name}] code={code} ompl={plan_s:.3f}s pts={len(traj_pts)} "
                 f"q_err={max_q_err:.5f} rad ee_err={ee_err_cm:.3f} cm"
             )
 
         # Return home
         node.plan_and_execute([0.0] * 6)
         os.makedirs(os.path.dirname(METRICS_OUT), exist_ok=True)
-        Path(METRICS_OUT).write_text(json.dumps({"targets": metrics}, indent=2), encoding="utf-8")
+        Path(METRICS_OUT).write_text(
+            json.dumps({"targets": metrics, "obstacle_avoidance": obstacle_avoidance}, indent=2),
+            encoding="utf-8",
+        )
         node.get_logger().info(f"Saved metrics to {METRICS_OUT}")
     finally:
         executor.shutdown()

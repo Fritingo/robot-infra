@@ -51,19 +51,23 @@ Every stage of the robotics development pipeline was executed **end-to-end insid
 
 ---
 
-## 5. Isaac Sim 6.2 + MoveIt 2 OMPL + `FollowJointTrajectory` Quantitative Results
+## 5. Isaac Sim 6.2 + MoveIt 2 OMPL + Obstacle Avoidance Quantitative Results
 
 | Target | SSOT Position `(x, y, z)` m | `MoveGroup` | IK (ms) | Waypoints | Max Joint Error (rad) | EE Position Error (cm) |
 |---|---|---|---|---|---|---|
-| **Target1_Red** | `(0.6469, -0.3966, 0.5970)` | `SUCCESS (1)` | `8.20` | `16` | `0.00648` | `0.446` |
-| **Target2_Green** | `(0.5402, 0.3539, 0.8196)` | `SUCCESS (1)` | `3.07` | `19` | `0.01620` | `1.811` |
-| **Target3_Blue** | `(0.7969, 0.0961, 0.4434)` | `SUCCESS (1)` | `0.86` | `12` | `0.00718` | `0.652` |
+| **Target1_Red** | `(0.6333, -0.4814, 0.4754)` | `SUCCESS (1)` | `0.81` | `17` | `0.01039` | `9.868` |
+| **Target2_Green** | `(0.6291, 0.4782, 0.5109)` | `SUCCESS (1)` | `0.85` | `33` | `0.00562` | `0.538` |
+| **Target3_Blue** | `(0.4907, 0.0246, 0.9829)` | `SUCCESS (1)` | `0.99` | `13` | `0.01440` | `1.173` |
+
+- **Obstacle Avoidance Proof (`CentralPillar`, `0.68 m` height between `Target1_Red` and `Target2_Green`):**
+  - Naive linear joint-space interpolation (`/check_state_validity` over 21 samples): **`7 / 21` colliding states** (would smash through the pillar).
+  - MoveIt 2 OMPL `RRTConnect` trajectory (`33` waypoints): **`0 / 33` colliding states** (cleanly detours around the pillar).
 
 ---
 
 ## 6. Visual Proof (Isaac Sim 6.2 RTX, RViz2 & Closed-Loop Video)
 
-- **Full H.264 MP4 Recording (1280×720, 20 fps, 694 frames, 926 KB):** [e2e_arm_moveit_ik.mp4](assets/e2e-verification/e2e_arm_moveit_ik.mp4)
+- **Full H.264 MP4 Recording (1280×720, 20 fps, 547 KB):** [e2e_arm_moveit_ik.mp4](assets/e2e-verification/e2e_arm_moveit_ik.mp4)
 
 ![Closed-Loop MoveIt 2 OMPL Preview](assets/e2e-verification/e2e_arm_moveit_ik_preview.gif)
 
