@@ -1,0 +1,74 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Enabled: true
+      Name: Grid
+      Cell Size: 0.25
+      Plane: XY
+      Plane Cell Count: 16
+      Reference Frame: <Fixed Frame>
+    - Class: rviz_default_plugins/RobotModel
+      Description Topic:
+        Value: /robot_description
+      Enabled: true
+      Name: RobotModel
+    - Class: rviz_default_plugins/TF
+      Enabled: true
+      Name: TF
+      Show Arrows: true
+      Show Axes: true
+      Show Names: false
+      Marker Scale: 0.15
+    - Class: moveit_rviz_plugin/MotionPlanning
+      Enabled: true
+      Name: MotionPlanning
+      Planning Scene Topic: /monitored_planning_scene
+      Move Group Namespace: ""
+      Planning Request:
+        Planning Group: arm
+        Interactive Marker Size: 0.12
+      Planned Path:
+        Show Robot Visual: true
+        Show Trail: false
+      Scene Robot:
+        Show Robot Visual: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: TargetMarkers
+      Topic:
+        Value: /e2e/target_markers
+  Enabled: true
+  Global Options:
+    Background Color: 40; 44; 52
+    Fixed Frame: base_link
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.15
+      Enable Stereo Rendering:
+        Value: false
+      Focal Point:
+        X: 0.25
+        Y: 0.0
+        Z: 0.48
+      Name: Current View
+      Pitch: 0.42
+      Target Frame: <Fixed Frame>
+      Yaw: 0.78
+Window Geometry:
+  Height: 720
+  Width: 1280
+  X: 0
+  Y: 0
