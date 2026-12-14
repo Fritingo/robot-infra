@@ -122,3 +122,24 @@ security:
   MIG_PODMAN_NO_X11=1 MIG_PODMAN_NO_GPU=1 docker run --rm <untrusted-image>
   ```
 - [ ] **驗證 Seccomp 生效**：於 Pod 內確認 `/etc/containers/containers.conf` 與 `podman-rootless-seccomp.json` 已正確套用，且 `adjtimex`、`bpf`、`io_uring_setup`、`syslog`、`vhangup` 等 syscall 均回傳 `EPERM`。
+
+---
+
+## 5. 映像檔 CVE 掃描與體積優化前後對比（Before / After CVE & Image Size）
+
+針對 `fritingo/robot-infra:minimal` 使用 `aquasec/trivy:latest`（`--severity CRITICAL,HIGH,MEDIUM`）進行掃描之基準與重建後對比：
+
+| 指標 | 優化前（Baseline） | 優化後（After Rebuild） | 變化 |
+| :--- | :---: | :---: | :---: |
+| **映像檔磁碟佔用（Disk Usage）** | `8.56GB` | `8.46GB`（Content Size: `2.06GB`） | `-100MB` |
+| **Fixable CRITICAL** | `3` | `0` | **`-3`（清零）** |
+| **Fixable HIGH** | `109` | `24` | **`-85`（-78.0%）** |
+| **Fixable MEDIUM** | `107` | `13` | **`-94`（-87.9%）** |
+| **Total CRITICAL / HIGH / MEDIUM** | `45 / 657 / 3396` | `42 / 570 / 3300` | `-3 / -87 / -96` |
+
+### 殘餘可修補項目說明（Upstream-Bundled）
+重建後剩餘的 24 個 Fixable HIGH 與 13 個 Fixable MEDIUM 均來自上游二進位檔或執行環境內嵌相依套件，非本專案可直接獨立升級之系統套件：
+- **Node.js `npm` 12.2.3 內嵌 `tar` (`7.5.22`)**：22 HIGH / 1 MEDIUM（上游 `npm` 尚未釋出含 `tar >= 8.0.2` 之版本）。
+- **`selkies` PyInstaller 內嵌 `setuptools` (`70.3.0`)**：1 HIGH (`CVE-2025-47273`) / 1 MEDIUM (`CVE-2026-59890`)。
+- **`docker-compose` v5.8.1 Go 二進位內嵌模組**：1 HIGH (`golang.org/x/net v0.60.0`, `CVE-2026-78661`) / 3 MEDIUM (`golang.org/x/net`, `go.opentelemetry.io/otel/{sdk,trace}`)。
+- **其餘系統 / Node 相依**：`glob` `13.0.6`（3 MEDIUM）、`minimatch` `10.2.5`（2 MEDIUM）、Ubuntu `libgphoto2-*` `2.5.31-2.1ubuntu1.2`（3 MEDIUM）。
