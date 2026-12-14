@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euxo pipefail
 
-NODE_VERSION="${NODE_VERSION:-22.23.5}"
+NODE_VERSION="${NODE_VERSION:-22.24.0}"
 BLENDER_VERSION="${BLENDER_VERSION:-4.5.17}"
 BLENDER_SERIES="${BLENDER_SERIES:-4.5}"
 MCP_FOR_BLENDER_VERSION="${MCP_FOR_BLENDER_VERSION:-2.4.1}"
@@ -21,6 +21,12 @@ NODE_TARBALL="/tmp/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
 curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" -o "${NODE_TARBALL}"
 tar -xJf "${NODE_TARBALL}" --strip-components=1 -C /usr/local --no-same-owner
 rm -f "${NODE_TARBALL}"
+npm install -g npm@latest --no-audit --no-fund
+rm -rf /usr/local/bin/corepack /usr/local/lib/node_modules/corepack
+find /usr/local/lib/node_modules/npm -type d \( -name 'docs' -o -name 'doc' -o -name 'man' -o -name 'test' -o -name 'tests' \) -exec rm -rf {} +
+find /usr/local/lib/node_modules/npm -type f \( -name '*.md' -o -name 'CHANGELOG*' \) -delete
+npm cache clean --force
+rm -rf /root/.npm
 node --version && npm --version && npx --version
 
 # 2. Blender 4.5.17 LTS
@@ -30,6 +36,8 @@ if [ "${ARCH}" = "amd64" ]; then
   mkdir -p /opt/blender
   tar -xJf "${BLENDER_TARBALL}" --strip-components=1 -C /opt/blender --no-same-owner
   rm -f "${BLENDER_TARBALL}"
+  /opt/blender/${BLENDER_SERIES}/python/bin/python3.11 -m pip install --no-cache-dir --upgrade \
+    "urllib3>=2.8.0" "setuptools>=83.0.0" "requests>=2.33.0" "idna>=3.15" "pip>=26.2.0"
   ln -sf /opt/blender/blender /usr/local/bin/blender
 
   mkdir -p /usr/share/applications
@@ -50,16 +58,15 @@ else
 fi
 blender --version
 
-# 3. MCP for Blender (mcp-for-blender + blender-mcp + uv/uvx)
+# 3. MCP for Blender (mcp-for-blender + blender-mcp)
 python3 -m venv /opt/mcp-for-blender
+/opt/mcp-for-blender/bin/pip install --no-cache-dir --upgrade \
+  "pip>=26.2.0" "setuptools>=83.0.0" "urllib3>=2.8.0" "idna>=3.15" "requests>=2.33.0"
 /opt/mcp-for-blender/bin/pip install --no-cache-dir \
   "mcp-for-blender==${MCP_FOR_BLENDER_VERSION}" \
-  "blender-mcp" \
-  "uv"
+  "blender-mcp"
 
 ln -sf /opt/mcp-for-blender/bin/mcp-for-blender /usr/local/bin/mcp-for-blender
-ln -sf /opt/mcp-for-blender/bin/uv /usr/local/bin/uv
-ln -sf /opt/mcp-for-blender/bin/uvx /usr/local/bin/uvx
 
 if [ -x /opt/mcp-for-blender/bin/blender-mcp ]; then
   ln -sf /opt/mcp-for-blender/bin/blender-mcp /usr/local/bin/blender-mcp
@@ -106,6 +113,6 @@ rm -rf /opt/blender/${BLENDER_SERIES}/python/lib/python*/test \
        /opt/blender/${BLENDER_SERIES}/python/lib/python*/ensurepip \
        /opt/blender/blender-thumbnailer
 find /opt/blender /opt/mcp-for-blender \( -type d -name '__pycache__' -o -type f -name '*.pyc' \) -exec rm -rf {} +
-rm -rf /root/.cache
+rm -rf /root/.cache /root/.npm
 
 /opt/mcp-for-blender/bin/python3 -B -c "import blender_mcp.server; print('MCP_OK')"

@@ -25,8 +25,8 @@ FROM ubuntu:24.04
 
 ARG ROS_DISTRO=jazzy
 ARG SELKIES_VERSION=2.3.0
-ARG WEBSOCAT_VERSION=v1.14.1
-ARG YQ_VERSION=v4.54.3
+ARG WEBSOCAT_VERSION=v1.14.2
+ARG YQ_VERSION=v4.55.1
 ARG DEBIAN_FRONTEND=noninteractive
 
 USER root
@@ -304,8 +304,14 @@ RUN mkdir -p /run/sshd /run/user/1000 /etc/supervisor/conf.d \
     /usr/local/bin/blender-mcp-launch \
     && ln -snf /usr/local/bin/mig-podman /usr/local/bin/docker
 
-ARG COMPOSE_VERSION=v2.35.1
-RUN curl -fsSL "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-x86_64" \
+ARG COMPOSE_VERSION=v5.8.1
+RUN ARCH="$(dpkg --print-architecture)" \
+    && case "${ARCH}" in \
+         amd64) COMPOSE_ARCH="x86_64" ;; \
+         arm64) COMPOSE_ARCH="aarch64" ;; \
+         *) echo "Unsupported architecture: ${ARCH}" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${COMPOSE_ARCH}" \
       -o /usr/local/bin/docker-compose \
     && chmod 0755 /usr/local/bin/docker-compose \
     && mkdir -p /usr/libexec/docker/cli-plugins \
@@ -318,9 +324,9 @@ RUN mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml /etc/xdg/labwc
 COPY config/xfwm4.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
 COPY config/keyboards.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/keyboards.xml
 COPY config/labwc/rc.xml config/labwc/menu.xml config/labwc/autostart /etc/xdg/labwc/
-RUN chmod 0644 /etc/xdg/labwc/*
-RUN test -s /etc/profile.d/99-robotics-env.sh && test -s /etc/supervisor/supervisord.conf
-RUN ln -snf /etc/supervisor/supervisord.conf /etc/supervisord.conf \
+RUN chmod 0644 /etc/xdg/labwc/* \
+    && test -s /etc/profile.d/99-robotics-env.sh && test -s /etc/supervisor/supervisord.conf \
+    && ln -snf /etc/supervisor/supervisord.conf /etc/supervisord.conf \
     && rm -f /etc/ssh/sshd_config.d/*.conf || true \
     && sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/sshd \
     && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/sshd
@@ -403,6 +409,13 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     ISAAC_SIM_API_PORT=8226 \
     OMNI_KIT_TELEMETRY_ENABLED=0 \
     PATH="/opt/ros/jazzy/bin:${PATH}"
+
+RUN rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt/* /var/log/*.log /root/.cache /tmp/* \
+    /usr/share/doc/* /usr/share/man/* /usr/share/info/* \
+    && if [ -d /usr/share/locale ]; then \
+         find /usr/share/locale -mindepth 1 -maxdepth 1 \
+           ! -name 'en*' ! -name 'zh*' ! -name 'C*' ! -name 'locale.alias' -exec rm -rf {} +; \
+       fi
 
 USER 1000:1000
 WORKDIR /home/ubuntu
