@@ -131,15 +131,19 @@ security:
 
 | 指標 | 優化前（Baseline） | 優化後（After Rebuild） | 變化 |
 | :--- | :---: | :---: | :---: |
-| **映像檔磁碟佔用（Disk Usage）** | `8.56GB` | `8.46GB`（Content Size: `2.06GB`） | `-100MB` |
+| **映像檔磁碟佔用（Disk Usage）** | `8.56GB` | `8.47GB`（Content Size: `2.06GB`） | `-90MB` |
 | **Fixable CRITICAL** | `3` | `0` | **`-3`（清零）** |
-| **Fixable HIGH** | `109` | `24` | **`-85`（-78.0%）** |
-| **Fixable MEDIUM** | `107` | `13` | **`-94`（-87.9%）** |
-| **Total CRITICAL / HIGH / MEDIUM** | `45 / 657 / 3396` | `42 / 570 / 3300` | `-3 / -87 / -96` |
+| **Fixable HIGH** | `109` | `22` | **`-87`（-79.8%）** |
+| **Fixable MEDIUM** | `107` | `10` | **`-97`（-90.7%）** |
+| **Total CRITICAL / HIGH / MEDIUM** | `45 / 657 / 3396` | `42 / 568 / 3297` | `-3 / -89 / -99` |
+
+### 針對指定 CVE 之驗證狀態（Trivy + Grype）
+- **`CVE-2026-27820`（Ruby `zlib`）**：已於映像檔建置階段升級 Ruby `zlib` 至 `3.3.1`（並移除舊版預設 `zlib 3.0.0` gemspec/so）；Trivy 回報 **0** 筆，Grype 亦已清除 `GHSA-g857-hhfv-j68w`（僅 Ubuntu `ruby3.2`/`libruby3.2` deb 套件因上游尚未釋出 USN 而列為 `fix=[]`）。同步升級 `erb` 至 `6.1.0` 清除 `GHSA-q339-8rmv-2mhv`。
+- **`CVE-2026-39832` / `CVE-2026-39833`（`golang.org/x/crypto`）**：`docker-compose` v5.8.1 已改由多階段 Go 建置並升級 `x/crypto`、`x/net` 與 `otel` 至最新版，同時清除 `CVE-2026-78661`（HIGH）與 3 項 `otel` MEDIUM；Trivy 與 Grype 均為 **0** 筆。
+- **`CVE-2026-137199`（`cross-spawn`）**：`npm` 12.2.3 已無 `cross-spawn`，Trivy 與 Grype 均為 **0** 筆；並將 `npm` 內嵌 `tar` 修補至 `7.5.24` 清除 `CVE-2026-140242`。
 
 ### 殘餘可修補項目說明（Upstream-Bundled）
-重建後剩餘的 24 個 Fixable HIGH 與 13 個 Fixable MEDIUM 均來自上游二進位檔或執行環境內嵌相依套件，非本專案可直接獨立升級之系統套件：
-- **Node.js `npm` 12.2.3 內嵌 `tar` (`7.5.22`)**：22 HIGH / 1 MEDIUM（上游 `npm` 尚未釋出含 `tar >= 8.0.2` 之版本）。
+重建後剩餘的 22 個 Fixable HIGH 與 10 個 Fixable MEDIUM 均來自上游二進位檔或執行環境內嵌相依套件：
+- **Node.js `npm` 12.2.3 內嵌 `tar` (`7.5.24`)**：21 HIGH / 1 MEDIUM（`npm` 12.x 與 `tar@8` 不相容）。
 - **`selkies` PyInstaller 內嵌 `setuptools` (`70.3.0`)**：1 HIGH (`CVE-2025-47273`) / 1 MEDIUM (`CVE-2026-59890`)。
-- **`docker-compose` v5.8.1 Go 二進位內嵌模組**：1 HIGH (`golang.org/x/net v0.60.0`, `CVE-2026-78661`) / 3 MEDIUM (`golang.org/x/net`, `go.opentelemetry.io/otel/{sdk,trace}`)。
 - **其餘系統 / Node 相依**：`glob` `13.0.6`（3 MEDIUM）、`minimatch` `10.2.5`（2 MEDIUM）、Ubuntu `libgphoto2-*` `2.5.31-2.1ubuntu1.2`（3 MEDIUM）。

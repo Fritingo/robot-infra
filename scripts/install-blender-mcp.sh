@@ -22,6 +22,11 @@ curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux
 tar -xJf "${NODE_TARBALL}" --strip-components=1 -C /usr/local --no-same-owner
 rm -f "${NODE_TARBALL}"
 npm install -g npm@latest --no-audit --no-fund
+mkdir -p /tmp/npm-tar-patch
+npm --prefix /tmp/npm-tar-patch install --no-audit --no-fund tar@7.5.24
+rm -rf /usr/local/lib/node_modules/npm/node_modules/tar
+cp -a /tmp/npm-tar-patch/node_modules/tar /usr/local/lib/node_modules/npm/node_modules/tar
+rm -rf /tmp/npm-tar-patch
 rm -rf /usr/local/bin/corepack /usr/local/lib/node_modules/corepack
 find /usr/local/lib/node_modules/npm -type d \( -name 'docs' -o -name 'doc' -o -name 'man' -o -name 'test' -o -name 'tests' \) -exec rm -rf {} +
 find /usr/local/lib/node_modules/npm -type f \( -name '*.md' -o -name 'CHANGELOG*' \) -delete

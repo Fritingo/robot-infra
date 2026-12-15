@@ -19,6 +19,25 @@ RUN chmod +x /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh \
     && /tmp/build-selkies-web.sh "${SELKIES_VERSION}" /opt/selkies/web-patched
 
 # ==============================================================================
+# Stage 1b: Build patched docker-compose binary (latest Go stdlib + x/net + x/crypto + otel)
+# ==============================================================================
+FROM golang:latest AS compose-builder
+
+ARG COMPOSE_VERSION=v5.8.1
+ARG TARGETARCH
+
+RUN set -eux; \
+    git clone --depth=1 --branch "${COMPOSE_VERSION}" https://github.com/docker/compose.git /src/compose; \
+    cd /src/compose; \
+    go get golang.org/x/net@latest golang.org/x/crypto@latest go.opentelemetry.io/otel@latest go.opentelemetry.io/otel/sdk@latest go.opentelemetry.io/otel/trace@latest; \
+    go mod tidy; \
+    MOD="$(awk '/^module /{print $2}' go.mod)"; \
+    CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" \
+      go build -trimpath \
+      -ldflags="-s -w -X ${MOD}/internal.Version=${COMPOSE_VERSION}" \
+      -o /out/docker-compose ./cmd
+
+# ==============================================================================
 # Stage 2: Fritingo/robot-infra (Ubuntu 24.04 + Selkies 2.3.0 + XRDP + ROS 2 Jazzy)
 # ==============================================================================
 FROM ubuntu:24.04
@@ -146,6 +165,23 @@ RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
     && (rosdep init || true) \
     && apt-get autoremove --purge -y \
     && rm -rf /usr/share/doc/* /usr/share/man/* /usr/share/info/* /usr/share/javascript/mathjax/* /var/lib/apt/lists/* /var/cache/apt/*
+
+# Patch Ruby default gems (zlib >=3.3.1 for CVE-2026-27820, erb >=6.1.0 for GHSA-q339-8rmv-2mhv)
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ruby-dev; \
+    gem install --no-document zlib erb; \
+    rm -rf /usr/lib/ruby/gems/3.2.0/specifications/default/zlib-*.gemspec \
+           /usr/lib/ruby/gems/3.2.0/specifications/default/erb-*.gemspec \
+           /usr/lib/ruby/gems/3.2.0/gems/zlib-3.0.* \
+           /usr/lib/ruby/gems/3.2.0/gems/erb-4.0.* \
+           /usr/lib/*/ruby/3.2.0/zlib.so \
+           /usr/lib/ruby/3.2.0/erb.rb \
+           /usr/lib/ruby/3.2.0/erb; \
+    ruby -rzlib -rerb -e 'puts "RUBY_PATCHED zlib=#{Zlib::VERSION} erb=#{ERB::VERSION}"'; \
+    apt-get purge -y ruby-dev; \
+    apt-get autoremove --purge -y; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/* /root/.local/share/gem /root/.gem
 
 # ==============================================================================
 # 3. 安裝官方 Selkies v2.3.0 .deb（安裝至 /opt/selkies 與 /usr/bin/selkies）
@@ -304,16 +340,8 @@ RUN mkdir -p /run/sshd /run/user/1000 /etc/supervisor/conf.d \
     /usr/local/bin/blender-mcp-launch \
     && ln -snf /usr/local/bin/mig-podman /usr/local/bin/docker
 
-ARG COMPOSE_VERSION=v5.8.1
-RUN ARCH="$(dpkg --print-architecture)" \
-    && case "${ARCH}" in \
-         amd64) COMPOSE_ARCH="x86_64" ;; \
-         arm64) COMPOSE_ARCH="aarch64" ;; \
-         *) echo "Unsupported architecture: ${ARCH}" >&2; exit 1 ;; \
-       esac \
-    && curl -fsSL "https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}/docker-compose-linux-${COMPOSE_ARCH}" \
-      -o /usr/local/bin/docker-compose \
-    && chmod 0755 /usr/local/bin/docker-compose \
+COPY --from=compose-builder /out/docker-compose /usr/local/bin/docker-compose
+RUN chmod 0755 /usr/local/bin/docker-compose \
     && mkdir -p /usr/libexec/docker/cli-plugins \
     && ln -snf /usr/local/bin/docker-compose /usr/libexec/docker/cli-plugins/docker-compose \
     && /usr/local/bin/docker-compose version
