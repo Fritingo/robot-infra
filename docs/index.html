@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>robot-infra v2.0 架構與操作手冊 — Single-Image Multi-User Kubernetes</title>
-  <meta name="description" content="robot-infra v2.0.0 單一映像、單一 Namespace、多用戶 Kubernetes GPU 機器人開發架構手冊：涵蓋單一 Ingress (/ · /ssh · /rdp)、Selkies 2.3.0 Rust、XRDP WebSocket、ROS 2 Jazzy FastDDS、Blender 4.5 MCP、Rootless Docker 與 Isaac Sim 6.2。" />
-  <meta property="og:title" content="robot-infra v2.0 架構與操作手冊" />
-  <meta property="og:description" content="單一映像、單一 Namespace 多用戶架構總覽、互動資料流拓撲、By-User PVC 與 6 Profile 驗證規範。" />
+  <title>robot-infra v2.0 可視化架構與操作手冊 — Multi-Tenant GPU Robotics Platform</title>
+  <meta name="description" content="robot-infra v2.0.0 單一映像、單一 Namespace 多租戶 GPU/MIG 機器人開發架構與可視化操作手冊：涵蓋 10 Namespace Helm 模板、三級安全與 CVE 瘦身、K8s 節點調校與 NFS 儲存架構、FastDDS 雙模式、Rootless Compose 與實機 GPU E2E 流水線。" />
+  <meta property="og:title" content="robot-infra v2.0 可視化架構與操作手冊" />
+  <meta property="og:description" content="以互動拓撲與原理圖解掌握單一映像、10 Namespace 模板、三級安全隔離、NFS vs 本機儲存與 Blender→Isaac→MoveIt 2 實機驗證。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -27,10 +27,12 @@
       --flow-blue: #2563eb;
       --flow-teal: #0d9488;
       --flow-amber: #d97706;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
       --code-text: #e2e8f0;
       --shadow-float: 0 12px 32px rgba(15, 23, 42, 0.12);
       --radius: 8px;
-      --sidebar-w: 256px;
+      --sidebar-w: 262px;
       --header-h: 56px;
       --font-sans: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -52,6 +54,8 @@
       --flow-blue: #60a5fa;
       --flow-teal: #2dd4bf;
       --flow-amber: #fbbf24;
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.12);
       --code-text: #e2e8f0;
       --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.5);
     }
@@ -229,7 +233,7 @@
     .nav-link.active .nav-num { color: var(--accent); }
 
     .sidebar-footer {
-      margin-top: 24px;
+      margin-top: 22px;
       padding: 14px 10px 0;
       border-top: 1px solid var(--border);
       font-size: 12px;
@@ -248,7 +252,7 @@
       padding: 36px 40px 96px;
     }
     .container {
-      max-width: 1040px;
+      max-width: 1060px;
       margin: 0 auto;
     }
 
@@ -280,11 +284,11 @@
       font-size: clamp(26px, 3vw, 34px);
       font-weight: 800;
       letter-spacing: -0.03em;
-      line-height: 1.2;
+      line-height: 1.22;
     }
     .hero-desc {
       margin: 0 0 24px;
-      max-width: 780px;
+      max-width: 820px;
       color: var(--ink-secondary);
       font-size: 15.5px;
     }
@@ -340,7 +344,7 @@
     .chapter-lead {
       margin: 0 0 24px;
       color: var(--ink-secondary);
-      max-width: 780px;
+      max-width: 820px;
     }
     h3.sub-title {
       margin: 28px 0 12px;
@@ -366,6 +370,180 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 16px;
     }
+
+    /* Visual Diagram Frame (Explanatory Principle SVGs) */
+    .diagram-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .diagram-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-subtle);
+    }
+    .diagram-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .diagram-caption {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .diagram-body {
+      padding: 18px 16px 14px;
+      overflow-x: auto;
+    }
+    .diagram-body svg.principle-svg {
+      width: 100%;
+      min-width: 680px;
+      height: auto;
+      display: block;
+    }
+
+    /* Shared SVG Diagram Classes */
+    .svg-zone {
+      fill: var(--surface-subtle);
+      stroke: var(--border-strong);
+      stroke-width: 1.1;
+      stroke-dasharray: 4 4;
+      rx: 8;
+    }
+    .svg-zone-accent {
+      fill: var(--accent-soft);
+      stroke: var(--accent);
+      stroke-width: 1.25;
+      stroke-dasharray: 5 3;
+      rx: 8;
+    }
+    .svg-zone-danger {
+      fill: var(--danger-soft);
+      stroke: var(--danger);
+      stroke-width: 1.25;
+      stroke-dasharray: 5 3;
+      rx: 8;
+    }
+    .svg-box {
+      fill: var(--surface);
+      stroke: var(--border-strong);
+      stroke-width: 1.2;
+      rx: 7;
+    }
+    .svg-box-accent {
+      fill: var(--accent-soft);
+      stroke: var(--accent);
+      stroke-width: 1.5;
+      rx: 7;
+    }
+    .svg-box-danger {
+      fill: var(--danger-soft);
+      stroke: var(--danger);
+      stroke-width: 1.4;
+      rx: 7;
+    }
+    .svg-kicker {
+      fill: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    .svg-kicker-danger {
+      fill: var(--danger);
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .svg-heading {
+      fill: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 12.2px;
+      font-weight: 700;
+    }
+    .svg-sub {
+      fill: var(--ink-secondary);
+      font-family: var(--font-mono);
+      font-size: 9.8px;
+    }
+    .svg-muted {
+      fill: var(--ink-muted);
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+    }
+    .svg-arrow {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 1.8;
+    }
+    .svg-arrow-blue {
+      fill: none;
+      stroke: var(--flow-blue);
+      stroke-width: 1.8;
+    }
+    .svg-arrow-amber {
+      fill: none;
+      stroke: var(--flow-amber);
+      stroke-width: 1.8;
+    }
+    .svg-arrow-danger {
+      fill: none;
+      stroke: var(--danger);
+      stroke-width: 1.8;
+      stroke-dasharray: 4 3;
+    }
+
+    /* CVE Visual Bar Rows */
+    .cve-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .cve-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .cve-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+    .cve-name { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--ink); }
+    .cve-drop { font-family: var(--font-mono); font-size: 12.5px; font-weight: 700; color: var(--accent); }
+    .cve-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+    }
+    .cve-bar-label { min-width: 46px; }
+    .cve-track {
+      flex: 1;
+      height: 8px;
+      border-radius: 4px;
+      background: var(--surface-subtle);
+      overflow: hidden;
+    }
+    .cve-fill-before { height: 100%; background: var(--border-strong); border-radius: 4px; }
+    .cve-fill-after { height: 100%; background: var(--accent); border-radius: 4px; }
+    .cve-val { min-width: 28px; text-align: right; color: var(--ink); font-weight: 600; }
+    .cve-note { font-size: 12px; color: var(--ink-muted); margin-top: 8px; }
 
     /* Interactive Topology Workspace */
     .topo-shell {
@@ -413,7 +591,7 @@
 
     .topo-body {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 292px;
+      grid-template-columns: minmax(0, 1fr) 296px;
     }
     .topo-stage {
       position: relative;
@@ -429,7 +607,7 @@
     }
     svg#topologySvg {
       width: 100%;
-      min-width: 640px;
+      min-width: 650px;
       height: auto;
       display: block;
       user-select: none;
@@ -446,7 +624,7 @@
     .topo-zone-label {
       fill: var(--ink-muted);
       font-family: var(--font-mono);
-      font-size: 10.2px;
+      font-size: 10px;
       font-weight: 600;
       letter-spacing: 0.04em;
     }
@@ -500,13 +678,13 @@
     .topo-node text.node-title {
       fill: var(--ink);
       font-family: var(--font-sans);
-      font-size: 12px;
+      font-size: 11.8px;
       font-weight: 700;
     }
     .topo-node text.node-sub {
       fill: var(--ink-muted);
       font-family: var(--font-mono);
-      font-size: 9.6px;
+      font-size: 9.5px;
     }
 
     /* Dynamic Node Hover/Focus Resource Tooltip */
@@ -514,7 +692,7 @@
       position: absolute;
       pointer-events: none;
       z-index: 25;
-      width: 252px;
+      width: 256px;
       background: var(--surface);
       border: 1px solid var(--border-strong);
       border-radius: 8px;
@@ -604,7 +782,7 @@
     .insp-m-label { font-size: 10.5px; color: var(--ink-muted); font-family: var(--font-mono); }
     .insp-m-val { font-size: 13px; font-weight: 700; font-family: var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 
-    /* Guided Tour Overlay (Accessible + Keyboard Navigable) */
+    /* Guided Tour Overlay */
     .tour-overlay {
       display: none;
       margin: 0 16px 16px;
@@ -678,6 +856,8 @@
     }
     tr:last-child td { border-bottom: none; }
     td strong, td .cell-primary { color: var(--ink); font-weight: 600; }
+    .text-danger { color: var(--danger); font-weight: 700; }
+    .text-accent { color: var(--accent); font-weight: 600; }
 
     /* Code Blocks */
     .code-card {
@@ -725,7 +905,7 @@
       color: var(--ink);
     }
 
-    /* Subsystem Cards */
+    /* Subsystem & Security Tier Cards */
     .subsystem-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -744,15 +924,15 @@
     }
     .subsystem-card h3 {
       margin: 0;
-      font-size: 16.5px;
+      font-size: 16px;
       font-weight: 700;
       line-height: 1.35;
     }
-    .subsystem-card p { margin: 0; font-size: 13.8px; color: var(--ink-secondary); }
+    .subsystem-card p { margin: 0; font-size: 13.6px; color: var(--ink-secondary); }
     .subsystem-card ul {
       margin: 2px 0 0;
       padding-left: 18px;
-      font-size: 13.5px;
+      font-size: 13.4px;
       color: var(--ink-secondary);
       display: flex;
       flex-direction: column;
@@ -907,11 +1087,11 @@
     .search-item-sub { font-size: 12px; color: var(--ink-muted); font-family: var(--font-mono); margin-top: 2px; }
 
     /* Responsive */
-    @media (max-width: 1060px) {
+    @media (max-width: 1080px) {
       .topo-body { grid-template-columns: 1fr; }
       .topo-stage { border-right: none; border-bottom: 1px solid var(--border); }
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .cve-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 860px) {
       .mobile-menu-btn { display: inline-flex; }
@@ -932,9 +1112,9 @@
       <button id="mobileMenuBtn" class="btn mobile-menu-btn" type="button" aria-label="開啟章節導覽">目錄</button>
       <a class="brand" href="#overview">
         <span class="brand-mark">RI</span>
-        <span>robot-infra 架構手冊</span>
+        <span>robot-infra 可視化手冊</span>
       </a>
-      <span class="brand-meta">Chart v2.0.0 · Multi-User · Ingress / · /ssh · /rdp</span>
+      <span class="brand-meta">v2.0.0 · 10 Namespace Templates · 3 Security Tiers · NFS &amp; GPU E2E</span>
     </div>
     <div class="topbar-right">
       <button id="openSearchBtn" class="btn" type="button" aria-label="開啟全文搜尋">
@@ -947,54 +1127,54 @@
 
   <div class="layout">
     <aside id="sidebar" class="sidebar" aria-label="手冊章節目錄">
-      <div class="sidebar-label">架構與操作手冊 v2.0</div>
+      <div class="sidebar-label">架構原理與操作手冊</div>
       <ul id="navList" class="nav-list"></ul>
       <div class="sidebar-footer">
         <div><strong>單一容器映像</strong><br /><span class="mono">fritingo/robot-infra:minimal</span></div>
-        <div><strong>單一 Helm Chart</strong><br /><span class="mono">charts/robot-infra (v2.0.0)</span></div>
-        <div><strong>核心設計原則</strong><br />0 Cluster-Scoped · 0 Sidecars · Multi-User</div>
+        <div><strong>Helm Chart (10 模板)</strong><br /><span class="mono">charts/robot-infra (v2.0.0)</span></div>
+        <div><strong>核心邊界原則</strong><br />0 Cluster-Scoped · 0 Sidecars · UID 1000</div>
       </div>
     </aside>
 
     <main class="main">
       <div class="container">
 
-        <!-- Chapter 01: Overview & Interactive Topology -->
+        <!-- ================= CHAPTER 01: OVERVIEW & INTERACTIVE TOPOLOGY ================= -->
         <section id="overview" class="chapter">
           <div class="hero">
-            <div class="meta-line">v2.0.0 MINIMAL &amp; MULTI-USER · UBUNTU 24.04 · ROS 2 JAZZY · SELKIES 2.3.0 · XRDP /rdp WS · BLENDER 4.5.17 MCP</div>
-            <h1>單一映像、單一 Namespace 多用戶機器人開發架構</h1>
+            <div class="meta-line">v2.0.0 MULTI-TENANT HARDENED · UBUNTU 24.04 · ROS 2 JAZZY + MOVEIT 2 · SELKIES 2.3.0 (WS DEFAULT) · BLENDER 4.5 + ISAAC 6.2</div>
+            <h1>單一映像、多租戶強化 GPU 機器人開發架構與操作手冊</h1>
             <p class="hero-desc">
-              <code>robot-infra</code> 以單一容器映像 <code>docker.io/fritingo/robot-infra:minimal</code> 與單一 Helm Chart <code>charts/robot-infra</code> 打造零 Sidecar、零 Cluster-scoped 資源的 GPU / MIG / CPU 遠端開發平台。單一 Ingress 入口同時以 WebSocket 暴露 <code>/</code>（Selkies 桌面）、<code>/ssh</code>（OpenSSH）與 <code>/rdp</code>（XRDP），並支援 <code>users.&lt;name&gt;</code> 多用戶隔離與 By-User PVC。
+              <code>robot-infra</code> 以單一容器映像 <code>docker.io/fritingo/robot-infra:minimal</code> 與 10 份 100% Namespace-scoped 的 Helm 模板，建構零 Sidecar、支援三級安全隔離與 NFS/Block 混合儲存的多人 GPU/MIG 開發平台。單一 Ingress 透過 WebSocket 同時暴露 <code>/</code>（Selkies，預設 <code>websockets</code>）、<code>/ssh</code>（OpenSSH）與 <code>/rdp</code>（XRDP），並於容器內整合 MoveIt 2、Rootless <code>docker compose</code> 與 Blender → Isaac Sim 全鏈路工具。
             </p>
             <div class="kpi-grid">
               <div class="kpi-card">
                 <div class="kpi-label">單一 Ingress 三協定</div>
                 <div class="kpi-value">/ · /ssh · /rdp</div>
-                <div class="kpi-sub">8080 · 2223 · 3390 WebSocket</div>
+                <div class="kpi-sub">預設 WebSockets · 8080 / 2223 / 3390</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">多用戶與隔離範圍</div>
-                <div class="kpi-value">users.&lt;name&gt; · 0 Cluster</div>
-                <div class="kpi-sub">Subdomain / Subfolder · By-User PVC</div>
+                <div class="kpi-label">Helm 隔離範圍</div>
+                <div class="kpi-value">10 Templates · 0 Cluster</div>
+                <div class="kpi-sub">NetPol · Quota · LimitRange · Air-Gap</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">容器執行與通訊</div>
-                <div class="kpi-value">1 Container · FastDDS</div>
-                <div class="kpi-sub">0 Sidecars · 127.0.0.1 UDPv4</div>
+                <div class="kpi-label">三級安全與 CVE 基線</div>
+                <div class="kpi-value">CRITICAL 0 · UID 1000</div>
+                <div class="kpi-sub">49-Syscall Seccomp · AppArmor · Strict</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">安全上下文與驗證</div>
-                <div class="kpi-value">UID 1000 · 6 Profiles</div>
-                <div class="kpi-sub">Drop ALL + 6 Caps · verify-helm-scope</div>
+                <div class="kpi-label">多層驗證與實機 E2E</div>
+                <div class="kpi-value">9 Profiles · 3 Gates</div>
+                <div class="kpi-sub">MoveIt 2 0/33 碰撞 · PVC Chaos Test</div>
               </div>
             </div>
           </div>
 
-          <div class="chapter-eyebrow">CHAPTER 01 · ARCHITECTURE &amp; DATA FLOW</div>
-          <h2 class="chapter-title">互動式資料流拓撲圖</h2>
+          <div class="chapter-eyebrow">CHAPTER 01 · INTERACTIVE TOPOLOGY</div>
+          <h2 class="chapter-title">互動式系統資料流拓撲圖</h2>
           <p class="chapter-lead">
-            切換下方資料流路徑即可即時動畫高亮封包流向；滑鼠移至或鍵盤聚焦任一節點（<code>.topo-node</code>）可檢視即時 CPU、RAM 與 GPU/VRAM 資源負載，點擊節點則於右側顯示完整技術規格。
+            切換下方資料流路徑即可即時高亮封包與儲存流向；滑鼠移至或鍵盤聚焦任一節點（<code>.topo-node</code>）可檢視該模組即時 CPU、RAM 與 GPU/VRAM 資源負載，點擊節點則於右側顯示完整技術規格。
           </p>
 
           <div class="topo-shell">
@@ -1046,7 +1226,7 @@
                 </div>
 
                 <!-- Interactive SVG Architecture Diagram -->
-                <svg id="topologySvg" viewBox="0 0 820 432" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="robot-infra v2.0 單一 Namespace 多用戶與單一 Ingress (/ /ssh /rdp) 資料流拓撲圖">
+                <svg id="topologySvg" viewBox="0 0 820 442" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="robot-infra v2.0 單一 Namespace 多用戶、NetworkPolicy 與單一 Ingress 資料流拓撲圖">
                   <defs>
                     <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                       <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--flow-teal)" />
@@ -1057,99 +1237,101 @@
                   </defs>
 
                   <!-- Namespace Zone -->
-                  <rect class="topo-zone" x="172" y="14" width="634" height="404" />
-                  <text class="topo-zone-label" x="186" y="34">NAMESPACE: .Release.Namespace (0 CLUSTER-SCOPED · BY-USER STACKS VIA users.&lt;name&gt;)</text>
+                  <rect class="topo-zone" x="170" y="12" width="636" height="418" />
+                  <text class="topo-zone-label" x="184" y="32">NAMESPACE: .Release.Namespace (10 TEMPLATES · NETPOL + QUOTA + LIMITRANGE · 0 CLUSTER-SCOPED)</text>
 
                   <!-- Single Pod Zone -->
-                  <rect class="topo-zone" x="380" y="48" width="412" height="278" />
-                  <text class="topo-zone-label" x="394" y="68">POD: robot-infra-&lt;user&gt; (UID 1000 · 0 SIDECARS · GPU / MIG / CPU)</text>
+                  <rect class="topo-zone" x="378" y="46" width="414" height="284" />
+                  <text class="topo-zone-label" x="392" y="66">POD: robot-infra-&lt;user&gt; (UID 1000 · SA TOKEN=FALSE · 0 SIDECARS)</text>
 
                   <!-- Edges -->
-                  <path id="e-client-ingress" class="topo-edge" d="M 148 128 L 194 128" />
-                  <path id="e-client-xrdp" class="topo-edge" d="M 84 166 L 84 268 L 194 268" />
-                  <path id="e-ingress-svc" class="topo-edge" d="M 272 170 L 272 222" />
-                  <path id="e-svc-selkies" class="topo-edge" d="M 350 242 C 370 242, 370 118, 398 118" />
-                  <path id="e-svc-ssh" class="topo-edge" d="M 350 252 C 374 252, 374 188, 398 188" />
-                  <path id="e-svc-xrdp" class="topo-edge" d="M 350 264 L 398 264" />
-                  <path id="e-selkies-ros" class="topo-edge" d="M 564 118 L 606 118" />
+                  <path id="e-client-ingress" class="topo-edge" d="M 148 128 L 192 128" />
+                  <path id="e-client-xrdp" class="topo-edge" d="M 82 168 L 82 268 L 192 268" />
+                  <path id="e-ingress-svc" class="topo-edge" d="M 270 174 L 270 222" />
+                  <path id="e-svc-selkies" class="topo-edge" d="M 348 242 C 368 242, 368 116, 396 116" />
+                  <path id="e-svc-ssh" class="topo-edge" d="M 348 252 C 372 252, 372 188, 396 188" />
+                  <path id="e-svc-xrdp" class="topo-edge" d="M 348 264 L 396 264" />
+                  <path id="e-selkies-ros" class="topo-edge" d="M 564 116 L 604 116" />
                   <path id="e-ros-blender" class="topo-edge" d="M 690 150 L 690 166" />
-                  <path id="e-podman-gpu" class="topo-edge" d="M 564 196 C 584 196, 584 264, 606 264" />
-                  <path id="e-pod-pvc" class="topo-edge" d="M 586 326 L 586 346" />
+                  <path id="e-podman-gpu" class="topo-edge" d="M 564 196 C 584 196, 584 266, 604 266" />
+                  <path id="e-pod-pvc" class="topo-edge" d="M 586 330 L 586 350" />
 
                   <!-- Node: Client -->
                   <g class="topo-node" data-node="client" tabindex="0" role="button" aria-label="開發者用戶端">
-                    <rect class="node-box" x="14" y="92" width="134" height="74" />
-                    <text class="node-title" x="26" y="117">開發者用戶端</text>
-                    <text class="node-sub" x="26" y="135">Browser (Selkies)</text>
-                    <text class="node-sub" x="26" y="149">VS Code + websocat</text>
-                    <text class="node-sub" x="26" y="162">RDP Client (/rdp)</text>
+                    <rect class="node-box" x="12" y="90" width="136" height="78" />
+                    <text class="node-title" x="24" y="114">開發者用戶端</text>
+                    <text class="node-sub" x="24" y="132">Browser (WS Default)</text>
+                    <text class="node-sub" x="24" y="146">VS Code + websocat</text>
+                    <text class="node-sub" x="24" y="160">RDP Client (/rdp)</text>
                   </g>
 
-                  <!-- Node: Ingress -->
-                  <g class="topo-node" data-node="ingress" tabindex="0" role="button" aria-label="單一 Ingress 入口">
-                    <rect class="node-box" x="194" y="88" width="156" height="82" />
-                    <text class="node-title" x="206" y="112">Ingress (Single Entry)</text>
-                    <text class="node-sub" x="206" y="129">/ → 8080 (Selkies)</text>
-                    <text class="node-sub" x="206" y="143">/ssh → 2223 (WS)</text>
-                    <text class="node-sub" x="206" y="157">/rdp → 3390 (WS)</text>
+                  <!-- Node: Ingress + NetPol -->
+                  <g class="topo-node" data-node="ingress" tabindex="0" role="button" aria-label="單一 Ingress 與 NetworkPolicy">
+                    <rect class="node-box" x="192" y="84" width="156" height="90" />
+                    <text class="node-title" x="204" y="107">Ingress + NetPol</text>
+                    <text class="node-sub" x="204" y="124">/ → 8080 (Selkies)</text>
+                    <text class="node-sub" x="204" y="138">/ssh → 2223 · /rdp → 3390</text>
+                    <text class="node-sub" x="204" y="152">Default-Deny Egress</text>
+                    <text class="node-sub" x="204" y="166">Block RFC1918/Meta</text>
                   </g>
 
                   <!-- Node: ClusterIP Service -->
                   <g class="topo-node" data-node="svc" tabindex="0" role="button" aria-label="By-User ClusterIP Service">
-                    <rect class="node-box" x="194" y="222" width="156" height="76" />
-                    <text class="node-title" x="206" y="246">By-User Service</text>
-                    <text class="node-sub" x="206" y="264">8080 · 3389 / 3390</text>
-                    <text class="node-sub" x="206" y="278">2222 / 2223</text>
-                    <text class="node-sub" x="206" y="291">user=&lt;name&gt;</text>
+                    <rect class="node-box" x="192" y="222" width="156" height="82" />
+                    <text class="node-title" x="204" y="246">By-User Service</text>
+                    <text class="node-sub" x="204" y="263">8080 · 3389 / 3390</text>
+                    <text class="node-sub" x="204" y="277">2222 / 2223</text>
+                    <text class="node-sub" x="204" y="291">8226 Isaac · 9876 MCP</text>
                   </g>
 
                   <!-- Pod Internal Left Column -->
-                  <g class="topo-node" data-node="pod-selkies" tabindex="0" role="button" aria-label="Selkies 2.3.0 Rust">
-                    <rect class="node-box" x="398" y="84" width="166" height="62" />
-                    <text class="node-title" x="410" y="109">Selkies 2.3.0 (Rust)</text>
-                    <text class="node-sub" x="410" y="126">:8080 · WebRTC / WS</text>
-                    <text class="node-sub" x="410" y="139">X11 XFCE / Wayland</text>
+                  <g class="topo-node" data-node="pod-selkies" tabindex="0" role="button" aria-label="Selkies 2.3.0 Rust 與 Epiphany">
+                    <rect class="node-box" x="396" y="82" width="168" height="64" />
+                    <text class="node-title" x="408" y="106">Selkies 2.3.0 + Browser</text>
+                    <text class="node-sub" x="408" y="123">:8080 · WS / WebRTC</text>
+                    <text class="node-sub" x="408" y="137">XFCE4 / labwc · Epiphany</text>
                   </g>
 
                   <g class="topo-node" data-node="pod-ssh" tabindex="0" role="button" aria-label="Rootless SSH 與 ssh-ws">
-                    <rect class="node-box" x="398" y="158" width="166" height="62" />
-                    <text class="node-title" x="410" y="183">SSH + ssh-ws</text>
-                    <text class="node-sub" x="410" y="200">:2222 TCP · :2223 WS</text>
-                    <text class="node-sub" x="410" y="213">~/.ssh/host_keys</text>
+                    <rect class="node-box" x="396" y="158" width="168" height="64" />
+                    <text class="node-title" x="408" y="182">SSH + ssh-ws</text>
+                    <text class="node-sub" x="408" y="199">:2222 TCP · :2223 WS</text>
+                    <text class="node-sub" x="408" y="213">Secret / PVC Host Keys</text>
                   </g>
 
                   <g class="topo-node" data-node="pod-xrdp" tabindex="0" role="button" aria-label="XRDP 與 rdp-ws 橋接">
-                    <rect class="node-box" x="398" y="232" width="166" height="64" />
-                    <text class="node-title" x="410" y="257">XRDP + rdp-ws</text>
-                    <text class="node-sub" x="410" y="274">:3389 TCP · :3390 WS</text>
-                    <text class="node-sub" x="410" y="287">TLS · startwm → XFCE4</text>
+                    <rect class="node-box" x="396" y="234" width="168" height="66" />
+                    <text class="node-title" x="408" y="258">XRDP + rdp-ws</text>
+                    <text class="node-sub" x="408" y="275">:3389 TCP · :3390 WS</text>
+                    <text class="node-sub" x="408" y="289">TLS 1.2/1.3 · startwm</text>
                   </g>
 
                   <!-- Pod Internal Right Column -->
-                  <g class="topo-node" data-node="pod-ros" tabindex="0" role="button" aria-label="ROS 2 Jazzy FastDDS">
-                    <rect class="node-box" x="606" y="84" width="170" height="66" />
-                    <text class="node-title" x="618" y="109">ROS 2 Jazzy + FastDDS</text>
-                    <text class="node-sub" x="618" y="126">127.0.0.1 UDPv4</text>
-                    <text class="node-sub" x="618" y="140">Outer ↔ Inner Bridge</text>
+                  <g class="topo-node" data-node="pod-ros" tabindex="0" role="button" aria-label="ROS 2 Jazzy 與 MoveIt 2">
+                    <rect class="node-box" x="604" y="82" width="174" height="68" />
+                    <text class="node-title" x="616" y="106">ROS 2 Jazzy + MoveIt 2</text>
+                    <text class="node-sub" x="616" y="123">16MB UDPv4 / 64MB SHM</text>
+                    <text class="node-sub" x="616" y="137">moveit_py · servo · OMPL</text>
                   </g>
 
-                  <g class="topo-node" data-node="pod-blender" tabindex="0" role="button" aria-label="Blender 4.5.17 與 MCP">
-                    <rect class="node-box" x="606" y="166" width="170" height="58" />
-                    <text class="node-title" x="618" y="190">Blender 4.5 + MCP</text>
-                    <text class="node-sub" x="618" y="207">:9876 · USD · Node 22</text>
+                  <g class="topo-node" data-node="pod-blender" tabindex="0" role="button" aria-label="Blender 4.5.17 MCP 與 Isaac Sim 6.2">
+                    <rect class="node-box" x="604" y="166" width="174" height="60" />
+                    <text class="node-title" x="616" y="190">Blender 4.5 + Isaac 6.2</text>
+                    <text class="node-sub" x="616" y="207">:9876 MCP · :8226 API</text>
                   </g>
 
-                  <g class="topo-node" data-node="pod-podman" tabindex="0" role="button" aria-label="Rootless Docker mig-podman">
-                    <rect class="node-box" x="606" y="238" width="170" height="58" />
-                    <text class="node-title" x="618" y="262">Rootless Docker</text>
-                    <text class="node-sub" x="618" y="279">mig-podman · GPU/VFS</text>
+                  <g class="topo-node" data-node="pod-podman" tabindex="0" role="button" aria-label="Rootless Docker 與 Compose">
+                    <rect class="node-box" x="604" y="240" width="174" height="60" />
+                    <text class="node-title" x="616" y="264">Rootless Docker/Compose</text>
+                    <text class="node-sub" x="616" y="281">podman.sock · no-tun</text>
                   </g>
 
                   <!-- Storage Zone Node -->
-                  <g class="topo-node" data-node="pvc-storage" tabindex="0" role="button" aria-label="By-User 與共享 PVC">
-                    <rect class="node-box" x="398" y="346" width="378" height="56" />
-                    <text class="node-title" x="412" y="369">By-User &amp; Shared PVCs · /dev/shm (8Gi)</text>
-                    <text class="node-sub" x="412" y="388">personal (keepOnDelete) · containers (20Gi) · sharedIsaac RO (existingClaim)</text>
+                  <g class="topo-node" data-node="pvc-storage" tabindex="0" role="button" aria-label="儲存卷與 Air-Gap 掛載">
+                    <rect class="node-box" x="396" y="350" width="382" height="66" />
+                    <text class="node-title" x="410" y="373">By-User PVC · Node-Local Storage · Air-Gap Configs</text>
+                    <text class="node-sub" x="410" y="391">/home/&lt;user&gt; · containers (Block/emptyDir) · Isaac/Skill ROX</text>
+                    <text class="node-sub" x="410" y="406">/dev/shm 8Gi · /tmp 4Gi · /run/user/1000 1Gi · registries.conf</text>
                   </g>
                 </svg>
               </div>
@@ -1157,7 +1339,7 @@
               <aside class="topo-inspector" aria-label="選取節點詳細資訊">
                 <div>
                   <div id="inspKicker" class="insp-kicker">SINGLE POD PROCESS</div>
-                  <h3 id="inspTitle" class="insp-title">Selkies 2.3.0 (Rust)</h3>
+                  <h3 id="inspTitle" class="insp-title">Selkies 2.3.0 + Browser</h3>
                   <div id="inspSub" class="insp-sub">Priority 40 · :8080</div>
                 </div>
                 <p id="inspDesc" class="insp-desc"></p>
@@ -1180,14 +1362,14 @@
             </div>
           </div>
 
-          <h3 class="sub-title">容器內 Supervisord 程序與連接埠矩陣（EXPOSE 8080 3389 3390 2222 2223）</h3>
+          <h3 class="sub-title">容器內 Supervisord 程序與連接埠矩陣</h3>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Priority</th>
                   <th>程序名稱</th>
-                  <th>監聽埠號</th>
+                  <th>監聽埠號 / Socket</th>
                   <th>啟動條件</th>
                   <th>職責說明</th>
                 </tr>
@@ -1197,22 +1379,414 @@
           </div>
         </section>
 
-        <!-- Chapter 02: Core Subsystems & Principles -->
+        <!-- ================= CHAPTER 02: CORE PRINCIPLES & VISUAL DIAGRAMS ================= -->
         <section id="features" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 02 · SUBSYSTEM PRINCIPLES</div>
-          <h2 class="chapter-title">核心子系統與運作原理</h2>
+          <div class="chapter-eyebrow">CHAPTER 02 · VISUAL PRINCIPLES</div>
+          <h2 class="chapter-title">核心原理與可視化剖析</h2>
           <p class="chapter-lead">
-            單一容器映像 <code>docker.io/fritingo/robot-infra:minimal</code>（<code>ubuntu:24.04</code>，<code>USER 1000:1000</code>，入口 <code>entrypoint.sh</code> 先同步執行 <code>init-perms.sh</code> 將 UID 1000 動態重命名為統一帳號 <code>USER_NAME</code>）整合三大 WebSocket 通道、ROS 2 FastDDS 本機隔離與 Rootless Docker。
+            透過兩張系統原理圖快速掌握「動態 UID 1000 帳號同步啟動流程」以及「ROS 2 FastDDS 雙傳輸模式（Outer ↔ Inner 16MB UDPv4 與同容器 64MB SHM）」。
           </p>
+
+          <!-- Visual Diagram 1: Entrypoint Boot Sequence -->
+          <div class="diagram-card">
+            <div class="diagram-head">
+              <div class="diagram-title">原理圖 1：容器啟動時序與統一帳號同步（entrypoint.sh → init-perms.sh → supervisord）</div>
+              <div class="diagram-caption">UID 1000:1000 · ZERO RACE CONDITION · UNIFIED USER_NAME</div>
+            </div>
+            <div class="diagram-body">
+              <svg class="principle-svg" viewBox="0 0 880 186" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="容器啟動時序圖">
+                <defs>
+                  <marker id="pArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+                  </marker>
+                </defs>
+                <!-- Step 1 -->
+                <rect class="svg-box" x="14" y="24" width="184" height="138" />
+                <text class="svg-kicker" x="26" y="45">STAGE 0 · OPTIONAL INIT</text>
+                <text class="svg-heading" x="26" y="66">fix-rootless-ownership</text>
+                <text class="svg-sub" x="26" y="86">busybox:1.36 (CHOWN/FOWNER)</text>
+                <text class="svg-muted" x="26" y="106">修正 Block PVC 目錄 UID 1000</text>
+                <text class="svg-muted" x="26" y="124">建立 /run/user/1000 (0700)</text>
+                <text class="svg-muted" x="26" y="142">NFS root_squash 時設為 false</text>
+
+                <path class="svg-arrow" d="M 198 93 L 230 93" marker-end="url(#pArrow)" />
+
+                <!-- Step 2 -->
+                <rect class="svg-box-accent" x="234" y="24" width="214" height="138" />
+                <text class="svg-kicker" x="246" y="45">STAGE 1 · SYNC BOOTSTRAP</text>
+                <text class="svg-heading" x="246" y="66">entrypoint.sh → init-perms.sh</text>
+                <text class="svg-sub" x="246" y="86">原子重寫 /etc/{passwd,shadow,group}</text>
+                <text class="svg-muted" x="246" y="106">UID 1000 重命名為 USER_NAME</text>
+                <text class="svg-muted" x="246" y="124">對齊 HOME=/home/&lt;user&gt; 與密碼</text>
+                <text class="svg-muted" x="246" y="142">匯出 /tmp/pod-robotics.env (無密碼)</text>
+
+                <path class="svg-arrow" d="M 448 93 L 480 93" marker-end="url(#pArrow)" />
+
+                <!-- Step 3 -->
+                <rect class="svg-box" x="484" y="24" width="170" height="138" />
+                <text class="svg-kicker" x="496" y="45">STAGE 2 · EXEC PID 1</text>
+                <text class="svg-heading" x="496" y="66">supervisord (Non-Root)</text>
+                <text class="svg-sub" x="496" y="86">USER=$CUR_USER HOME=$CUR_HOME</text>
+                <text class="svg-muted" x="496" y="106">按 Priority 40 → 60 依序拉起</text>
+                <text class="svg-muted" x="496" y="124">避免競態條件與帳號分裂</text>
+                <text class="svg-muted" x="496" y="142">單容器統一管理所有常駐服務</text>
+
+                <path class="svg-arrow" d="M 654 62 L 686 48" marker-end="url(#pArrow)" />
+                <path class="svg-arrow" d="M 654 93 L 686 93" marker-end="url(#pArrow)" />
+                <path class="svg-arrow" d="M 654 124 L 686 138" marker-end="url(#pArrow)" />
+
+                <!-- Services Fan-out -->
+                <rect class="svg-box" x="690" y="24" width="176" height="40" />
+                <text class="svg-heading" x="702" y="43">Selkies :8080 (WS/RTC)</text>
+                <text class="svg-sub" x="702" y="57">P40 · /api/health · XFCE/labwc</text>
+
+                <rect class="svg-box" x="690" y="73" width="176" height="40" />
+                <text class="svg-heading" x="702" y="92">XRDP :3390 · SSH :2223</text>
+                <text class="svg-sub" x="702" y="106">P45–P55 · websocat /rdp /ssh</text>
+
+                <rect class="svg-box" x="690" y="122" width="176" height="40" />
+                <text class="svg-heading" x="702" y="141">podman-service (P60)</text>
+                <text class="svg-sub" x="702" y="155">/run/user/1000/podman.sock</text>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Visual Diagram 2: FastDDS Dual-Profile Transport -->
+          <div class="diagram-card">
+            <div class="diagram-head">
+              <div class="diagram-title">原理圖 2：ROS 2 FastDDS 雙傳輸模式（預設 16MB UDPv4 跨容器互通 vs 64MB SHM 高頻寬模式）</div>
+              <div class="diagram-caption">config/fastdds-localhost.xml · config/fastdds-shm.xml</div>
+            </div>
+            <div class="diagram-body">
+              <svg class="principle-svg" viewBox="0 0 880 236" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FastDDS 雙傳輸模式原理圖">
+                <defs>
+                  <marker id="fArrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--flow-teal)" />
+                  </marker>
+                  <marker id="fArrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--flow-blue)" />
+                  </marker>
+                </defs>
+
+                <!-- Left Panel: Default UDPv4 -->
+                <rect class="svg-zone-accent" x="14" y="14" width="416" height="208" />
+                <text class="svg-kicker" x="28" y="35">MODE A (預設)：fastdds-localhost.xml — 跨巢狀容器安全互通</text>
+
+                <rect class="svg-box" x="28" y="50" width="164" height="94" />
+                <text class="svg-heading" x="40" y="72">Outer Pod 桌面</text>
+                <text class="svg-sub" x="40" y="90">ROS 2 Jazzy / MoveIt 2</text>
+                <text class="svg-sub" x="40" y="105">Isaac Sim ROS2 Bridge</text>
+                <text class="svg-muted" x="40" y="128">獨立 /dev/shm (8Gi)</text>
+
+                <rect class="svg-box" x="252" y="50" width="164" height="94" />
+                <text class="svg-heading" x="264" y="72">Inner Rootless Podman</text>
+                <text class="svg-sub" x="264" y="90">--network host</text>
+                <text class="svg-sub" x="264" y="105">相同 ROS_DOMAIN_ID</text>
+                <text class="svg-muted" x="264" y="128">隔離 /dev/shm (不共掛)</text>
+
+                <path class="svg-arrow" d="M 192 96 L 252 96" marker-start="url(#fArrowTeal)" marker-end="url(#fArrowTeal)" />
+                <text class="svg-sub" x="197" y="84" style="fill:var(--accent);font-weight:600;">127.0.0.1</text>
+                <text class="svg-sub" x="200" y="112" style="fill:var(--accent);">16MB UDP</text>
+
+                <rect class="svg-box" x="28" y="158" width="388" height="50" />
+                <text class="svg-sub" x="40" y="178">sendBufferSize = receiveBufferSize = 16,777,216 (16 MB) · maxMessageSize = 65,500</text>
+                <text class="svg-muted" x="40" y="196">停用跨機 Multicast，僅放行 127.0.0.1；完全避開 Outer ↔ Inner /dev/shm 不一致斷線問題。</text>
+
+                <!-- Right Panel: High-Bandwidth SHM -->
+                <rect class="svg-zone" x="450" y="14" width="416" height="208" />
+                <text class="svg-kicker" x="464" y="35" style="fill:var(--flow-blue);">MODE B (高頻寬選配)：fastdds-shm.xml — 64MB 零拷貝共享記憶體</text>
+
+                <rect class="svg-box" x="464" y="50" width="164" height="94" />
+                <text class="svg-heading" x="476" y="72">感測器 / 模擬節點</text>
+                <text class="svg-sub" x="476" y="90">RGB-D 相機 / 3D LiDAR</text>
+                <text class="svg-sub" x="476" y="105">Isaac Sim PointCloud2</text>
+                <text class="svg-muted" x="476" y="128">同一容器共用 /dev/shm</text>
+
+                <rect class="svg-box" x="688" y="50" width="164" height="94" />
+                <text class="svg-heading" x="700" y="72">感知 / 規劃節點</text>
+                <text class="svg-sub" x="700" y="90">MoveIt 2 / Nav2 / RViz2</text>
+                <text class="svg-sub" x="700" y="105">高幀率零拷貝讀取</text>
+                <text class="svg-muted" x="700" y="128">同一容器共用 /dev/shm</text>
+
+                <path class="svg-arrow-blue" d="M 628 84 L 688 84" marker-start="url(#fArrowBlue)" marker-end="url(#fArrowBlue)" />
+                <text class="svg-sub" x="633" y="74" style="fill:var(--flow-blue);font-weight:600;">64MB SHM</text>
+                <path class="svg-arrow" d="M 628 112 L 688 112" marker-start="url(#fArrowTeal)" marker-end="url(#fArrowTeal)" />
+                <text class="svg-sub" x="632" y="128" style="fill:var(--accent);">+16MB UDP</text>
+
+                <rect class="svg-box" x="464" y="158" width="388" height="50" />
+                <text class="svg-sub" x="476" y="178">SHM segment_size = 67,108,640 (64 MB) · 保留 16MB UDPv4 Fallback</text>
+                <text class="svg-muted" x="476" y="196">export FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-shm.xml（搭配節點 rmem_max=64MB）。</text>
+              </svg>
+            </div>
+          </div>
+
           <div id="subsystemsGrid" class="grid-2"></div>
         </section>
 
-        <!-- Chapter 03: Quickstart & Multi-User Deployment Modes -->
-        <section id="quickstart" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 03 · DEPLOYMENT PROFILES</div>
-          <h2 class="chapter-title">快速啟動與多用戶部署模式</h2>
+        <!-- ================= CHAPTER 03: SECURITY TIERS, NETPOL & CVE ================= -->
+        <section id="security" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 03 · DEFENSE IN DEPTH &amp; CVE BASELINE</div>
+          <h2 class="chapter-title">三級安全隔離模型、NetworkPolicy 與 CVE 瘦身成效</h2>
           <p class="chapter-lead">
-            完整覆蓋 <code>README.md</code>、<code>doc/helm-multiuser-pvc.md</code> 與 <code>scripts/verify-helm-scope.sh</code> 的本機 Docker 與 6 組 Helm 官方 Profile，點選情境即可直接複製執行。
+            依據 <code>doc/rootless-docker-security.md</code> 與最新 Helm 模板，平台提供三種可切換的安全等級，從單機開發一路覆蓋到符合 K8s Restricted 標準的嚴格零提權環境。
+          </p>
+
+          <!-- Visual Diagram 3: 3-Tier Security Blast Radius -->
+          <div class="diagram-card">
+            <div class="diagram-head">
+              <div class="diagram-title">原理圖 3：三級安全邊界對比（Standard vs Hardened Multi-Tenant vs Strict Unprivileged）</div>
+              <div class="diagram-caption">ALL TIERS: UID 1000 · PRIVILEGED=FALSE · AUTOMOUNT SA TOKEN=FALSE</div>
+            </div>
+            <div class="diagram-body">
+              <svg class="principle-svg" viewBox="0 0 880 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="三級安全模式比較圖">
+                <!-- Tier 1 -->
+                <rect class="svg-zone" x="14" y="14" width="272" height="204" />
+                <text class="svg-kicker" x="28" y="36">TIER 1 · STANDARD (預設開發)</text>
+                <rect class="svg-box" x="28" y="48" width="244" height="46" />
+                <text class="svg-heading" x="40" y="68">Drop ALL + 6 Caps</text>
+                <text class="svg-sub" x="40" y="84">SETUID/SETGID/CHOWN/FOWNER/DAC/AUDIT</text>
+                <rect class="svg-box" x="28" y="104" width="244" height="44" />
+                <text class="svg-heading" x="40" y="123">RuntimeDefault Seccomp</text>
+                <text class="svg-sub" x="40" y="139">Selkies + XRDP + SSH 全功能可用</text>
+                <rect class="svg-box" x="28" y="158" width="244" height="46" />
+                <text class="svg-muted" x="40" y="177">影響半徑：單一 Pod（預設關閉 Podman）</text>
+                <text class="svg-sub" x="40" y="194">automountServiceAccountToken: false</text>
+
+                <!-- Tier 2 -->
+                <rect class="svg-zone-accent" x="304" y="14" width="272" height="204" />
+                <text class="svg-kicker" x="318" y="36">TIER 2 · HARDENED MULTI-TENANT (推薦)</text>
+                <rect class="svg-box" x="318" y="48" width="244" height="46" />
+                <text class="svg-heading" x="330" y="68">Custom AppArmor + 49-Syscall Seccomp</text>
+                <text class="svg-sub" x="330" y="84">擋 bpf / io_uring / keyctl / ptrace / userfaultfd</text>
+                <rect class="svg-box" x="318" y="104" width="244" height="44" />
+                <text class="svg-heading" x="330" y="123">Rootless Compose · mountTun=false</text>
+                <text class="svg-sub" x="330" y="139">ulimit nproc=2048 · nofile=65536 · core=0</text>
+                <rect class="svg-box" x="318" y="158" width="244" height="46" />
+                <text class="svg-muted" x="330" y="177">Default-Deny NetPol + Quota + LimitRange</text>
+                <text class="svg-sub" x="330" y="194">Guaranteed QoS + Air-Gap registries.conf</text>
+
+                <!-- Tier 3 -->
+                <rect class="svg-zone" x="594" y="14" width="272" height="204" style="stroke:var(--flow-blue);" />
+                <text class="svg-kicker" x="608" y="36" style="fill:var(--flow-blue);">TIER 3 · STRICT UNPRIVILEGED (零提權)</text>
+                <rect class="svg-box" x="608" y="48" width="244" height="46" />
+                <text class="svg-heading" x="620" y="68">0 Capabilities · NoNewPrivs=1</text>
+                <text class="svg-sub" x="620" y="84">allowPrivilegeEscalation: false · drop ALL</text>
+                <rect class="svg-box" x="608" y="104" width="244" height="44" />
+                <text class="svg-heading" x="620" y="123">空唯讀 /etc/sudoers.d · 停用 Podman</text>
+                <text class="svg-sub" x="620" y="139">Seccomp &amp; AppArmor: RuntimeDefault</text>
+                <rect class="svg-box" x="608" y="158" width="244" height="46" />
+                <text class="svg-muted" x="620" y="177">符合 K8s Pod Security Restricted</text>
+                <text class="svg-sub" x="620" y="194">搭配 Selkies (/) + Rootless SSH (/ssh)</text>
+              </svg>
+            </div>
+          </div>
+
+          <h3 class="sub-title">映像 Trivy CVE 漏洞瘦身成效（8.56 GB → 8.47 GB · 2.06 GB Content）</h3>
+          <div id="cveGrid" class="cve-grid"></div>
+
+          <h3 class="sub-title">三級安全配置對照表</h3>
+          <div class="table-wrap" style="margin-bottom:24px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>安全層級</th>
+                  <th>Rootless Docker</th>
+                  <th>Capabilities / Limits</th>
+                  <th>Seccomp &amp; AppArmor</th>
+                  <th>適用情境</th>
+                </tr>
+              </thead>
+              <tbody id="securityTiersBody"></tbody>
+            </table>
+          </div>
+
+          <h3 class="sub-title">Default-Deny NetworkPolicy 流量邊界規則</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>方向與策略</th>
+                  <th>放行目標與埠號</th>
+                  <th>防禦意義</th>
+                </tr>
+              </thead>
+              <tbody id="netpolBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ================= CHAPTER 04: K8S NODE TUNING & NFS STORAGE ================= -->
+        <section id="node-storage" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 04 · NODE TUNING &amp; NFS ARCHITECTURE</div>
+          <h2 class="chapter-title">K8s 節點核心調校、NFS 儲存黃金法則與容量規劃</h2>
+          <p class="chapter-lead">
+            對應 <code>doc/k8s-node-setup.md</code> 與 <code>examples/users/values-nfs-multitenant.yaml</code>，整理多節點 NFS 叢集部署 16–32 位 GPU 開發者的必做調校與儲存避坑準則。
+          </p>
+
+          <!-- Visual Diagram 5: NFS vs Node-Local Storage -->
+          <div class="diagram-card">
+            <div class="diagram-head">
+              <div class="diagram-title">原理圖 4：NFS 共享儲存 vs Node-Local 容器儲存黃金法則（為什麼 ~/.local/share/containers 禁止放 NFS？）</div>
+              <div class="diagram-caption">values-nfs-multitenant.yaml · rootlessDocker.storage.type=emptyDir</div>
+            </div>
+            <div class="diagram-body">
+              <svg class="principle-svg" viewBox="0 0 880 248" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NFS 與 Node-Local 儲存架構圖">
+                <defs>
+                  <marker id="nArrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+                  </marker>
+                  <marker id="nArrowDanger" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--danger)" />
+                  </marker>
+                </defs>
+
+                <!-- Left: Pod Mounts -->
+                <rect class="svg-zone" x="14" y="14" width="290" height="220" />
+                <text class="svg-kicker" x="28" y="34">TENANT POD MOUNTS (UID 1000)</text>
+
+                <rect class="svg-box-accent" x="28" y="48" width="262" height="36" />
+                <text class="svg-heading" x="40" y="66">/home/&lt;user&gt; (personalPvc)</text>
+                <text class="svg-sub" x="40" y="79">程式碼 · ROS WS · URDF/USD</text>
+
+                <rect class="svg-box-accent" x="28" y="92" width="262" height="36" />
+                <text class="svg-heading" x="40" y="110">/opt/isaac-sim* · /opt/robot-skill</text>
+                <text class="svg-sub" x="40" y="123">ReadOnlyMany (ROX) 多用戶共享</text>
+
+                <rect class="svg-box-danger" x="28" y="138" width="262" height="40" />
+                <text class="svg-heading" x="40" y="156">~/.local/share/containers</text>
+                <text class="svg-sub" x="40" y="170">Rootless Podman overlay / fuse-overlayfs</text>
+
+                <rect class="svg-box" x="28" y="186" width="262" height="36" />
+                <text class="svg-heading" x="40" y="204">/tmp (4Gi) · /dev/shm (8Gi) · /run/user/1000</text>
+                <text class="svg-sub" x="40" y="217">ISAAC_CACHE_ROOT=/tmp/isaac-cache</text>
+
+                <!-- Right Top: NFS Cluster (SAFE) -->
+                <rect class="svg-zone-accent" x="456" y="14" width="410" height="104" />
+                <text class="svg-kicker" x="470" y="34">NFS v4.1 共享儲存層 — 安全掛載區</text>
+                <rect class="svg-box" x="470" y="46" width="382" height="58" />
+                <text class="svg-heading" x="482" y="66">NFS Server / CSI (nfsvers=4.1, rsize/wsize=1MB, noatime)</text>
+                <text class="svg-sub" x="482" y="83">支援跨節點排程與 ROX 資產共享 · root_squash 需設</text>
+                <text class="svg-sub" x="482" y="97">rootlessDocker.ownershipInitContainer.enabled = false</text>
+
+                <!-- Right Bottom: Node Local NVMe / Block (REQUIRED FOR PODMAN) -->
+                <rect class="svg-zone" x="456" y="130" width="410" height="104" style="stroke:var(--flow-amber);" />
+                <text class="svg-kicker" x="470" y="150" style="fill:var(--flow-amber);">NODE 本機 NVMe / BLOCK STORAGE — Podman 必要落點</text>
+                <rect class="svg-box" x="470" y="162" width="382" height="58" />
+                <text class="svg-heading" x="482" y="182">emptyDir (30Gi) 或 Block RWO PVC (local-path / Ceph RBD)</text>
+                <text class="svg-sub" x="482" y="199">具備原生 Linux xattr / d_type / 檔鎖語意，overlay 效能最佳</text>
+                <text class="svg-sub" x="482" y="213">搭配 /tmp 4Gi + /dev/shm 8Gi RAM + /run/user/1000 1Gi RAM</text>
+
+                <!-- Routing Arrows -->
+                <path class="svg-arrow" d="M 290 66 L 456 66" marker-end="url(#nArrowTeal)" />
+                <text class="svg-sub" x="334" y="60" style="fill:var(--accent);font-weight:600;">NFS RW 安全</text>
+
+                <path class="svg-arrow" d="M 290 110 C 370 110, 380 86, 456 86" marker-end="url(#nArrowTeal)" />
+                <text class="svg-sub" x="332" y="102" style="fill:var(--accent);">NFS ROX 共享</text>
+
+                <!-- Forbidden dashed red path to NFS -->
+                <path class="svg-arrow-danger" d="M 290 148 C 360 148, 380 108, 450 108" />
+                <text class="svg-kicker-danger" x="314" y="136">✕ 禁止放 NFS (overlay 失敗)</text>
+
+                <!-- Correct path to Node Local -->
+                <path class="svg-arrow-amber" d="M 290 164 L 456 178" marker-end="url(#nArrowTeal)" />
+                <text class="svg-sub" x="316" y="186" style="fill:var(--flow-amber);font-weight:600;">✓ 改掛 Node emptyDir/Block</text>
+
+                <path class="svg-arrow" d="M 290 204 L 456 204" marker-end="url(#nArrowTeal)" />
+              </svg>
+            </div>
+          </div>
+
+          <h3 class="sub-title">NFS vs 本機儲存卷分類檢核表</h3>
+          <div class="table-wrap" style="margin-bottom:24px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>掛載路徑</th>
+                  <th>NFS 支援性</th>
+                  <th>建議儲存類型</th>
+                  <th>實務建議與注意事項</th>
+                </tr>
+              </thead>
+              <tbody id="nfsMatrixBody"></tbody>
+            </table>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:24px;">
+            <div>
+              <h3 class="sub-title" style="margin-top:0;">GPU 節點 Sysctl 核心調校</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Sysctl 參數</th>
+                      <th>建議值</th>
+                      <th>調校原因</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sysctlBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h3 class="sub-title" style="margin-top:0;">一鍵套用節點調校與客製 AppArmor</h3>
+              <div class="code-card" style="margin-top:0;">
+                <div class="code-head">
+                  <span>/etc/sysctl.d/99-robot-infra.conf &amp; AppArmor</span>
+                  <button class="copy-btn" type="button" data-copy="cat <<'EOF' | sudo tee /etc/sysctl.d/99-robot-infra.conf
+fs.inotify.max_user_instances = 4096
+fs.inotify.max_user_watches = 1048576
+net.core.rmem_max = 67108864
+net.core.wmem_max = 67108864
+net.core.rmem_default = 8388608
+net.core.wmem_default = 8388608
+net.core.netdev_max_backlog = 16384
+vm.max_map_count = 262144
+kernel.pid_max = 4194304
+EOF
+sudo sysctl --system
+sudo bash security/apparmor/install-apparmor-profile.sh">複製指令</button>
+                </div>
+                <pre class="code-body">cat &lt;&lt;'EOF' | sudo tee /etc/sysctl.d/99-robot-infra.conf
+fs.inotify.max_user_instances = 4096
+fs.inotify.max_user_watches = 1048576
+net.core.rmem_max = 67108864
+net.core.wmem_max = 67108864
+net.core.rmem_default = 8388608
+net.core.wmem_default = 8388608
+net.core.netdev_max_backlog = 16384
+vm.max_map_count = 262144
+kernel.pid_max = 4194304
+EOF
+sudo sysctl --system
+
+# 安裝客製 AppArmor Profile (podman-rootless) 並配置 Kubelet podPidsLimit >= 4096
+sudo bash security/apparmor/install-apparmor-profile.sh</pre>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sub-title">單節點多租戶容量估算（RTX PRO 6000 MIG / 64C 256G 基準）</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>工作負載分級</th>
+                  <th>單用戶建議資源</th>
+                  <th>單節點估算承載人數</th>
+                  <th>配置備註</th>
+                </tr>
+              </thead>
+              <tbody id="capacityBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ================= CHAPTER 05: 10 DEPLOYMENT PROFILES ================= -->
+        <section id="quickstart" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 05 · DEPLOYMENT PROFILES</div>
+          <h2 class="chapter-title">快速啟動與 10 種官方部署模式</h2>
+          <p class="chapter-lead">
+            完整覆蓋 <code>README.md</code>、<code>scripts/verify-helm-scope.sh</code>（9 組官方 Profile）與 <code>values-nfs-multitenant.yaml</code>，點選情境即可直接複製執行。
           </p>
 
           <div class="card">
@@ -1222,14 +1796,14 @@
 
           <div class="grid-2" style="margin-top:16px;">
             <div class="card">
-              <div class="sub-kicker">STANDALONE MANIFEST WORKFLOW</div>
+              <div class="sub-kicker">GITOPS STANDALONE MANIFESTS</div>
               <h3 style="margin:6px 0 8px;font-size:15.5px;">批次預渲染獨立用戶 YAML（render-users.sh）</h3>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
-                若團隊採 GitOps 或純 <code>kubectl apply</code> 流程，可使用 <code>scripts/render-users.sh</code> 將 <code>examples/users/*.yaml</code> 逐一渲染成零 Cluster-scoped 的獨立 Manifests 至 <code>examples/manifests/</code>。
+                使用 <code>scripts/render-users.sh</code> 將 <code>examples/users/*.yaml</code> 逐一渲染成零 Cluster-scoped 的獨立 Manifests 至 <code>examples/manifests/</code>。
               </p>
               <div class="code-card">
                 <div class="code-head">
-                  <span>渲染並套用 user1 / user2 獨立 Manifests</span>
+                  <span>渲染並套用獨立用戶 Manifests</span>
                   <button class="copy-btn" type="button" data-copy="bash scripts/render-users.sh robot-dev
 kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml">複製</button>
                 </div>
@@ -1239,15 +1813,16 @@ kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml<
             </div>
 
             <div class="card">
-              <div class="sub-kicker">NVIDIA MIG &amp; AIR-GAPPED</div>
-              <h3 style="margin:6px 0 8px;font-size:15.5px;">MIG 切分範本與離線 Base64 還原</h3>
+              <div class="sub-kicker">OFFLINE BASE64 &amp; MIG DISCOVERY</div>
+              <h3 style="margin:6px 0 8px;font-size:15.5px;">離線 Base64 還原與 MIG 資源查詢</h3>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
-                參考 <code>charts/robot-infra/examples/mig-parted-config.yaml</code> 配置節點 MIG 切片；映像預設離線 <code>rtc-config-airgap.json</code>，並支援 <code>fritingo/robot-infra:minimal_00..02</code> Base64 分片還原（tar SHA256 <code>c42d0214...7804c52</code>）。
+                支援 <code>fritingo/robot-infra:minimal_00..02</code> Base64 分片還原（tar SHA256 <code>58142031...e3b0d9a</code>），並參考 <code>charts/robot-infra/examples/mig-parted-config.yaml</code> 切分 MIG。
               </p>
               <div class="code-card">
                 <div class="code-head">
-                  <span>離線 Base64 還原映像與查詢節點 NVIDIA / MIG 資源</span>
-                  <button class="copy-btn" type="button" data-copy="cat minimal_* | base64 -d | docker load">複製</button>
+                  <span>離線還原映像與查詢節點 NVIDIA / MIG 資源</span>
+                  <button class="copy-btn" type="button" data-copy="cat minimal_* | base64 -d | docker load
+kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(select(.key | startswith(&quot;nvidia.com/&quot;)))'">複製</button>
                 </div>
                 <pre class="code-body">cat minimal_* | base64 -d | docker load
 kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(select(.key | startswith("nvidia.com/")))'</pre>
@@ -1256,47 +1831,16 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
           </div>
         </section>
 
-        <!-- Chapter 04: Helm Multi-User, By-User PVC & Security -->
-        <section id="helm-chart" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 04 · HELM MULTI-USER &amp; BY-USER PVC</div>
-          <h2 class="chapter-title">Helm 多用戶架構、By-User PVC 與安全模型</h2>
+        <!-- ================= CHAPTER 06: HELM 10 TEMPLATES & DAILY OPERATIONS ================= -->
+        <section id="operations" class="chapter">
+          <div class="chapter-eyebrow">CHAPTER 06 · HELM ARCHITECTURE &amp; DAILY OPERATIONS</div>
+          <h2 class="chapter-title">10 種 Namespace 模板、掛載映射與日常操作</h2>
           <p class="chapter-lead">
-            <code>charts/robot-infra</code>（v2.0.0）嚴格遵守 100% Namespace-scoped。當 <code>users</code> 區塊非空時，模板會自動對每位用戶深度合併全域預設值，產出獨立隔離的 5 種資源並以 <code>app.kubernetes.io/user</code> 標記。
+            <code>charts/robot-infra</code>（v2.0.0）由核心 5 模板擴展為 10 份 100% Namespace-scoped 模板（0 Cluster-scoped），整合網路隔離、配額治理與離線 Registry 注入。
           </p>
 
-          <h3 class="sub-title">Subdomain vs. Subfolder 雙 Ingress 路由模式</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>routingMode</th>
-                  <th>Selkies 桌面 (:8080)</th>
-                  <th>SSH WebSocket (:2223)</th>
-                  <th>XRDP WebSocket (:3390)</th>
-                  <th>適用情境</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td class="mono"><span class="cell-primary">subdomain</span> (預設)</td>
-                  <td class="mono">http://user1.robot.local/</td>
-                  <td class="mono">ws://user1.robot.local/ssh</td>
-                  <td class="mono">ws://user1.robot.local/rdp</td>
-                  <td>支援萬用字元 DNS / TLS（<code>*.robot.local</code>），路徑最乾淨。</td>
-                </tr>
-                <tr>
-                  <td class="mono"><span class="cell-primary">subfolder</span></td>
-                  <td class="mono">http://robot.local/user1</td>
-                  <td class="mono">ws://robot.local/user1/ssh</td>
-                  <td class="mono">ws://robot.local/user1/rdp</td>
-                  <td>僅有單一網域與憑證時使用；Deployment 自動注入 <code>SELKIES_SUBFOLDER=/&lt;user&gt;</code> 與 <code>/&lt;user&gt;/api/health</code> 探針。</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <h3 class="sub-title">僅 5 種 Namespace-Scoped 模板資源（支援 By-User 展開）</h3>
-          <div class="table-wrap">
+          <h3 class="sub-title">10 種 Namespace-Scoped Helm 模板一覽</h3>
+          <div class="table-wrap" style="margin-bottom:24px;">
             <table>
               <thead>
                 <tr>
@@ -1310,8 +1854,8 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
             </table>
           </div>
 
-          <h3 class="sub-title">By-User 與共享儲存卷（PVC）掛載映射</h3>
-          <div class="table-wrap">
+          <h3 class="sub-title">By-User、共享唯讀與記憶體掛載點映射</h3>
+          <div class="table-wrap" style="margin-bottom:28px;">
             <table>
               <thead>
                 <tr>
@@ -1326,163 +1870,114 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
             </table>
           </div>
 
-          <h3 class="sub-title">多用戶覆寫範例（examples/users/user1.yaml）與最小權限上下文</h3>
-          <div class="grid-2">
-            <div class="card">
-              <div class="sub-kicker">MULTI-USER OVERRIDE EXAMPLE</div>
-              <div class="code-card">
-                <div class="code-head">
-                  <span>examples/users/user1.yaml（MIG + Docker + 共享 Isaac）</span>
-                  <button class="copy-btn" type="button" data-copy="users:
-  user1:
-    user:
-      name: user1
-      rosDomainId: 1
-      auth:
-        username: user1
-        password: user1-changeme
-    gpu:
-      enabled: true
-      resourceName: nvidia.com/mig-1g.24gb.gfx
-      count: 1
-    rootlessDocker:
-      enabled: true
-      storage:
-        size: 50Gi
-    storage:
-      personalPvc:
-        size: 100Gi
-      sharedIsaacPvc:
-        enabled: true
-        existingClaim: shared-isaac-sim-pvc">複製</button>
-                </div>
-                <pre class="code-body">users:
-  user1:
-    user:
-      name: user1
-      rosDomainId: 1
-    gpu:
-      enabled: true
-      resourceName: nvidia.com/mig-1g.24gb.gfx
-    rootlessDocker:
-      enabled: true
-      storage:
-        size: 50Gi
-    storage:
-      personalPvc:
-        size: 100Gi
-      sharedIsaacPvc:
-        enabled: true
-        existingClaim: shared-isaac-sim-pvc</pre>
-              </div>
-            </div>
-            <div class="card">
-              <div class="sub-kicker">LEAST-PRIVILEGE SECURITY CONTEXT</div>
-              <div class="code-card">
-                <div class="code-head">
-                  <span>charts/robot-infra/values.yaml (UID 1000 · Drop ALL)</span>
-                  <button class="copy-btn" type="button" data-copy="podSecurityContext:
-  runAsUser: 1000
-  runAsGroup: 1000
-  fsGroup: 1000
-  seccompProfile:
-    type: RuntimeDefault
-containerSecurityContext:
-  privileged: false
-  allowPrivilegeEscalation: true
-  capabilities:
-    drop: [ALL]
-    add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, AUDIT_WRITE]">複製</button>
-                </div>
-                <pre class="code-body">podSecurityContext:
-  runAsUser: 1000
-  runAsGroup: 1000
-  fsGroup: 1000
-  seccompProfile:
-    type: RuntimeDefault   # rootlessDocker=true 時切 Localhost
-  # rootlessDocker=true 時同步套用：
-  # appArmorProfile:
-  #   type: Unconfined
-
-containerSecurityContext:
-  privileged: false
-  allowPrivilegeEscalation: true
-  capabilities:
-    drop: [ALL]
-    add: [SETUID, SETGID, CHOWN, DAC_OVERRIDE, FOWNER, AUDIT_WRITE]</pre>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Chapter 05: Daily Operations -->
-        <section id="operations" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 05 · DAILY OPERATIONS</div>
-          <h2 class="chapter-title">日常連線與操作指南</h2>
-          <p class="chapter-lead">
-            整合 <code>doc/selkies-rdp-ssh.md</code> 與 <code>doc/ros2-rootless-docker.md</code> 的完整實戰指令，涵蓋瀏覽器 Selkies、Ingress <code>/rdp</code> 與 <code>/ssh</code> WebSocket 隧道，以及宿主 ↔ 巢狀容器 ROS 2 通訊。
-          </p>
+          <h3 class="sub-title">日常連線與操作指令集（Selkies · XRDP · SSH · ROS 2 · Compose）</h3>
           <div class="card">
             <div id="opsTabs" class="flow-tabs" role="tablist" aria-label="操作情境切換" style="margin-bottom:16px;"></div>
             <div id="opsPanel"></div>
           </div>
         </section>
 
-        <!-- Chapter 06: Blender MCP x Isaac Sim -->
+        <!-- ================= CHAPTER 07: BLENDER x ISAAC x MOVEIT 2 E2E ================= -->
         <section id="blender-mcp" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 06 · 3D &amp; SIMULATION TOOLCHAIN</div>
-          <h2 class="chapter-title">Blender 4.5 + MCP × Isaac Sim 6.2 × ROS 2</h2>
+          <div class="chapter-eyebrow">CHAPTER 07 · REAL GPU E2E ROBOTICS PIPELINE</div>
+          <h2 class="chapter-title">Blender 4.5 × Isaac Sim 6.2 × MoveIt 2 實機驗證流水線</h2>
           <p class="chapter-lead">
-            對應 <code>doc/blender-isaac-sim.md</code>，預裝 <code>Blender 4.5.17 LTS</code>、<code>Node.js 22.23.5 LTS</code>（含 <code>npm</code>/<code>npx</code>）與 <code>mcp-for-blender 2.4.1</code>，支援 OpenUSD 匯出並無縫對接唯讀共享的 Isaac Sim 6.2 與 <code>isaacsim.ros2.bridge</code>。
+            依據 <code>doc/e2e-verification-report.md</code> 與 <code>examples/e2e_custom_arm/</code>，在單一 <code>robot-infra:minimal</code> 容器與 RTX 4070 Ti SUPER (16 GB) 上完成從參數化 SSOT 建模到閉迴路物理模擬避障的端到端實測。
           </p>
 
-          <div class="grid-3" style="margin-bottom:16px;">
-            <div class="card">
-              <div class="sub-kicker">BLENDER + MCP + USD</div>
-              <h3 style="margin:6px 0 8px;font-size:15px;">1. AI 輔助建模與 USD 匯出</h3>
-              <ul style="margin:0;padding-left:18px;font-size:13.2px;color:var(--ink-secondary);display:flex;flex-direction:column;gap:4px;">
-                <li>Blender <code>4.5.17 LTS</code> + Node <code>22.23.5</code></li>
-                <li><code>blender-mcp-launch</code> 離線自動掛載 Addon（<code>127.0.0.1:9876</code>）</li>
-                <li><code>File → Export → Universal Scene Description (.usd/.usda/.usdc)</code></li>
-              </ul>
+          <!-- Visual Diagram 6: End-to-End Robotics Pipeline -->
+          <div class="diagram-card">
+            <div class="diagram-head">
+              <div class="diagram-title">原理圖 5：實機 GPU 端到端機器人流水線（SSOT → Blender 4.5 → Isaac Sim 6.2 → MoveIt 2 OMPL → RViz2）</div>
+              <div class="diagram-caption">RTX 4070 Ti SUPER 16GB · 3/3 TARGETS · 0/33 COLLISION</div>
             </div>
-            <div class="card">
-              <div class="sub-kicker">ISAAC SIM 6.2 MODES</div>
-              <h3 style="margin:6px 0 8px;font-size:15px;">2. 三種啟動模式（唯讀共享 PVC）</h3>
-              <ul style="margin:0;padding-left:18px;font-size:13.2px;color:var(--ink-secondary);display:flex;flex-direction:column;gap:4px;">
-                <li>GUI 桌面：<code>launch-isaac-sim</code></li>
-                <li>無頭模擬：<code>launch-isaac-sim --headless</code></li>
-                <li>Python 腳本：<code>launch-isaac-sim --python script.py</code></li>
-              </ul>
+            <div class="diagram-body">
+              <svg class="principle-svg" viewBox="0 0 880 176" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Blender 到 Isaac Sim 與 MoveIt 2 E2E 流水線圖">
+                <defs>
+                  <marker id="e2eArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+                  </marker>
+                </defs>
+
+                <rect class="svg-box" x="12" y="22" width="152" height="132" />
+                <text class="svg-kicker" x="24" y="42">1. SSOT 規格</text>
+                <text class="svg-heading" x="24" y="64">robot_spec.yaml</text>
+                <text class="svg-sub" x="24" y="82">scenario_targets.yaml</text>
+                <text class="svg-muted" x="24" y="106">單一真實來源定義 6-DOF</text>
+                <text class="svg-muted" x="24" y="124">連桿尺寸、關節限位與障礙</text>
+
+                <path class="svg-arrow" d="M 164 88 L 186 88" marker-end="url(#e2eArrow)" />
+
+                <rect class="svg-box" x="190" y="22" width="160" height="132" />
+                <text class="svg-kicker" x="202" y="42">2. BLENDER 4.5 + MCP</text>
+                <text class="svg-heading" x="202" y="64">PBR 建模與 URDF/USD</text>
+                <text class="svg-sub" x="202" y="82">:9876 · detached_links: []</text>
+                <text class="svg-muted" x="202" y="106">連續幾何無懸浮連桿</text>
+                <text class="svg-muted" x="202" y="124">匯出 OBJ/MTL + STL + USD</text>
+
+                <path class="svg-arrow" d="M 350 88 L 372 88" marker-end="url(#e2eArrow)" />
+
+                <rect class="svg-box-accent" x="376" y="22" width="164" height="132" />
+                <text class="svg-kicker" x="388" y="42">3. ISAAC SIM 6.2</text>
+                <text class="svg-heading" x="388" y="64">PhysX DriveAPI 物理</text>
+                <text class="svg-sub" x="388" y="82">URDFImporter · :8226</text>
+                <text class="svg-muted" x="388" y="106">isaacsim.ros2.bridge</text>
+                <text class="svg-muted" x="388" y="124">發布 /joint_states · /clock</text>
+
+                <path class="svg-arrow" d="M 540 88 L 562 88" marker-end="url(#e2eArrow)" />
+
+                <rect class="svg-box-accent" x="566" y="22" width="164" height="132" />
+                <text class="svg-kicker" x="578" y="42">4. ROS 2 + MOVEIT 2</text>
+                <text class="svg-heading" x="578" y="64">OMPL RRTConnect</text>
+                <text class="svg-sub" x="578" y="82">FollowJointTrajectory</text>
+                <text class="svg-muted" x="578" y="106">3/3 Targets · 誤差 ≤0.0162 rad</text>
+                <text class="svg-muted" x="578" y="124">障礙避讓：0/33 vs 7/21 碰撞</text>
+
+                <path class="svg-arrow" d="M 730 88 L 752 88" marker-end="url(#e2eArrow)" />
+
+                <rect class="svg-box" x="756" y="22" width="112" height="132" />
+                <text class="svg-kicker" x="768" y="42">5. RVIZ2</text>
+                <text class="svg-heading" x="768" y="64">可視化閉迴路</text>
+                <text class="svg-sub" x="768" y="82">FastDDS 127.0.0.1</text>
+                <text class="svg-muted" x="768" y="106">即時檢視軌跡</text>
+                <text class="svg-muted" x="768" y="124">與碰撞幾何</text>
+              </svg>
             </div>
-            <div class="card">
-              <div class="sub-kicker">ISAACSIM.ROS2.BRIDGE</div>
-              <h3 style="margin:6px 0 8px;font-size:15px;">3. 宿主 ROS 2 FastDDS 直連互通</h3>
-              <p style="margin:0;font-size:13.2px;color:var(--ink-secondary);">
-                <code>launch-isaac-sim</code> 自動對齊 <code>rmw_fastrtps_cpp</code> 與 <code>fastdds-localhost.xml</code>（並淨化 <code>LD_LIBRARY_PATH</code>），啟用 <code>isaacsim.ros2.bridge</code> 後於桌面 <code>ros2 topic list</code> 即可看見 <code>/clock</code>、<code>/tf</code> 與感測器話題。
-              </p>
-            </div>
+          </div>
+
+          <h3 class="sub-title">實機 GPU 端到端實測關鍵指標（doc/e2e-verification-report.md）</h3>
+          <div class="table-wrap" style="margin-bottom:20px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>驗證項目</th>
+                  <th>實測結果</th>
+                  <th>技術說明</th>
+                </tr>
+              </thead>
+              <tbody id="e2eBenchmarksBody"></tbody>
+            </table>
           </div>
 
           <div class="grid-2">
             <div class="card">
-              <div class="sub-kicker">BLENDER &amp; ISAAC COMMANDS</div>
-              <h3 style="margin:6px 0 8px;font-size:15px;">Blender MCP 與 Isaac Sim 常用指令</h3>
+              <div class="sub-kicker">BLENDER MCP &amp; ISAAC SIM COMMANDS</div>
+              <h3 style="margin:6px 0 8px;font-size:15px;">Blender 4.5、Isaac Sim 6.2（含 NFS 本機快取）</h3>
               <div class="code-card">
                 <div class="code-head">
                   <span>bash</span>
                   <button class="copy-btn" type="button" data-copy="blender-mcp-launch --port 9876
-ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
+ISAAC_CACHE_ROOT=/tmp/isaac-cache ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
 launch-isaac-sim --headless
-launch-isaac-sim --python /home/ubuntu/sim_task.py">複製</button>
+launch-isaac-sim --python /home/$USER/sim_task.py">複製</button>
                 </div>
-                <pre class="code-body"># 啟動 Blender 4.5 + MCP Socket (127.0.0.1:9876)
+                <pre class="code-body"># 1. 啟動 Blender 4.5 + 離線 MCP Socket (127.0.0.1:9876)
 blender-mcp-launch --port 9876
 
-# 啟動 Isaac Sim 6.2（GUI + ROS 2 Bridge / Headless / Python）
-ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
+# 2. 啟動 Isaac Sim 6.2（NFS 叢集建議將快取導向 /tmp 本機磁碟）
+ISAAC_CACHE_ROOT=/tmp/isaac-cache ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
 launch-isaac-sim --headless
-launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
+launch-isaac-sim --python /home/$USER/sim_task.py</pre>
               </div>
             </div>
             <div class="card">
@@ -1513,34 +2008,34 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
           </div>
         </section>
 
-        <!-- Chapter 07: Verification & Troubleshooting -->
+        <!-- ================= CHAPTER 08: VERIFICATION GATES & TROUBLESHOOTING ================= -->
         <section id="verification" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 07 · VERIFICATION &amp; TROUBLESHOOTING</div>
-          <h2 class="chapter-title">驗證規範與常見排錯指南</h2>
+          <div class="chapter-eyebrow">CHAPTER 08 · VERIFICATION GATES &amp; TROUBLESHOOTING</div>
+          <h2 class="chapter-title">多層自動化驗證閘道與排錯指南</h2>
           <p class="chapter-lead">
-            依據最新 <code>scripts/verify-helm-scope.sh</code>（6 組 Profile + 多用戶 Manifest 審計）與執行期核心驗證整理為互動清單，勾選狀態將自動儲存在瀏覽器中。
+            整合 <code>scripts/verify-helm-scope.sh</code>（9 Profiles / 13 Manifests）、<code>scripts/smoke-test-tenant.sh</code>（Gate A/B/C 三大強制閘道）與 <code>scripts/test-pvc-recovery.sh</code>，勾選狀態將自動儲存在瀏覽器中。
           </p>
 
           <div class="check-header">
-            <div style="font-weight:700;font-size:15px;">上線前驗證清單 <span id="checkProgress" class="mono tnum" style="color:var(--accent);margin-left:8px;">0 / 7 已完成</span></div>
+            <div style="font-weight:700;font-size:15px;">上線前驗證清單 <span id="checkProgress" class="mono tnum" style="color:var(--accent);margin-left:8px;">0 / 6 已完成</span></div>
             <button id="resetChecksBtn" class="btn" type="button">重設勾選進度</button>
           </div>
           <div id="checklistContainer"></div>
 
-          <h3 class="sub-title">現行版本常見排錯對照</h3>
+          <h3 class="sub-title">現行版本常見問題排錯對照</h3>
           <div id="faqContainer"></div>
         </section>
 
-        <!-- Chapter 08: Parameter Reference & Repo Tree -->
+        <!-- ================= CHAPTER 09: PARAMETER REFERENCE & REPO TREE ================= -->
         <section id="reference" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 08 · REFERENCE &amp; REPOSITORY</div>
+          <div class="chapter-eyebrow">CHAPTER 09 · REFERENCE &amp; REPOSITORY</div>
           <h2 class="chapter-title">完整參數字典與專案目錄結構</h2>
           <p class="chapter-lead">
-            收錄最新版 <code>charts/robot-infra/values.yaml</code> 所有參數（含 <code>xrdp.wsPort</code>、<code>ingress.routingMode</code>、<code>keepOnDelete</code> 與 <code>users.&lt;name&gt;</code>），支援即時過濾與點擊複製 <code>--set</code> 旗標。
+            收錄最新版 <code>charts/robot-infra/values.yaml</code> 所有核心參數（含 <code>networkPolicy</code>、<code>tenantQuota</code>、<code>strictUnprivileged</code>、<code>appArmor</code>、<code>airgap.registries</code>、<code>rootlessDocker.storage.type</code> 與 <code>guaranteedQos</code>），點擊鍵名即可複製 <code>--set</code> 旗標。
           </p>
 
           <div class="filter-bar">
-            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 rdp, routingMode, keepOnDelete, users）..." aria-label="篩選 Helm 參數" />
+            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 emptyDir, strictUnprivileged, airgap, networkPolicy）..." aria-label="篩選 Helm 參數" />
             <div id="refSectionTabs" class="flow-tabs" role="tablist" aria-label="依區塊篩選參數"></div>
           </div>
 
@@ -1558,7 +2053,7 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
             </table>
           </div>
 
-          <h3 class="sub-title">現行專案目錄結構（含 doc/、examples/ 與 rdp-ws）</h3>
+          <h3 class="sub-title">現行專案目錄結構</h3>
           <div class="code-card">
             <div class="code-head">
               <span>Repository Tree</span>
@@ -1576,7 +2071,7 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
   <div id="searchModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="全域手冊搜尋">
     <div class="modal-box">
       <div class="modal-input-row">
-        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、連接埠、/rdp、multi-user 參數或排錯項目..." />
+        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、原理圖、NFS、AppArmor、FastDDS、參數或排錯..." />
         <button id="closeSearchBtn" class="btn" type="button">Esc</button>
       </div>
       <div id="modalResults" class="modal-results"></div>
@@ -1588,6 +2083,13 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
     (function () {
       const DATA = window.HANDBOOK_DATA;
       if (!DATA) return;
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
 
       /* ---------------- Theme Persistence ---------------- */
       const htmlEl = document.documentElement;
@@ -1661,7 +2163,6 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
       const topoEdges = Array.from(document.querySelectorAll('.topo-edge'));
 
       let activeFlowId = 'all';
-      let selectedNodeId = 'pod-selkies';
       let tourActive = false;
       let tourIndex = 0;
 
@@ -1674,7 +2175,6 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
       function renderInspector(nodeId) {
         const node = DATA.topology.nodes[nodeId];
         if (!node) return;
-        selectedNodeId = nodeId;
         document.getElementById('inspKicker').textContent = node.layer.toUpperCase();
         document.getElementById('inspTitle').textContent = node.title;
         document.getElementById('inspSub').textContent = `${node.subtitle} · ${node.port}`;
@@ -1734,7 +2234,7 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
 
         const stageRect = topoStageEl.getBoundingClientRect();
         const nodeRect = nodeEl.getBoundingClientRect();
-        const ttW = 252;
+        const ttW = 256;
         const ttH = 160;
         let left = (nodeRect.left - stageRect.left) + (nodeRect.width / 2) - (ttW / 2);
         let top = (nodeRect.top - stageRect.top) - ttH - 10;
@@ -1870,10 +2370,79 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
       `).join('');
       bindCopyButtons(subsystemsGrid);
 
-      /* ---------------- Chapter 3: Deployment Profiles ---------------- */
+      /* ---------------- Chapter 3: CVE Bars, Security Tiers & NetPol ---------------- */
+      document.getElementById('cveGrid').innerHTML = DATA.cveMetrics.map(c => {
+        const afterPct = c.before > 0 ? Math.max(c.after === 0 ? 0 : 4, Math.round((c.after / c.before) * 100)) : 0;
+        return `
+          <div class="cve-card">
+            <div class="cve-top">
+              <span class="cve-name">${c.label}</span>
+              <span class="cve-drop tnum">${c.pctDrop}</span>
+            </div>
+            <div class="cve-bar-row">
+              <span class="cve-bar-label">優化前</span>
+              <div class="cve-track"><div class="cve-fill-before" style="width:100%;"></div></div>
+              <span class="cve-val tnum">${c.before}</span>
+            </div>
+            <div class="cve-bar-row">
+              <span class="cve-bar-label">現行版</span>
+              <div class="cve-track"><div class="cve-fill-after" style="width:${afterPct}%;"></div></div>
+              <span class="cve-val tnum">${c.after}</span>
+            </div>
+            <div class="cve-note">${c.note}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('securityTiersBody').innerHTML = DATA.securityTiers.map(t => `
+        <tr>
+          <td><strong>${t.tier}</strong><div style="font-size:12px;color:var(--accent);">${t.badge}</div></td>
+          <td class="mono">${t.rootless}</td>
+          <td>${t.caps}</td>
+          <td>${t.seccompAppArmor}</td>
+          <td>${t.useCase}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('netpolBody').innerHTML = DATA.netpolRules.map(n => `
+        <tr>
+          <td class="mono"><span class="cell-primary">${n.dir}</span></td>
+          <td class="mono">${n.target}</td>
+          <td>${n.desc}</td>
+        </tr>
+      `).join('');
+
+      /* ---------------- Chapter 4: NFS Matrix, Sysctl & Capacity ---------------- */
+      document.getElementById('nfsMatrixBody').innerHTML = DATA.nfsStorageMatrix.map(row => `
+        <tr>
+          <td class="mono"><span class="cell-primary">${row.mount}</span></td>
+          <td class="${row.nfsSafe.includes('禁止') ? 'text-danger' : 'text-accent'}">${row.nfsSafe}</td>
+          <td class="mono">${row.mode}</td>
+          <td>${row.detail}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('sysctlBody').innerHTML = DATA.sysctlTable.map(s => `
+        <tr>
+          <td class="mono"><span class="cell-primary">${s.param}</span></td>
+          <td class="mono tnum">${s.val}</td>
+          <td>${s.why}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('capacityBody').innerHTML = DATA.capacityTable.map(c => `
+        <tr>
+          <td><strong>${c.tier}</strong></td>
+          <td class="mono tnum">${c.perUser}</td>
+          <td class="mono tnum"><strong>${c.capacity}</strong></td>
+          <td>${c.notes}</td>
+        </tr>
+      `).join('');
+
+      /* ---------------- Chapter 5: 10 Deployment Profiles ---------------- */
       const profileTabs = document.getElementById('profileTabs');
       const profilePanel = document.getElementById('profilePanel');
-      let currentProfileId = DATA.deployProfiles[2].id;
+      let currentProfileId = DATA.deployProfiles[4].id;
 
       function renderProfile(id) {
         currentProfileId = id;
@@ -1907,7 +2476,7 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
       });
       renderProfile(currentProfileId);
 
-      /* ---------------- Chapter 4: Helm Tables ---------------- */
+      /* ---------------- Chapter 6: Helm 10 Templates & Daily Operations ---------------- */
       document.getElementById('helmResourcesBody').innerHTML = DATA.helmResources.map(r => `
         <tr>
           <td class="mono"><span class="cell-primary">${r.kind}</span></td>
@@ -1927,7 +2496,6 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
         </tr>
       `).join('');
 
-      /* ---------------- Chapter 5: Daily Operations ---------------- */
       const opsTabs = document.getElementById('opsTabs');
       const opsPanel = document.getElementById('opsPanel');
       let currentOpsId = DATA.operationsTabs[0].id;
@@ -1965,8 +2533,17 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
       });
       renderOps(currentOpsId);
 
-      /* ---------------- Chapter 7: Verification Checklist & FAQ ---------------- */
-      const CHECK_KEY = 'robot-infra-v2-multiuser-checks';
+      /* ---------------- Chapter 7: E2E Benchmarks ---------------- */
+      document.getElementById('e2eBenchmarksBody').innerHTML = DATA.e2eBenchmarks.map(b => `
+        <tr>
+          <td><strong>${b.metric}</strong></td>
+          <td class="mono tnum text-accent">${b.value}</td>
+          <td>${b.note}</td>
+        </tr>
+      `).join('');
+
+      /* ---------------- Chapter 8: Verification Checklist & FAQ ---------------- */
+      const CHECK_KEY = 'robot-infra-v2-hardened-checks';
       let checkedMap = {};
       try { checkedMap = JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch (_) {}
 
@@ -2037,7 +2614,7 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
         </details>
       `).join('');
 
-      /* ---------------- Chapter 8: Values Dictionary & Repo Tree ---------------- */
+      /* ---------------- Chapter 9: Values Dictionary & Repo Tree ---------------- */
       const refSearchInput = document.getElementById('refSearchInput');
       const refSectionTabs = document.getElementById('refSectionTabs');
       const refTableBody = document.getElementById('refTableBody');
@@ -2096,8 +2673,10 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
 
       const searchItems = [
         ...DATA.chapters.map(c => ({ title: `${c.num} ${c.title}`, sub: '章節', target: `#${c.id}` })),
-        ...DATA.subsystems.map(s => ({ title: s.title, sub: `子系統 · ${s.tag}`, target: '#features' })),
-        ...DATA.processes.map(p => ({ title: `${p.name} (${p.port})`, sub: `Supervisord Priority ${p.priority} · ${p.role}`, target: '#overview' })),
+        ...DATA.subsystems.map(s => ({ title: s.title, sub: `核心原理 · ${s.tag}`, target: '#features' })),
+        ...DATA.securityTiers.map(t => ({ title: `${t.tier} (${t.badge})`, sub: `安全模型 · ${t.seccompAppArmor}`, target: '#security' })),
+        ...DATA.sysctlTable.map(s => ({ title: `${s.param} = ${s.val}`, sub: `K8s 節點調校 · ${s.why}`, target: '#node-storage' })),
+        ...DATA.processes.map(p => ({ title: `${p.name} (${p.port})`, sub: `Supervisord ${p.priority} · ${p.role}`, target: '#overview' })),
         ...DATA.valuesReference.map(v => ({ title: `${v.key} = ${v.def}`, sub: `values.yaml · ${v.desc}`, target: '#reference', filterKey: v.key })),
         ...DATA.troubleshooting.map(f => ({ title: f.symptom, sub: `排錯 · ${f.category}`, target: '#verification' }))
       ];
@@ -2151,13 +2730,6 @@ launch-isaac-sim --python /home/ubuntu/sim_task.py</pre>
           closeSearch();
         }
       });
-
-      function escapeHtml(str) {
-        return String(str)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
-      }
     })();
   </script>
 </body>
