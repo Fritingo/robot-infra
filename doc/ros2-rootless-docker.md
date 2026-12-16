@@ -44,11 +44,18 @@
   - Rootless Podman 建立 User Namespace 時需要放寬 `clone` 系統呼叫與 AppArmor 限制。
   - **Helm**：啟用 `rootlessDocker.enabled=true` 時會自動套用 `podman-rootless-seccomp.json` 與 `appArmorProfile.type=Unconfined`。
   - **本機 `docker run`**：需加上 `--security-opt seccomp="$(pwd)/charts/robot-infra/files/podman-rootless-seccomp.json" --security-opt apparmor=unconfined` 與必要 Capabilities（`SETUID`, `SETGID`, `CHOWN`, `FOWNER`, `DAC_OVERRIDE`, `AUDIT_WRITE`）。
-- **無 Volume 時自動 `vfs` 降級**：
-  - 建議為 Rootless Docker 掛載獨立 PVC（`rootlessDocker.storage`，預設 `20Gi`）以使用 `overlay` 儲存驅動。
+- **無 Volume 時自動 `vfs` 降級與儲存建議**：
+  - 建議為 Rootless Docker 掛載獨立 PVC（`rootlessDocker.storage`，預設 `20Gi`）以使用 `overlay` 儲存驅動，避免 `vfs` 複製整層映像檔造成慢速與空間膨脹。
   - 若未掛載持久化 Volume（例如純 `emptyDir` 環境），`mig-podman` 會自動降級為 `vfs` 驅動，確保容器仍可正常啟動。
+  - 執行 CUDA / Warp / cuRobo 等任務時，建議將 JIT 快取目錄（例如 `~/.cache/warp`、`~/.nv/ComputeCache`）掛載至持久化路徑，避免每次重建容器重複編譯。
 - **單一 UID Rootless 自動處理 `--user 0:0`**：
   - 在單一 UID（無 subuid/subgid）Rootless 模式下，`mig-podman` 會自動注入 `--user 0:0`，讓預設使用非 root `USER` 的映像（包括 `fritingo/robot-infra:minimal`）也能正常執行，不會發生 `setresgid` 錯誤。
+- **單一 UID `podman build` 與網路自動處理**：
+  - 在單一 UID 模式下執行 `docker build` / `podman build` 時，Ubuntu/Debian `apt-get` 預設會降權至 `_apt` 使用者而失敗；請於 `Dockerfile` 的 `apt-get update` 前加入：
+    ```dockerfile
+    RUN echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99no-sandbox
+    ```
+  - 若 Pod 未掛載 `/dev/net/tun`（例如 `rootlessDocker.mountTun: false`）且未手動指定 `--network`/`--net`，`mig-podman build` 會自動注入 `--network=host` 與 `--security-opt label=disable` 以繞過 `pasta` 失敗。
 
 - **安全性與最小權限強化**：
   - 若需限制巢狀容器存取 X11 或 GPU，可設定 `MIG_PODMAN_NO_X11=1` 與 `MIG_PODMAN_NO_GPU=1`；若不需要 slirp4netns TUN 介面，可於 Helm 設定 `rootlessDocker.mountTun: false`。

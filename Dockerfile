@@ -317,6 +317,10 @@ RUN mkdir -p /usr/local/share/applications \
        fi \
     && update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/local/bin/browser 100
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
+
 COPY --chmod=0755 scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
 COPY scripts/start-selkies-session.sh /usr/local/bin/start-selkies.sh

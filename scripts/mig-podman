@@ -75,6 +75,45 @@ if [[ -d "$_podman_run_dir" && -w "$_podman_run_dir" ]]; then
 fi
 unset _podman_run_dir
 
+if [[ "$SUBCMD" == "build" || "$SUBCMD" == "buildx" ]]; then
+  BUILD_INJECT_ARGS=()
+  _has_net=0
+  _has_secopt=0
+  _expect_val=0
+  for arg in "$@"; do
+    if [[ "$_expect_val" -eq 1 ]]; then
+      _expect_val=0
+      continue
+    fi
+    [[ "$arg" == "--" ]] && break
+    case "$arg" in
+      --network|--network=*|--net|--net=*) _has_net=1 ;;
+      --security-opt|--security-opt=*)     _has_secopt=1 ;;
+      -f|--file|-t|--tag|--target|--build-arg|--label|--platform|--output|-o|--cache-from|--cache-to|--secret|--ssh|--ulimit|--add-host|--shm-size)
+        _expect_val=1
+        ;;
+    esac
+  done
+  unset _expect_val
+
+  if [[ "$_has_net" -eq 0 && ! -c /dev/net/tun ]]; then
+    BUILD_INJECT_ARGS+=(--network=host)
+    echo "[mig-podman] /dev/net/tun is absent (rootlessDocker.mountTun: false); injecting --network=host to bypass pasta." >&2
+  fi
+  if [[ "$_has_secopt" -eq 0 ]]; then
+    BUILD_INJECT_ARGS+=(--security-opt label=disable)
+  fi
+  unset _has_net _has_secopt
+
+  if [[ "${MIG_PODMAN_DRY_RUN:-0}" == "1" ]]; then
+    printf '[mig-podman] %q' "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "${BUILD_INJECT_ARGS[@]}" "$@"
+    printf '\n'
+    exit 0
+  fi
+
+  exec "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "${BUILD_INJECT_ARGS[@]}" "$@"
+fi
+
 [[ "$SUBCMD" != "run" && "$SUBCMD" != "create" ]] && exec "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "$@"
 
 FILTERED_ARGS=()
