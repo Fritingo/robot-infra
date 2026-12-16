@@ -38,11 +38,16 @@ fi
 # selkies session 自動拉起 Xvfb（或 --wayland=true 無頭 Wayland）、PulseAudio 與桌面環境
 ARGS=(
   "session"
+  "--mode=${SELKIES_MODE:-websockets}"
   "--session=${X11_SESSION}"
   "--wayland-session=${WAYLAND_SESSION}"
   "--port=${SELKIES_PORT:-8080}"
   "--quarantine-xdg=${SELKIES_QUARANTINE_XDG:-off}"
 )
+
+if [ -n "${SELKIES_SUBFOLDER:-}" ]; then
+  ARGS+=("--subfolder=${SELKIES_SUBFOLDER}")
+fi
 
 if [ -n "${SELKIES_WEB_ROOT:-}" ] && [ -f "${SELKIES_WEB_ROOT}/index.html" ]; then
   ARGS+=("--web-root=${SELKIES_WEB_ROOT}")

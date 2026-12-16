@@ -1,0 +1,70 @@
+# Multi-tenant GPU workstation profile for Kubernetes clusters using NFS PVCs:
+# - Selkies runs in WebSockets mode (udpMuxPort: 0) behind NGINX Ingress (no hostPort conflicts)
+# - Personal home (/home/<user>) and shared Isaac Sim PVCs use NFS (root_squash safe)
+# - Rootless Podman storage (~/.local/share/containers) uses Node-local emptyDir (30Gi)
+#   so Podman overlay never runs on NFS
+
+selkies:
+  mode: websockets
+  udpMuxPort: 0
+
+storage:
+  personalPvc:
+    enabled: true
+    storageClassName: nfs-client
+    accessMode: ReadWriteOnce
+    size: 50Gi
+  sharedIsaacPvc:
+    enabled: true
+    existingClaim: shared-isaac-sim-6-2
+  sharedIsaacAssetsPvc:
+    enabled: true
+    existingClaim: shared-isaac-sim-assets
+
+rootlessDocker:
+  enabled: true
+  mountTun: false
+  ownershipInitContainer:
+    enabled: false
+  storage:
+    type: emptyDir
+    emptyDirSizeLimit: 30Gi
+
+resources:
+  guaranteedQos: true
+  requests:
+    cpu: "4"
+    memory: "16Gi"
+  limits:
+    cpu: "4"
+    memory: "16Gi"
+
+strategy:
+  type: Recreate
+
+limitRange:
+  enabled: true
+
+tenantQuota:
+  enabled: true
+  extendedResources:
+    requests.nvidia.com/mig-1g.24gb.gfx: "2"
+
+networkPolicy:
+  enabled: true
+
+users:
+  alice:
+    user:
+      rosDomainId: 1
+    gpu:
+      enabled: true
+      resourceName: nvidia.com/mig-1g.24gb.gfx
+      count: 1
+  bob:
+    user:
+      rosDomainId: 2
+    gpu:
+      enabled: true
+      resourceName: nvidia.com/mig-1g.24gb.gfx
+      count: 1

@@ -405,4 +405,46 @@ PY
 check_airgap_mig_gfx
 check_strict_unprivileged
 
+check_nfs_multitenant_and_guards() {
+  local val_file="examples/users/values-nfs-multitenant.yaml"
+  local name="nfs-multitenant"
+  local tmp_out
+  tmp_out=$(mktemp)
+  echo "=== Checking profile: $name ==="
+  helm template test-release "$CHART" --namespace "$NS" -f "$val_file" > "$tmp_out"
+
+  for pattern in \
+    "mountPath: /home/alice" \
+    "mountPath: /home/bob" \
+    "mountPath: /home/alice/.local/share/containers" \
+    "mountPath: /home/bob/.local/share/containers" \
+    'value: "websockets"' \
+    "sizeLimit: 30Gi"; do
+    if ! grep -qF "$pattern" "$tmp_out"; then
+      echo "FAIL [$name]: missing expected pattern: $pattern"
+      rm -f "$tmp_out"
+      exit 1
+    fi
+  done
+
+  if grep -qF "hostPort:" "$tmp_out"; then
+    echo "FAIL [$name]: unexpected hostPort in websockets mode"
+    rm -f "$tmp_out"
+    exit 1
+  fi
+  rm -f "$tmp_out"
+  echo "PASS [$name]: /home/<user> paths, emptyDir containers-storage, and 0 hostPort verified"
+
+  echo "=== Checking guard: duplicate selkies.udpMuxPort ==="
+  if helm template test-release "$CHART" --namespace "$NS" \
+    --set users.alice.selkies.udpMuxPort=59000 \
+    --set users.bob.selkies.udpMuxPort=59000 >/dev/null 2>&1; then
+    echo "FAIL [udpMuxPort-guard]: expected helm template to reject duplicate udpMuxPort across users"
+    exit 1
+  fi
+  echo "PASS [udpMuxPort-guard]: duplicate selkies.udpMuxPort rejected"
+}
+
+check_nfs_multitenant_and_guards
+
 echo "All Helm scope checks passed!"

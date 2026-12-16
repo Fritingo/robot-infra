@@ -6,12 +6,22 @@
 {{- else -}}
 {{- $_ := set $users .Values.user.name dict -}}
 {{- end -}}
+{{- $seenMuxPorts := dict -}}
 {{- range $userName := keys $users | sortAlpha }}
 {{- $u := index $users $userName -}}
 {{- $cfg := mergeOverwrite (deepCopy $base) (deepCopy ($u | default dict)) -}}
 {{- if ne (toString ($cfg.enabled | default true)) "false" }}
+{{- $muxPort := int ($cfg.selkies.udpMuxPort | default 0) -}}
+{{- if gt $muxPort 0 }}
+{{- $muxKey := toString $muxPort -}}
+{{- if hasKey $seenMuxPorts $muxKey }}
+{{- fail (printf "Duplicate selkies.udpMuxPort %d across users (%s and %s) will deadlock same-Node hostPort scheduling; set udpMuxPort: 0 with selkies.mode: websockets or assign unique ports." $muxPort (index $seenMuxPorts $muxKey) $userName) -}}
+{{- end }}
+{{- $_ := set $seenMuxPorts $muxKey $userName -}}
+{{- end }}
 {{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
 {{- $fullName := include "robot-infra.userFullname" $ctx -}}
+{{- $userHome := printf "/home/%s" $userName -}}
 {{- $authSecret := include "robot-infra.userAuthSecretName" $ctx -}}
 {{- $strict := ($cfg.security).strictUnprivileged | default false -}}
 {{- $mode := $cfg.ingress.routingMode | default "subdomain" -}}
@@ -84,9 +94,9 @@ spec:
             - sh
             - -c
             - |
-              mkdir -p /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
-              chown 1000:1000 /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
-              chmod 0700 /run/user/1000
+              mkdir -p {{ $userHome }} {{ $userHome }}/.local {{ $userHome }}/.local/share {{ $userHome }}/.local/share/containers /run/user/1000
+              chown 1000:1000 {{ $userHome }} {{ $userHome }}/.local {{ $userHome }}/.local/share {{ $userHome }}/.local/share/containers /run/user/1000 2>/dev/null || true
+              chmod 0700 /run/user/1000 2>/dev/null || true
           securityContext:
             runAsUser: 0
             privileged: false
@@ -107,10 +117,10 @@ spec:
           volumeMounts:
             {{- if $cfg.storage.personalPvc.enabled }}
             - name: personal-data
-              mountPath: /home/ubuntu
+              mountPath: {{ $userHome }}
             {{- end }}
             - name: containers-storage
-              mountPath: /home/ubuntu/.local/share/containers
+              mountPath: {{ $userHome }}/.local/share/containers
             - name: runtime-dir
               mountPath: /run/user/1000
       {{- end }}
@@ -133,6 +143,8 @@ spec:
               value: {{ $cfg.user.timezone | quote }}
             - name: USER_NAME
               value: {{ $userName | quote }}
+            - name: HOME
+              value: {{ $userHome | quote }}
             - name: ROS_DOMAIN_ID
               value: {{ $cfg.user.rosDomainId | quote }}
             - name: SELKIES_BASIC_AUTH_USER
@@ -283,7 +295,7 @@ spec:
             {{- end }}
             {{- if $cfg.storage.personalPvc.enabled }}
             - name: personal-data
-              mountPath: /home/ubuntu
+              mountPath: {{ $userHome }}
             {{- end }}
             {{- if $cfg.storage.sharedIsaacPvc.enabled }}
             - name: shared-isaac
@@ -313,7 +325,7 @@ spec:
             {{- end }}
             {{- if and (not $strict) $cfg.rootlessDocker.enabled }}
             - name: containers-storage
-              mountPath: /home/ubuntu/.local/share/containers
+              mountPath: {{ $userHome }}/.local/share/containers
             - name: runtime-dir
               mountPath: /run/user/1000
             {{- if $cfg.rootlessDocker.mountTun }}

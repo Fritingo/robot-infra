@@ -4,4 +4,7 @@ set -euo pipefail
 export WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 export WEBKIT_DISABLE_DMABUF_RENDERER=1
 
+if [ -x /usr/bin/epiphany.real ]; then
+  exec /usr/bin/epiphany.real "$@"
+fi
 exec /usr/bin/epiphany "$@"

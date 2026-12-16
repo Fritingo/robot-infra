@@ -14,7 +14,7 @@ image:
 
 selkies:
   port: 8080
-  mode: webrtc
+  mode: websockets
   udpMuxPort: 0
   publicIpOverride: ""
   wayland: false

@@ -311,11 +311,11 @@ fi
 # 5. Ownership checks (UID 1000, NOT root)
 OWNERSHIP_DIRS=(
   "${HOME}"
-  "/home/ubuntu/.local"
+  "${HOME}/.local"
   "/run/user/$(id -u)"
 )
 if [[ "$STRICT_UNPRIVILEGED" -eq 0 ]] && [[ "$NO_ROOTLESS" -eq 0 ]]; then
-  OWNERSHIP_DIRS+=("/home/ubuntu/.local/share/containers")
+  OWNERSHIP_DIRS+=("${HOME}/.local/share/containers")
 fi
 for dir in "${OWNERSHIP_DIRS[@]}"; do
   if [[ -e "$dir" ]]; then

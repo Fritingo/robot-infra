@@ -102,6 +102,9 @@ security:
 
 ### 3.10 Air-Gap `airgap.registries` ConfigMap 與 `robot-skill` ROX PVC 安全模型
 - **Air-Gap `airgap.registries` ConfigMap**：在離線（Air-Gap）叢集中，搭配 `networkPolicy.allowPublicEgress: false` 阻斷對外 443/80 連線後，透過 `airgap.registries` ConfigMap 掛載內部容器映像檔倉庫（Registry）設定，僅允許透過 `networkPolicy.allowRegistryCidrs` 存取受信任的私有 Registry。
+- **無 `subuid/subgid`（單一 UID Rootless 模式）說明**：
+  - 本映像檔刻意維持 `/etc/subuid` 與 `/etc/subgid` 為空，搭配 `storage.conf` 的 `ignore_chown_errors = "true"` 與 `mig-podman` 自動注入 `--user 0:0`。
+  - 實測於非特權 K8s Pod（`/proc` 遮罩）內，即使為 `newuidmap` 設定 `CAP_SETUID`/`CAP_SETGID`，多 UID 映射仍會因缺少 `CAP_SYS_ADMIN` 而回傳 `Operation not permitted`。維持單一 UID 模式可徹底避免授予 `CAP_SYS_ADMIN`，確保多租戶容器隔離安全。
 - **`robot-skill` ROX PVC 安全模型**：共享技能套件儲存區（`robot-skill`）採用 `ReadOnlyMany`（`ROX`）PVC 掛載至各使用者 Pod（`readOnly: true`），確保開發者 Pod 僅能讀取已驗證的技能資源，無法竄改或寫入共享磁碟區，防止跨租戶供應鏈污染。
 
 ---

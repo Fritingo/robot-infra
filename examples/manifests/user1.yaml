@@ -39,6 +39,8 @@ spec:
   resources:
     requests:
       storage: 100Gi
+# WARNING: The containers RWO PVC MUST use Block storage (e.g., local-path, Ceph RBD, EBS, PD) and NOT NFS,
+# because rootless Podman overlayfs/fuse-overlayfs requires native block filesystem semantics.
 ---
 # Source: robot-infra/templates/pvc.yaml
 apiVersion: v1
@@ -100,6 +102,14 @@ spec:
     - name: ssh-ws
       port: 2223
       targetPort: ssh-ws
+      protocol: TCP
+    - name: isaac-api
+      port: 8226
+      targetPort: isaac-api
+      protocol: TCP
+    - name: blender-mcp
+      port: 9876
+      targetPort: blender-mcp
       protocol: TCP
 ---
 # Source: robot-infra/templates/deployment.yaml
@@ -163,6 +173,8 @@ spec:
               value: "UTC"
             - name: USER_NAME
               value: "user1"
+            - name: HOME
+              value: "/home/user1"
             - name: ROS_DOMAIN_ID
               value: "1"
             - name: SELKIES_BASIC_AUTH_USER
@@ -183,7 +195,7 @@ spec:
             - name: SELKIES_PORT
               value: "8080"
             - name: SELKIES_MODE
-              value: "webrtc"
+              value: "websockets"
             - name: SELKIES_WEBRTC_UDP_MUX_PORT
               value: "0"
             - name: SELKIES_WAYLAND
@@ -230,6 +242,12 @@ spec:
             - name: ssh-ws
               containerPort: 2223
               protocol: TCP
+            - name: isaac-api
+              containerPort: 8226
+              protocol: TCP
+            - name: blender-mcp
+              containerPort: 9876
+              protocol: TCP
           livenessProbe:
             httpGet:
               path: /api/health
@@ -254,22 +272,25 @@ spec:
           volumeMounts:
             - name: dshm
               mountPath: /dev/shm
+            - name: tmp-dir
+              mountPath: /tmp
             - name: personal-data
-              mountPath: /home/ubuntu
+              mountPath: /home/user1
             - name: shared-isaac
               mountPath: /opt/isaac-sim
               readOnly: true
             - name: containers-storage
-              mountPath: /home/ubuntu/.local/share/containers
+              mountPath: /home/user1/.local/share/containers
             - name: runtime-dir
               mountPath: /run/user/1000
-            - name: dev-tun
-              mountPath: /dev/net/tun
       volumes:
         - name: dshm
           emptyDir:
             medium: Memory
             sizeLimit: 8Gi
+        - name: tmp-dir
+          emptyDir:
+            sizeLimit: 4Gi
         - name: personal-data
           persistentVolumeClaim:
             claimName: robot-infra-user1-personal
@@ -283,10 +304,6 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Gi
-        - name: dev-tun
-          hostPath:
-            path: /dev/net/tun
-            type: CharDevice
 ---
 # Source: robot-infra/templates/ingress.yaml
 apiVersion: networking.k8s.io/v1
@@ -304,10 +321,12 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: 4g
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
     nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: robot-infra-user1
 spec:
   rules:
     - host: "user1.robot.local"

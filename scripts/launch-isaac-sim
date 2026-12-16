@@ -102,7 +102,7 @@ mkdir -p \
 
 if [[ ! -w "$ISAAC_USER_ROOT" ]]; then
   echo "[ERROR] 個人快取根目錄無法寫入：${ISAAC_USER_ROOT}" >&2
-  echo "        請確認個人 PVC (/home/ubuntu) 的 fsGroup 與權限設定。" >&2
+  echo "        請確認個人 PVC (${USER_HOME}) 的 fsGroup 與權限設定。" >&2
   exit 1
 fi
 
@@ -299,7 +299,7 @@ fi
 
 if [[ "${ISAAC_DRY_RUN:-0}" == "1" ]]; then
   echo "=== [launch-isaac-sim dry-run] ==="
-  env | grep -E '^(ISAAC|OMNI_|ACCEPT_EULA|__GL_SHADER|CUDA_CACHE|WARP_CACHE|PYTHONPYCACHE|XDG_|VK_|ROS_|RMW_|ZENOH_|FASTRTPS_|AMENT_|LD_LIBRARY_PATH|LD_PRELOAD|DISPLAY)' | sort
+  env | grep -E '^(ISAAC|OMNI_|ACCEPT_EULA|__GL_SHADER|CUDA_CACHE|WARP_CACHE|PYTHONPYCACHE|XDG_|VK_|ROS_|RMW_|FASTRTPS_|AMENT_|LD_LIBRARY_PATH|LD_PRELOAD|DISPLAY)' | sort
   echo "--- Command ---"
   printf '%q ' "${CMD[@]}"
   printf '\n'

@@ -1,10 +1,14 @@
 # ROS 2 FastDDS 與 Rootless Docker 指南
 
-## 1. ROS 2 預設 FastDDS 配置
+## 1. ROS 2 預設 FastDDS 配置（單 Pod 本機通訊，無跨 Pod）
 
-本環境採用 **ROS 2 Jazzy**，預設 RMW 為 `rmw_fastrtps_cpp`，並搭配 `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` 與 `/etc/ros/fastdds-localhost.xml`（設定 `interfaceWhiteList: 127.0.0.1`、`useBuiltinTransports=false`）限制為 `127.0.0.1` UDPv4 本機通訊，避免 ROS 2 Jazzy 跨 Pod 與 Rootless Podman 的 `/dev/shm` 邊界強制使用 SHM，無需額外啟動 Zenoh 路由器即可穩定運作。
+本環境採用 **ROS 2 Jazzy**，預設 RMW 為 `rmw_fastrtps_cpp`（僅限單一 Pod 內通訊，不跨 Pod），並搭配 `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` 與 `/etc/ros/fastdds-localhost.xml`（設定 `interfaceWhiteList: 127.0.0.1`、`useBuiltinTransports=false` 與 `16MB` UDPv4 socket buffer），確保 Outer Pod 與 Rootless Podman 在各自隔離的 `/dev/shm` 下穩定互通，同時避免同 Node 多租戶干擾實體網卡與 CNI。
 
-- **多用戶隔離**：透過 `user.rosDomainId` 為不同用戶指定獨立的 `ROS_DOMAIN_ID`（預設 `0`）。
+- **多用戶隔離**：透過 `user.rosDomainId` 為不同用戶指定獨立的 `ROS_DOMAIN_ID`（建議 `0..101`，避免落入 Linux ephemeral port 範圍）。
+- **高頻影像 / 複雜系統優化（Opt-in SHM）**：
+  - 若同 Pod 內需執行 Isaac Sim 多相機 + MoveIt 2 + Nav2 等高頻大頻寬系統，可設定 `ROS_FASTDDS_PROFILE=shm` 切換至 `/etc/ros/fastdds-shm.xml`（啟用 64MB Zero-Copy `SHM` + `127.0.0.1` UDPv4）；若同時需與 Rootless Podman 互通，請於 `docker run` 加上 `MIG_PODMAN_SHARE_IPC=1`。
+  - 單一 Pod 同 `ROS_DOMAIN_ID` 下 FastDDS Participant 上限約 120 個；複雜系統建議使用 **ROS 2 Composable Nodes** 共用單一 Participant。
+  - 若使用 `docker compose` 啟動 ROS 2 服務，請於 `compose.yaml` 手動掛載 `/etc/ros/fastdds-localhost.xml:/etc/ros/fastdds-localhost.xml:ro` 並設定 `network_mode: host`、`FASTRTPS_DEFAULT_PROFILES_FILE` 與 `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET`。
 - **驗證本機通訊**：
   ```bash
   ros2 topic list

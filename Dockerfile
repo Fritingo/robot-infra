@@ -250,7 +250,8 @@ RUN : > /etc/subuid && : > /etc/subgid && chmod 0644 /etc/subuid /etc/subgid
 # ==============================================================================
 RUN mkdir -p /etc/ros
 COPY config/fastdds-localhost.xml /etc/ros/fastdds-localhost.xml
-RUN chmod 0644 /etc/ros/fastdds-localhost.xml
+COPY config/fastdds-shm.xml /etc/ros/fastdds-shm.xml
+RUN chmod 0644 /etc/ros/fastdds-localhost.xml /etc/ros/fastdds-shm.xml
 
 RUN mkdir -p /etc/vulkan/icd.d /etc/vulkan/implicit_layer.d /usr/share/glvnd/egl_vendor.d
 COPY config/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json
@@ -309,6 +310,17 @@ RUN mkdir -p /usr/local/share/applications \
       'MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;' \
       > /usr/local/share/applications/browser.desktop \
     && chmod 0644 /usr/local/share/applications/browser.desktop \
+    && cp /usr/local/share/applications/browser.desktop /usr/share/applications/browser.desktop \
+    && if [ -x /usr/bin/epiphany ] && [ ! -x /usr/bin/epiphany.real ]; then \
+         mv /usr/bin/epiphany /usr/bin/epiphany.real; \
+         ln -snf /usr/local/bin/browser /usr/bin/epiphany; \
+       fi \
+    && if [ -f /usr/share/applications/org.gnome.Epiphany.desktop ]; then \
+         sed -i 's|^Exec=.*|Exec=/usr/local/bin/browser %U|g; s|^Name=Web$|Name=Web Browser (Epiphany)|; /^DBusActivatable=/d' /usr/share/applications/org.gnome.Epiphany.desktop; \
+       fi \
+    && if [ -f /usr/share/xfce4/helpers/epiphany.desktop ]; then \
+         sed -i 's|^X-XFCE-Binaries=.*|X-XFCE-Binaries=/usr/local/bin/browser;epiphany;org.gnome.Epiphany;|' /usr/share/xfce4/helpers/epiphany.desktop; \
+       fi \
     && ln -snf /usr/local/bin/browser /usr/local/bin/epiphany \
     && if [ -f /etc/xdg/xfce4/helpers.rc ] && grep -q '^WebBrowser=' /etc/xdg/xfce4/helpers.rc; then \
          sed -i 's/^WebBrowser=.*/WebBrowser=epiphany/' /etc/xdg/xfce4/helpers.rc; \
@@ -406,7 +418,7 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=all \
     SELKIES_SESSION=auto \
     SELKIES_PORT=8080 \
-    SELKIES_MODE=webrtc \
+    SELKIES_MODE=websockets \
     SELKIES_ENABLE_DUAL_MODE=true \
     SELKIES_ENABLE_HTTPS=false \
     SELKIES_ENABLE_BASIC_AUTH=true \

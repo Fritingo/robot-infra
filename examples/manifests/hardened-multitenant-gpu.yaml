@@ -179,6 +179,8 @@ spec:
   resources:
     requests:
       storage: 30Gi
+# WARNING: The containers RWO PVC MUST use Block storage (e.g., local-path, Ceph RBD, EBS, PD) and NOT NFS,
+# because rootless Podman overlayfs/fuse-overlayfs requires native block filesystem semantics.
 ---
 # Source: robot-infra/templates/pvc.yaml
 apiVersion: v1
@@ -225,6 +227,8 @@ spec:
   resources:
     requests:
       storage: 30Gi
+# WARNING: The containers RWO PVC MUST use Block storage (e.g., local-path, Ceph RBD, EBS, PD) and NOT NFS,
+# because rootless Podman overlayfs/fuse-overlayfs requires native block filesystem semantics.
 ---
 # Source: robot-infra/templates/pvc.yaml
 apiVersion: v1
@@ -286,6 +290,14 @@ spec:
     - name: ssh-ws
       port: 2223
       targetPort: ssh-ws
+      protocol: TCP
+    - name: isaac-api
+      port: 8226
+      targetPort: isaac-api
+      protocol: TCP
+    - name: blender-mcp
+      port: 9876
+      targetPort: blender-mcp
       protocol: TCP---
 apiVersion: v1
 kind: Service
@@ -323,6 +335,14 @@ spec:
     - name: ssh-ws
       port: 2223
       targetPort: ssh-ws
+      protocol: TCP
+    - name: isaac-api
+      port: 8226
+      targetPort: isaac-api
+      protocol: TCP
+    - name: blender-mcp
+      port: 9876
+      targetPort: blender-mcp
       protocol: TCP
 ---
 # Source: robot-infra/templates/deployment.yaml
@@ -371,9 +391,9 @@ spec:
             - sh
             - -c
             - |
-              mkdir -p /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
-              chown 1000:1000 /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
-              chmod 0700 /run/user/1000
+              mkdir -p /home/alice /home/alice/.local /home/alice/.local/share /home/alice/.local/share/containers /run/user/1000
+              chown 1000:1000 /home/alice /home/alice/.local /home/alice/.local/share /home/alice/.local/share/containers /run/user/1000 2>/dev/null || true
+              chmod 0700 /run/user/1000 2>/dev/null || true
           securityContext:
             runAsUser: 0
             privileged: false
@@ -384,11 +404,18 @@ spec:
               add:
                 - CHOWN
                 - FOWNER
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "100m"
+              memory: "128Mi"
           volumeMounts:
             - name: personal-data
-              mountPath: /home/ubuntu
+              mountPath: /home/alice
             - name: containers-storage
-              mountPath: /home/ubuntu/.local/share/containers
+              mountPath: /home/alice/.local/share/containers
             - name: runtime-dir
               mountPath: /run/user/1000
       containers:
@@ -413,6 +440,8 @@ spec:
               value: "UTC"
             - name: USER_NAME
               value: "alice"
+            - name: HOME
+              value: "/home/alice"
             - name: ROS_DOMAIN_ID
               value: "1"
             - name: SELKIES_BASIC_AUTH_USER
@@ -433,7 +462,7 @@ spec:
             - name: SELKIES_PORT
               value: "8080"
             - name: SELKIES_MODE
-              value: "webrtc"
+              value: "websockets"
             - name: SELKIES_WEBRTC_UDP_MUX_PORT
               value: "0"
             - name: SELKIES_WAYLAND
@@ -480,6 +509,12 @@ spec:
             - name: ssh-ws
               containerPort: 2223
               protocol: TCP
+            - name: isaac-api
+              containerPort: 8226
+              protocol: TCP
+            - name: blender-mcp
+              containerPort: 9876
+              protocol: TCP
           livenessProbe:
             httpGet:
               path: /api/health
@@ -504,19 +539,22 @@ spec:
           volumeMounts:
             - name: dshm
               mountPath: /dev/shm
+            - name: tmp-dir
+              mountPath: /tmp
             - name: personal-data
-              mountPath: /home/ubuntu
+              mountPath: /home/alice
             - name: containers-storage
-              mountPath: /home/ubuntu/.local/share/containers
+              mountPath: /home/alice/.local/share/containers
             - name: runtime-dir
               mountPath: /run/user/1000
-            - name: dev-tun
-              mountPath: /dev/net/tun
       volumes:
         - name: dshm
           emptyDir:
             medium: Memory
             sizeLimit: 8Gi
+        - name: tmp-dir
+          emptyDir:
+            sizeLimit: 4Gi
         - name: personal-data
           persistentVolumeClaim:
             claimName: robot-infra-alice-personal
@@ -526,11 +564,7 @@ spec:
         - name: runtime-dir
           emptyDir:
             medium: Memory
-            sizeLimit: 1Gi
-        - name: dev-tun
-          hostPath:
-            path: /dev/net/tun
-            type: CharDevice---
+            sizeLimit: 1Gi---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -576,9 +610,9 @@ spec:
             - sh
             - -c
             - |
-              mkdir -p /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
-              chown 1000:1000 /home/ubuntu /home/ubuntu/.local /home/ubuntu/.local/share /home/ubuntu/.local/share/containers /run/user/1000
-              chmod 0700 /run/user/1000
+              mkdir -p /home/bob /home/bob/.local /home/bob/.local/share /home/bob/.local/share/containers /run/user/1000
+              chown 1000:1000 /home/bob /home/bob/.local /home/bob/.local/share /home/bob/.local/share/containers /run/user/1000 2>/dev/null || true
+              chmod 0700 /run/user/1000 2>/dev/null || true
           securityContext:
             runAsUser: 0
             privileged: false
@@ -589,11 +623,18 @@ spec:
               add:
                 - CHOWN
                 - FOWNER
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "100m"
+              memory: "128Mi"
           volumeMounts:
             - name: personal-data
-              mountPath: /home/ubuntu
+              mountPath: /home/bob
             - name: containers-storage
-              mountPath: /home/ubuntu/.local/share/containers
+              mountPath: /home/bob/.local/share/containers
             - name: runtime-dir
               mountPath: /run/user/1000
       containers:
@@ -618,6 +659,8 @@ spec:
               value: "UTC"
             - name: USER_NAME
               value: "bob"
+            - name: HOME
+              value: "/home/bob"
             - name: ROS_DOMAIN_ID
               value: "2"
             - name: SELKIES_BASIC_AUTH_USER
@@ -638,7 +681,7 @@ spec:
             - name: SELKIES_PORT
               value: "8080"
             - name: SELKIES_MODE
-              value: "webrtc"
+              value: "websockets"
             - name: SELKIES_WEBRTC_UDP_MUX_PORT
               value: "0"
             - name: SELKIES_WAYLAND
@@ -685,6 +728,12 @@ spec:
             - name: ssh-ws
               containerPort: 2223
               protocol: TCP
+            - name: isaac-api
+              containerPort: 8226
+              protocol: TCP
+            - name: blender-mcp
+              containerPort: 9876
+              protocol: TCP
           livenessProbe:
             httpGet:
               path: /api/health
@@ -709,19 +758,22 @@ spec:
           volumeMounts:
             - name: dshm
               mountPath: /dev/shm
+            - name: tmp-dir
+              mountPath: /tmp
             - name: personal-data
-              mountPath: /home/ubuntu
+              mountPath: /home/bob
             - name: containers-storage
-              mountPath: /home/ubuntu/.local/share/containers
+              mountPath: /home/bob/.local/share/containers
             - name: runtime-dir
               mountPath: /run/user/1000
-            - name: dev-tun
-              mountPath: /dev/net/tun
       volumes:
         - name: dshm
           emptyDir:
             medium: Memory
             sizeLimit: 8Gi
+        - name: tmp-dir
+          emptyDir:
+            sizeLimit: 4Gi
         - name: personal-data
           persistentVolumeClaim:
             claimName: robot-infra-bob-personal
@@ -732,10 +784,6 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 1Gi
-        - name: dev-tun
-          hostPath:
-            path: /dev/net/tun
-            type: CharDevice
 ---
 # Source: robot-infra/templates/ingress.yaml
 apiVersion: networking.k8s.io/v1
@@ -753,10 +801,12 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: 4g
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
     nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: robot-infra-alice
 spec:
   rules:
     - host: "alice.robot.local"
@@ -798,10 +848,12 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: 4g
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
     nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/websocket-services: robot-infra-bob
 spec:
   rules:
     - host: "bob.robot.local"

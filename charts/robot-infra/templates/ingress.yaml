@@ -19,12 +19,14 @@
 {{- $host = $cfg.ingress.host | default $cfg.ingress.baseDomain -}}
 {{- end -}}
 {{- $defaultAnnotations := dict
+  "nginx.ingress.kubernetes.io/proxy-connect-timeout" "30"
   "nginx.ingress.kubernetes.io/proxy-read-timeout" "3600"
   "nginx.ingress.kubernetes.io/proxy-send-timeout" "3600"
   "nginx.ingress.kubernetes.io/proxy-http-version" "1.1"
   "nginx.ingress.kubernetes.io/proxy-buffering" "off"
   "nginx.ingress.kubernetes.io/proxy-request-buffering" "off"
   "nginx.ingress.kubernetes.io/proxy-body-size" ($cfg.ingress.proxyBodySize | default "4g")
+  "nginx.ingress.kubernetes.io/websocket-services" $fullName
 -}}
 {{- $annotations := mergeOverwrite $defaultAnnotations (deepCopy ($cfg.ingress.annotations | default dict)) -}}
 ---
