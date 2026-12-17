@@ -43,5 +43,13 @@ if [ -z "${CONTAINERS_STORAGE_CONF:-}" ]; then
   unset _sdir _fstype
 fi
 
+if [ ! -c /dev/net/tun ] && [ -z "${CONTAINERS_CONF_OVERRIDE:-}" ]; then
+  _hostnet_conf="${PODMAN_RUN_DIR}/containers-hostnet.conf"
+  printf '[containers]\nnetns = "host"\n' > "${_hostnet_conf}"
+  export CONTAINERS_CONF_OVERRIDE="${_hostnet_conf}"
+  echo "[start-podman-service] /dev/net/tun unavailable; setting CONTAINERS_CONF_OVERRIDE=${_hostnet_conf} (netns=host)." >&2
+  unset _hostnet_conf
+fi
+
 export XDG_RUNTIME_DIR="${PODMAN_RUN_DIR}"
 exec /usr/bin/podman "${PODMAN_GLOBAL_ARGS[@]}" system service --time=0 "unix://${SOCK_PATH}"

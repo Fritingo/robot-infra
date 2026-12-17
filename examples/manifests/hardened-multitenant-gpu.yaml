@@ -6,7 +6,7 @@ metadata:
   name: robot-infra
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -69,7 +69,7 @@ metadata:
   name: robot-infra-quota
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -95,7 +95,7 @@ metadata:
   name: robot-infra-limits
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -128,7 +128,7 @@ metadata:
   name: robot-infra-alice-auth
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -136,7 +136,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
 type: Opaque
 stringData:
-  username: "developer"
+  username: "alice"
   password: "changeme"
 ---
 # Source: robot-infra/templates/secret.yaml
@@ -146,7 +146,7 @@ metadata:
   name: robot-infra-bob-auth
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -154,7 +154,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
 type: Opaque
 stringData:
-  username: "developer"
+  username: "bob"
   password: "changeme"
 ---
 # Source: robot-infra/templates/pvc.yaml
@@ -164,7 +164,7 @@ metadata:
   name: robot-infra-alice-personal
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -189,7 +189,7 @@ metadata:
   name: robot-infra-alice-containers
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -212,7 +212,7 @@ metadata:
   name: robot-infra-bob-personal
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -237,7 +237,7 @@ metadata:
   name: robot-infra-bob-containers
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -260,7 +260,7 @@ metadata:
   name: robot-infra-alice
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -269,6 +269,8 @@ metadata:
 spec:
   type: ClusterIP
   selector:
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
   ports:
     - name: selkies
@@ -298,14 +300,16 @@ spec:
     - name: blender-mcp
       port: 9876
       targetPort: blender-mcp
-      protocol: TCP---
+      protocol: TCP
+---
+# Source: robot-infra/templates/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
   name: robot-infra-bob
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -314,6 +318,8 @@ metadata:
 spec:
   type: ClusterIP
   selector:
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
   ports:
     - name: selkies
@@ -352,7 +358,7 @@ metadata:
   name: robot-infra-alice
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -564,14 +570,16 @@ spec:
         - name: runtime-dir
           emptyDir:
             medium: Memory
-            sizeLimit: 1Gi---
+            sizeLimit: 1Gi
+---
+# Source: robot-infra/templates/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: robot-infra-bob
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -792,7 +800,7 @@ metadata:
   name: robot-infra-alice
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -832,14 +840,16 @@ spec:
               service:
                 name: robot-infra-alice
                 port:
-                  number: 8080---
+                  number: 8080
+---
+# Source: robot-infra/templates/ingress.yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: robot-infra-bob
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"

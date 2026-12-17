@@ -54,6 +54,9 @@ shift
 
 if [[ "$SUBCMD" == "compose" ]]; then
   export DOCKER_HOST="${DOCKER_HOST:-unix:///run/user/$(id -u)/podman.sock}"
+  if [[ ! -c /dev/net/tun ]]; then
+    echo "[mig-podman] Note: /dev/net/tun is unavailable; bridge networking is disabled. If compose fails on network creation, use 'network_mode: host' or ensure podman service has netns=host." >&2
+  fi
   if [[ -x /usr/local/bin/docker-compose ]]; then
     exec /usr/local/bin/docker-compose "$@"
   fi
@@ -63,7 +66,13 @@ fi
 RESOLVED_XAUTH="${XAUTHORITY:-}"
 if [[ -z "$RESOLVED_XAUTH" ]]; then
   _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
-  for _xauth_candidate in "${_xdg_dir}/Xauthority" "${_xdg_dir}"/selkies-*/Xauthority /tmp/selkies-*/Xauthority; do
+  for _xauth_candidate in \
+    "${_xdg_dir}/Xauthority" \
+    "${_xdg_dir}"/selkies-*/Xauthority \
+    "${_xdg_dir}"/selkies-session-*/Xauthority \
+    /tmp/runtime-ubuntu/selkies-session-*/Xauthority \
+    "${_xdg_dir}"/.mutter-Xwaylandauth.* \
+    /tmp/selkies-*/Xauthority; do
     [[ -f "$_xauth_candidate" ]] && { RESOLVED_XAUTH="$_xauth_candidate"; break; }
   done
   unset _xdg_dir _xauth_candidate
@@ -207,7 +216,15 @@ if [[ "${MIG_PODMAN_NO_GPU:-0}" != "1" ]]; then
     [[ -c "$dev" ]] && INJECT_ARGS+=(--device "${dev}:${dev}")
   done
 
-  LIB_DIR="/usr/lib/x86_64-linux-gnu"
+  _multiarch="$(dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null || true)"
+  if [[ -z "$_multiarch" ]]; then
+    case "$(uname -m)" in
+      aarch64|arm64) _multiarch="aarch64-linux-gnu" ;;
+      *) _multiarch="x86_64-linux-gnu" ;;
+    esac
+  fi
+  LIB_DIR="/usr/lib/${_multiarch}"
+  unset _multiarch
   if [[ -d "$LIB_DIR" ]]; then
     for lib in "$LIB_DIR"/libcuda.so* "$LIB_DIR"/libnvidia-*.so* "$LIB_DIR"/libnvcuvid.so* \
                "$LIB_DIR"/libnvoptix.so* "$LIB_DIR"/libEGL_nvidia.so* "$LIB_DIR"/libGLX_nvidia.so* \
@@ -241,10 +258,15 @@ if [[ "${MIG_PODMAN_NO_X11:-0}" != "1" ]]; then
   if [[ -n "$RESOLVED_DISPLAY" ]]; then
     INJECT_ARGS+=(-e "DISPLAY=${RESOLVED_DISPLAY}")
     [[ -d /tmp/.X11-unix ]] && INJECT_ARGS+=(-v "/tmp/.X11-unix:/tmp/.X11-unix:rw")
-    RESOLVED_XAUTH="${XAUTHORITY:-}"
     if [[ -z "$RESOLVED_XAUTH" ]]; then
       _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
-      for _xauth_candidate in "${_xdg_dir}/Xauthority" "${_xdg_dir}"/selkies-*/Xauthority /tmp/selkies-*/Xauthority; do
+      for _xauth_candidate in \
+    "${_xdg_dir}/Xauthority" \
+    "${_xdg_dir}"/selkies-*/Xauthority \
+    "${_xdg_dir}"/selkies-session-*/Xauthority \
+    /tmp/runtime-ubuntu/selkies-session-*/Xauthority \
+    "${_xdg_dir}"/.mutter-Xwaylandauth.* \
+    /tmp/selkies-*/Xauthority; do
         [[ -f "$_xauth_candidate" ]] && { RESOLVED_XAUTH="$_xauth_candidate"; break; }
       done
       unset _xdg_dir _xauth_candidate

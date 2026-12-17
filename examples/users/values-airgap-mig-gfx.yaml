@@ -36,6 +36,8 @@ strategy:
 
 sshHostKeys:
   enabled: true
+  # Reference a pre-created Secret so no private keys are generated into Git-tracked manifests
+  existingSecret: "robot-infra-ssh-hostkeys"
 
 robotSkill:
   mode: roxPvc

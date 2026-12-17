@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # Robotics & ROS 2 Jazzy environment setup
 
+if [ "${ROS_FASTDDS_PROFILE:-localhost}" = "shm" ] && [ -f /etc/ros/fastdds-shm.xml ]; then
+    if [ -z "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" ] || [ "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" = "/etc/ros/fastdds-localhost.xml" ]; then
+        export FASTRTPS_DEFAULT_PROFILES_FILE="/etc/ros/fastdds-shm.xml"
+    fi
+    if [ -z "${FASTDDS_DEFAULT_PROFILES_FILE:-}" ] || [ "${FASTDDS_DEFAULT_PROFILES_FILE:-}" = "/etc/ros/fastdds-localhost.xml" ]; then
+        export FASTDDS_DEFAULT_PROFILES_FILE="/etc/ros/fastdds-shm.xml"
+    fi
+fi
+
 if [ -n "${_ROBOTICS_ENV_LOADED:-}" ] && [ -n "${AMENT_PREFIX_PATH:-}" ]; then
     return 0 2>/dev/null || exit 0
 fi
@@ -19,13 +28,16 @@ export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 # set ROS_FASTDDS_PROFILE=shm to opt into fastdds-shm.xml (SHM + 127.0.0.1 UDPv4) for heavy same-Pod streams.
 export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-SUBNET}"
 if [ "${ROS_FASTDDS_PROFILE:-localhost}" = "shm" ] && [ -f /etc/ros/fastdds-shm.xml ]; then
-    _default_fastdds_xml="/etc/ros/fastdds-shm.xml"
+    if [ -z "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" ] || [ "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" = "/etc/ros/fastdds-localhost.xml" ]; then
+        export FASTRTPS_DEFAULT_PROFILES_FILE="/etc/ros/fastdds-shm.xml"
+    fi
+    if [ -z "${FASTDDS_DEFAULT_PROFILES_FILE:-}" ] || [ "${FASTDDS_DEFAULT_PROFILES_FILE:-}" = "/etc/ros/fastdds-localhost.xml" ]; then
+        export FASTDDS_DEFAULT_PROFILES_FILE="/etc/ros/fastdds-shm.xml"
+    fi
 else
-    _default_fastdds_xml="/etc/ros/fastdds-localhost.xml"
+    export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds-localhost.xml}"
+    export FASTDDS_DEFAULT_PROFILES_FILE="${FASTDDS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds-localhost.xml}"
 fi
-export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-${_default_fastdds_xml}}"
-export FASTDDS_DEFAULT_PROFILES_FILE="${FASTDDS_DEFAULT_PROFILES_FILE:-${_default_fastdds_xml}}"
-unset _default_fastdds_xml
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-4}"
 export MAKEFLAGS="${MAKEFLAGS:--j4}"
 

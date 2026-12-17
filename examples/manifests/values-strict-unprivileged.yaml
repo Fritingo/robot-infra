@@ -6,7 +6,7 @@ metadata:
   name: robot-infra
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -53,7 +53,7 @@ metadata:
   name: robot-infra-quota
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -78,7 +78,7 @@ metadata:
   name: robot-infra-limits
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -104,24 +104,6 @@ spec:
       max:
         storage: "200Gi"
 ---
-# Source: robot-infra/templates/secret-ssh-hostkeys.yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: robot-infra-developer-ssh-hostkeys
-  namespace: robot-dev
-  labels:
-    helm.sh/chart: robot-infra-2.0.0
-    app.kubernetes.io/name: robot-infra
-    app.kubernetes.io/instance: robot-infra
-    app.kubernetes.io/user: "developer"
-    app.kubernetes.io/version: "minimal"
-    app.kubernetes.io/managed-by: Helm
-type: Opaque
-data:
-  ssh_host_ed25519_key: "LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSVBLdVR6RjA0SEs5cmFEd3pCZWMwU3VKQXFpMHBrMGJCbVBNY01SazNjZGhvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFYVY5Qzk5RVZPWXNFZ3UzMjVnSG9KamhwaHBGdjRGTjJqdEFGSm9IU01ucmEvV09IOG1HZgpxNjNRZUcxZ1ZzOFd2Mlg3ZnBFb1hJZkVvdzhhS1ArSFVRPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo="
-  ssh_host_rsa_key: "LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQpNSUlKS0FJQkFBS0NBZ0VBeDZzSWpWWVp5ZTRlYUcrWGJYRVZiQ0FwZGxIQ1B4QWZIWUJ6NnNWbmREN3JWUkRQCjhFZWtXYlF3c2RCQzJtVkRPa2g1L21TWjRCaEpMSXp3S2VXLzhlSjk2M2dvUGZHRWorQmFDb1VNZ0s1cnNyZmYKT1U1SWRwVWlpZS9tbHFJVlVHNDMzRzI3Nm5xZVVGQjhXalFLRkltREN3UytkQkFWOEdFOG9zQW1mVHJCaTFKTwpDbmdTVXpiSVc4eGNpS1NpZzFEWVpSSkVvSmZyblF0Wnp2TnFxalNoT2NZaVFCWHhzc0dMdHZNNkVDQm13cHNICkRWZnNtQTBmVmxwNzU2QWI2SDB0UE1vWVMzbUxZTGpoTS8zQ21nM0RDN0FwTlZUaGlLTkRSdGVxTjUwWHNwM3kKajMyZUZYS3lMSEVoV1dYc2ZGRlNSdnJsTVZ2a0c5dnpPT2F0MWVMREtqT2xKQ2pCdHl1alY5UjEyZml5VEpnTAovTkRnS0FpVklXYVZWaWM3UmsvNURnYU9hNUZ2c3dSVUhlNVN6TzEvOGlCTmlTUDREYm93Vm1vZmozMTZXWmRMClk3RmZLR1hXcTVETHpzOExZR0lhUmNEejdVVHlvc1N5Q1pueGJjd0RpakkwVnZVSWF6L2M0L1VXWVZ0VkZsQ2YKTTBZalRqRVdOa3JreFZLUXNBMVpkVkMyVWFqY3d0dkNUbzBPdFRUc1JNRXArOXpBYStvRld3bW1PTWF3UDErRApQZms5ejVWSno3YmhnVzJySmhRNzFBSnlKS1c5L1RrQUE0czc1dEN5TFJIVTZGUUhleVpoZjVaYUFNNFJhYkNqCmF4OVdkRXY2Ulg0em4zWkZNbGVydituTXdGYTZQeEt0a2Z2QkRHY3M1ejJxMldJQ2lqSFhHUWw3blZrQ0F3RUEKQVFLQ0FnQUJJVnU4Q1JlK1IrWE9LNHVNNkEzNS9iaWVYZG9lcDBXMTBndFY4ZVlqQjFRbnVCK2xPWktabTJhSApLeW1sdU5zSGttOTJYRFZ1eWxSbnR5aUk1QzhRL0hwQUFmOGdVcVN3ZDlHcXE1UWxpbGM3dk1TN3UxQzNzeUp0CjYzaS9zNDB4Vmw1a2xnNXhSbDV0RC9lVVB5VXJkcGZTVVNXTzNLUnpKdW5EOWhpQnJ2cDNnbkRFcUdkYUp6NDkKSHN3TFRmdEppUVNnbGRqam05aU9uQWpYSGhPbGdRVEVvZldCclY0ZjUrNlZpNHp4bUcxY2Zxb3NqaW5kdG4xTgo3TmMwdVhoTytaNXU4S253aTNDWmpKSmh5L2IxRGt6alhRenVxMXRYZmEwYzBvMjVJTitJZUZKdU00VFlsRHlqCitjUDVrSlVsSXdTM09DWmlBQ1lyYmpSVFJ5TUd4MkNkQTkxb01aQVJKUlFDVThEeTN3VmwvV1JtYXZ1ZW5URFUKZW1FUzNpa0ErNWpENHg2OCttR0lMcVNaYmIzWUc4REdOWkRMUjJQQURTUmllT0RVL1loTTVXQlBmNkNoWWxUcApBaWZGQW5rTzJMZjhJMEpFNDJ0RDBZWjZYOG10V0hhbzlYd21NdWxLM2p5UTg4MEJweEh4UUExMGpUTGVOUk43CjFLSVZGSVJ3K1M4YktZcTRWTlZRWUtTb0lQdXFXM2tPTkJjY3NUQzR0VGF0QzZwaWMzdExkZ0YySldKN3RUWXUKYXF1RzNGSkR6Z0JvKzBWZzJhbjNseW1wTUo4eURYeHMxM3dndk9ZZHNUemxjTjk4TXBCRjQ4UDBkcWlUWGtHNgpZeEZZWEsxVVhVN1Z2Z21VdmtoejFsM0QwR01sbUQya2o4TURGR0JYa1pMTmdGMEljUUtDQVFFQTFrMkV3aEtJCkg3TVgwRWIvS1huNG4wdnRDejA5ZElaZU0wVUEwd1ZSZGRtQUxvOUVxZENxSkZBdjc3bFd6dk9udkNMcFIyZjEKK0lsTFNYaXh6UjJMakVLNUNFWjAycUZZSEkvVzE3UmdiK3BzYlZLeXphRGp4STAvRCtnbzUwZjByUGIzN2x1UwpxeVZYVlNEb1RBWEVWVkNxOG1WUGt0eW15aldSMnNHbUFlNWlBTVRmZWNNTHplNlFxZmhJWTBKd1o1VUZQeTlGClZuT0V6ZEo0TWxmWVJybWF0OFNUOVFZNm5FZ0EyTFplN2lFUHFvOENQSStqSDJBYWdkYjdXN1J2bUQwOW02RlMKbXUxNU1iREVyb29Bc09PcFppYzVBdnp4WFBaOWMzSDNvRmVsV010enpqWlI0TDFKMVBCeGdMVGFKM2pWUHB0eApweUNBNEJyb2x6aGdmUUtDQVFFQTdvU09WOEFjWnJpU0pXNnlpUHR5OXpyazNxYmJZem1pb2ZIU2RZSzh4TXFQCk5EZkZUU0VOUHpxNWVNOHJvWmsyQ0FyeWlDbE9Da3FTNXhua21ycFgzOFFZMkxXcWthWllQMm5Kb3lueXNJRlcKR0JaV0QxV3lGVllMaHdyUFE0aENneGxqN3VZWWJoNlNoRStFdVBiRS9nUXl5aExVd2lyRnpUYjF4OVNvTjI3bgpmbUZJeks1YmplUmo1KzdBdUJYZDVJUlN1bGdFU2Z1TXd1dWlidEMySjlDN09BT1A1czFBLy92YXMyMEMzSnRBClVoRGlqYjZLZDAvbzFnbTh4eEd5RjdJZklycXRLbDNwajRwUGE2aWV5VnhjTmVRN1dRdUZIbzlwcGpLR0FrMXYKa3hnbm45bUQ4ZzdReTNmLzhjSmdOcEcwa0VLVG42NVNoVHNhUURaRERRS0NBUUFLTngvQThJazBtYURrK0wxcApDTHRsUElWTUo5c3FGczJldkFkU0I4cmVSMFBvOUVOZHBPaTNXbXN1ampNcElrdzRsNkZ2R2ZHTHExKy9YTlY4CjVZK2xXL2plQUIzSjNpOEpEWUk4UGdqcXpNM21XQzdWeG5tVkFQYWtsM2g3cmQ1bjhFM1pPdHcrOUVTNWRod2MKbzVtOFIyQWV0ZDJaTHBOMHlDRHZ3Sk5kUERQSHZacTVmeWFzNWxaWEE5TFBpSGM3T010TE84R2VZVnRQUkYwZQphVG1TQlg3dWk1eFI3YjRWZlFrdFMyUXpEYmhsZFBPeVYxWjdSR1YvRXZSZ1pyVjdHRkE3ZnZFbEdYVFJmWStpCmtrbCtKUndLRm95TksrbUZlT3A1K2xESGYrWU4yWVRucTRjem8xSkZxRUNBMWg0Z0M0NStzWUkxYVVNN2E0enkKeUdreEFvSUJBRWJHc05KYklGSmUzSWNkQlA5ZTFldUUzMXN1V2hWa2lkelNQQ2hBaGpGREJpRnhseXRlN21aZgp6NStJb2lMT3F0alNIc3ZHcmZDaDFsdWJORm14aDlmUGdhdjBwRXVaOTcvQmJXTHNWS2FKaW5tVlR5NDN1S05hCktBdUhhcDlZZEp3Z1VhWVhReEtTSWRuL0dwd2tKYXBXcHBlTjVQSkU3UE1MSnYySUhlNXRDMlpXQ2RzcXRlSXgKN205cFNtaVZuSVZ0dW5xdkdYNjJsVHRWM3BwUmRtdjBKVW5tekxHcElHdVZXWDA2a01uVGk4K09VUnZNZVp3VAo2enh3SVVOVS9lcklJVE1WLzhKOW9ZdkZkL0d6VklMZDFFTHRtYXEvbjEzRklvMTltb1JlWkFoYTk0OFlaVzNUCmRhT2ExU2p4QzhuRmpMWHQrNDQ3bFNNUnVhVnFOSlVDZ2dFQkFMcnNnTWtCQVZxbG56Z2w0b2tkcmQ4RUlkMDEKRmtESk82Y3loNFVRa2hTRHBrakxkdnUrV3kyY2ROcjFaM3pZdzVMNUZmL2lXNEx1NDdMaE4zL1NVeWczYTVLNwp4K0FLZGR2WDR3bUlDR2luTXR5YXlLSDVkQU52dUpiYnhVbWJNSkdCYkp0MG05cWZLWkovelVnbHVKa0tIYk1FCnlucjVnNHhab0Qzdjd0b2hveGxISENxYmVXUllVNjRUSGVhdm03Zk9NOXpOQ2ZueEFwNTdRblVwb1RCdGdSRDMKSlpwbHdmSkFmMHBmVXRrcENHekxQVTVDT1ZubVRIQmpFTXMxVndsQzFGNTIybi9JRy9qZlVicU92R3d5ekdGagppU1FQZGxOTmxXckY0Vng1ZlRpT20va2JoQmt4QURmWkVoWXk3WktZNXdTQkwyM0l0UmM0WEhRUzFxaz0KLS0tLS1FTkQgUlNBIFBSSVZBVEUgS0VZLS0tLS0K"
----
 # Source: robot-infra/templates/secret.yaml
 apiVersion: v1
 kind: Secret
@@ -129,7 +111,7 @@ metadata:
   name: robot-infra-developer-auth
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "developer"
@@ -147,7 +129,7 @@ metadata:
   name: robot-infra-developer-personal
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "developer"
@@ -170,7 +152,7 @@ metadata:
   name: robot-infra-developer-isaac-assets
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "developer"
@@ -191,7 +173,7 @@ metadata:
   name: robot-infra-developer
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "developer"
@@ -200,19 +182,13 @@ metadata:
 spec:
   type: ClusterIP
   selector:
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "developer"
   ports:
     - name: selkies
       port: 8080
       targetPort: selkies
-      protocol: TCP
-    - name: xrdp
-      port: 3389
-      targetPort: xrdp
-      protocol: TCP
-    - name: rdp-ws
-      port: 3390
-      targetPort: rdp-ws
       protocol: TCP
     - name: ssh
       port: 2222
@@ -238,7 +214,7 @@ metadata:
   name: robot-infra-developer
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "developer"
@@ -318,7 +294,7 @@ spec:
             - name: SELKIES_ENABLE_BASIC_AUTH
               value: "true"
             - name: XRDP_ENABLED
-              value: "true"
+              value: "false"
             - name: XRDP_PORT
               value: "3389"
             - name: XRDP_WS_PORT
@@ -338,12 +314,6 @@ spec:
           ports:
             - name: selkies
               containerPort: 8080
-              protocol: TCP
-            - name: xrdp
-              containerPort: 3389
-              protocol: TCP
-            - name: rdp-ws
-              containerPort: 3390
               protocol: TCP
             - name: ssh
               containerPort: 2222
@@ -412,7 +382,7 @@ spec:
             claimName: robot-infra-developer-isaac-assets
         - name: ssh-hostkeys
           secret:
-            secretName: robot-infra-developer-ssh-hostkeys
+            secretName: robot-infra-ssh-hostkeys
             defaultMode: 0440
 ---
 # Source: robot-infra/templates/ingress.yaml
@@ -422,7 +392,7 @@ metadata:
   name: robot-infra-developer
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "developer"
@@ -449,13 +419,6 @@ spec:
                 name: robot-infra-developer
                 port:
                   number: 2223
-          - path: /rdp
-            pathType: Exact
-            backend:
-              service:
-                name: robot-infra-developer
-                port:
-                  number: 3390
           - path: /
             pathType: Prefix
             backend:

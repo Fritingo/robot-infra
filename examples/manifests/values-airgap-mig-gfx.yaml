@@ -6,7 +6,7 @@ metadata:
   name: robot-infra
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -57,7 +57,7 @@ metadata:
   name: robot-infra-quota
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -83,7 +83,7 @@ metadata:
   name: robot-infra-limits
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/version: "minimal"
@@ -109,42 +109,6 @@ spec:
       max:
         storage: "200Gi"
 ---
-# Source: robot-infra/templates/secret-ssh-hostkeys.yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: robot-infra-alice-ssh-hostkeys
-  namespace: robot-dev
-  labels:
-    helm.sh/chart: robot-infra-2.0.0
-    app.kubernetes.io/name: robot-infra
-    app.kubernetes.io/instance: robot-infra
-    app.kubernetes.io/user: "alice"
-    app.kubernetes.io/version: "minimal"
-    app.kubernetes.io/managed-by: Helm
-type: Opaque
-data:
-  ssh_host_ed25519_key: "LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSUVENDhKbDFYZE1GQ1NvOWNjU3N1bmdnQ3pNNGcvd1N4dVgxakZLbFRYZWVvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFZThFVGdKcFBwL0QzakFlN2ZRUVJQZ0dVYlRrNUFKdVRCeERibVQ5U05qVFMyVnA1ZXJiMwpKR01INEJZWWtLNU9UZDVUaEdzYWJzeGoyaW13U2NWTk1BPT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo="
-  ssh_host_rsa_key: "LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQpNSUlKSndJQkFBS0NBZ0VBdTdnb0oydmZlYWJQTHM3aWlNQUZIc3AxWlZxbGdvTVpzd295eC9wdUxIR3Y5aEljCnBmS0YzQlNyZ3BaeGNVT0Nlb0UwMzZJb2Z2c1YrR0hnM05Da2ZFUG12dWdDQmhHdWR6cDNUYWpqSlhETzAveW8KR3lJYS9wRkh5bVE4aWdXRHM2a01GSzNFQzgxM0owMUFGVUxDSGtlY0FrKytZTHQ3eU9UeGU0dkdZdGZpUlVVcwpzdTVKRTY5aHg0eEVYaER3R2dmZzYxOUw3aUpTbThYY0EyTjM0aFdoTEN6WG9CQzVHVWNzYzhQQ1NvbDVGMFY5CmRCTHBiaDFHTkUxQ0VhY1hoalZTUyt1Z1BQbjY2R0xmZ3hBWUNOWnh2SS93UmVpbmkxenR5QStiRXNadkdmL3kKVm1GSkZkREZ6NGtza0t2RW5vZWYrT2FjaXM3RmZFRnkxeWVRWXhtTmJSNllDeEhyQlZLM3pFY1RNbU52b1lmcApaY0VaamhWMFpuWGpibkYvZm5qVWxReHJISVltWERmMmE1SGcyMnJEeFNQYndtcnF6Uk1WSFpDNHlBbEpHb01SCjBhNGpJbEdDYlBiSlhncklmdVNhMXBUdEVYdnhJQ2Y0U1pGYlo0SGpyV2tlS2NqU21vUWNTQVR0S0l3bkt6V1IKZmF0aWNYRjRFeEZiY1FhbjhwNDVRYkhmUGh6YlNPY0E4OVJuMkZmdWZOUThYY1N6Yzc5WXdleU1uM1FUWjlPcgpIT0NYR1NtaEg5S0g0d09RNkZIRzF1cjB1bTQvTEZsZDVLWVpuMFJtcGJwRjlQOEgyR200Z09aMkI4bDY1MmJTCm1MNDh5ZDB0QlhLNWlaRUU3MTYvYjhzZkY1dXU2SU51OHppaml2MjBIRmZ1a3BnNjFFZ256UjFpU2owQ0F3RUEKQVFLQ0FnQXFFZDRSNDZlY1RHbVBUSGRSZlhOSVVNaFpsQ1NXcU1uNEtaZHk0T21URlZHQm5OS0YwR0gyamoxWAowVjZRS3ppUk91YStIY25rbDJIM25mdjJrTjNrS1pXTGdGUi94ck9xYmRSeDk2RWNjWGt3NGlWTW0ycWdWYS9ZCnFIazIxNENLSVo4ZS9VaDcrcXF6Q0ttTmVqNGw2aGVKSHhVRCtkQ0dsK1NVc3lFZFl0T0hnYmJBVFEzY2x3Z2IKWUJDc1lqQmxMUkhYdmk0MnFzT0h2S0tQc2RtYXRnMCthTGhVVzVzWUVxN2dMT1djcmMyUkRSWk9EclQ0NUIrcApOZzFTQm5nTHNHU0d0a0pkbUFxR3pTM1pZaUI0enBLRDEyQmFVb2RHQU9nYlY0QUNCNjI3am5SaHJvRGlIajFPCnd5ZlZMbUdzdzZseTd6L3pEZDhOZDErRTM0MklmZHhScDh5dE1VZFhkWGQzdURIQU5NejN1V1ltcGtpT2FLWWcKcThJNmYvTUZYb1lXRFRTQVhDWkJ6c2o1Q3lscE5FUEdtbnhLNFJPV2tPT0Z4bGs0RmtsWmxVUXV3T1g3WjFEaQozemRROENNbE9VN3lkWjAvMjZRL3lZOHVnekQza0RhUnhXMjNPQUxXUElRRWZPZ0dEMkp2MU83R2ZLUXV5eThpCnRWZ2dtT2grdUVBRjZvbW1oTjBzdUp3VWFCZ0J6MWgvcGdROXlmc2dpckE5c3RxZTA4Znk4UC9IL3B5bllpVWcKcXRja0NtRk5wcHdFakFMcDlaemY1NnNUbzRBUkpSMG9jdG40Y2JVVHVSSHNEV1FNVlZPaHNTZ2hTVUFhaTJRSwptZ2kweFhhY1l6b2VuN1ExZ3B4RTAvdHFmaDZwUWFnUEE2UnVwQ0h5Y212RGFwdXNjd0tDQVFFQTJPcWZNNDI2Cm1INWU2b20vcnlXUGE5UFpIbDFwVjJTUmJ5MDNWUzdXMnlRL1crSERHRDFxWDRxNE95Ty9vd2FRZW0xUWltQUQKZldxOGpGTktURjJXM0NZcUJwWkNBajRnK1RlTGdVdi80aG5Tdlg4UXhWdGRReXVhTktGNk5wNFFUWlFRMlJqaQpkVndoN2h2MFJFYVFJaEJkV01CVmZGZ2RDMklySzB3Q212alFpSldmRzNMT2lLNE95N0cyVFd1cC9YM084SktsCndEMUJNYVNKZ0kvTmxKU2dFU1VGcUMyUFhQUi9MRGcvZnN3ekxyM3J6TGtYVEpPa1RrOU95YnM2bEkra1J5T2oKUUJ6WkhKakhicGlVeVdUdC9BQWxTemVoK1A2WERkaGlKQzJOelV0Y2k5eEFxb0NJUFBJbkY1MXJ4aHFkZ0VrVQpVNnJ4L1hVT2tvYit1d0tDQVFFQTNZck5veDZELzE4cCtHZG9TZXY1U1k5emF4TDRXbGtHSlNxUlNSd0VGK2NvCm1ncjUvQ2JXRGJVZGJjeEU1emdnMmY0NmFoT0FLQm1LUWFWL3Z1ZTRpMjdIVjFwQzRoUmtQcm9HOVJUSlVXeEkKNnNXMVhWL1B6QzZnU0JWUStTaklPWUx2RVFjRTN2cUJqbDhPMkY5Y1JBeHlkRTVmdStNemNQMDM2MDg3N1Ftawp6L2ZWNUIvWkw0WmxjeGtlM1lJUG1kcGgzbmlHMFdjUmFmeEV0VXFzN3F2NHpLbi9CVjNWa2Y4cmFLT2VGc0VaClhCSWxFQnRYSU9ON0VPTTIrTUlkaEpVakxSeCtIRFhrNzZkM0xXTEVDSm5VanBVWEpLcWNsWGVLWk1sNFpxZmoKTnJqNEVZVC8xZVlQbXgwU3pDV2FNQURnbGNuNEJjQ1UxZ3V6TngwWFp3S0NBUUJGdFZpR0U4VGtYckFZQlQ2QgpoYnVLZG1FdTNld05kcmM2R0RqUStpVjM5VFViVFBrS1lDcEFHKzlLcWhsYXhiQkdkN3pMUzBHejIwcE9lakhGClNzcEJZMDVjSVl1Qzl2NVh1Sjd2WlVJTklpbFVWbkpJU2kwMWVkeXJqejBjTWoyaEFMVk5YeTdmY2tWQkpPQ2gKMUY5Yll4RHNoWnF6UkFuSmI3blp4eXFMTE95dkNBNUNudWw2aVIwZUhyVXNPaTQ5MVdGY2RIUXB6RVdZTTMwdwp3SVhiZXN2WjFxRHp3L2h2Y2U4d2diNzkrNWR6TFB1TEpld3o0cnFKby9qNDRWOVpBTFJWWEVHSlIvd0pzWnRkCmtsRTJTMllqZHRTRlVKS1AxeGtxRE9DMUthS0pWKytjenFKRmFOcmZZeDVtKzJMNEhmT0JsM3FkekxESnVBVi8KMXp3akFvSUJBQXNmSHJlam5vakJaRC8rSVBRbERueXM0T1J0TFY2THZZMDhGOU1OdnY3Y01lT1p6WGJsRkRYWAo4OFJCVHV3MG15R1dhNlJMbWxGcEJ0SEkxeUxrU3hWazJFa0FWUDg0ZXRmVFN1b2V3d1I5WlNPMERTakUySSt0CmY0cGUxNVBLZ2xLd3lnT1cwSjNKQVp2K0ZhYXpFdFN2czBjM2NBTGtvdjUzRjhtT1RyblZsQnFFbkk0NU14UDUKc1RvWDlyNnorc2lFZUFsTkQ2ZVBmd1pORGIzMEk3NVBqOHZtZE5EMkp2U1BWTVNLQWpPdU9mR3ZUNEVCZmx3KwpUejFIeXNpdUpnRXo0M0l1VGY1b2pqZWh0by9tdDJTZkpGYU1FWDlidVVTZm5hajFuRCs3Q2VNRFlpQ3ZCcERjClhjZ3hxM0hvS1ZkamsrS3hJdXhYQUtIR01KY0J0TjBDZ2dFQVEvZmlFem9mRllIazRMYXJwV2pRQ2hTT3RWYS8KWCs0MklpQ1FHbTRFckhFbUZ4ODJiSUZmelErWnhDZHFxK0FWbUdkNWhUS2VnbmFHOVA3Z2dNa2h3aE5zUllZRwp1Ti9SaHVUOVdvRm8vTnF2S3FaSVZhQy9Hb2RWcTlHUkMyQnpwRTBvNHFjMlRUQXl5WWV5U0lkQms1WHI3bHo0CjY3aDF6QkVBU0JNQTd2aVdJYytJRHlKdG1pTVNKVDRNSm5abXlDNEhmZUQzZXZQWWE4aVk2bVJBSHJoY1F4ejgKWllXQTZnaVJ2YzhYS3A1VVUzMFJUN1Q3M1U5K1RyUEFGckNrMElDanI2R0pQeG1aQi9VR1owZVJyeDM5UnJsaApBbU5HTlFCa1A3ZjhiRGd0dDFmVlByeEZONVZjUDJLbjJKOFcvdHd1cS9zQ0wxa3o0ZUZsS2dtYXhBPT0KLS0tLS1FTkQgUlNBIFBSSVZBVEUgS0VZLS0tLS0K"
----
-# Source: robot-infra/templates/secret-ssh-hostkeys.yaml
-apiVersion: v1
-kind: Secret
-metadata:
-  name: robot-infra-bob-ssh-hostkeys
-  namespace: robot-dev
-  labels:
-    helm.sh/chart: robot-infra-2.0.0
-    app.kubernetes.io/name: robot-infra
-    app.kubernetes.io/instance: robot-infra
-    app.kubernetes.io/user: "bob"
-    app.kubernetes.io/version: "minimal"
-    app.kubernetes.io/managed-by: Helm
-type: Opaque
-data:
-  ssh_host_ed25519_key: "LS0tLS1CRUdJTiBFQyBQUklWQVRFIEtFWS0tLS0tCk1IY0NBUUVFSUFHWW1POFM5empqVUVzYkJYNHEwQVdPSHN3am1pd1JjNCtsN2tpMmN1T3FvQW9HQ0NxR1NNNDkKQXdFSG9VUURRZ0FFa0RjWHlzUUU5MXVFQWxwdTNtZURBdEhqZU1Sb01mMUE3dmR3ZEFRdTQrekdHSmROQ1ZxaApsblAyeXFSNmNkYVdpZUJTZHRRN1cwWUxIUWp1NjZ0Y1J3PT0KLS0tLS1FTkQgRUMgUFJJVkFURSBLRVktLS0tLQo="
-  ssh_host_rsa_key: "LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQpNSUlKS0FJQkFBS0NBZ0VBdm1WMzRLYWdEK0trbFovN3pPTU9GSmpnRWtYbmMxelRnWEVPQ3lDL3dIVzNpL1BmClBDb2hCSnM3ZzRjZWF2T3F0YWZuOFMzWGc2U29EVFlwc3Q0VjFWa2VWWFNobkRrTlQweXNaeEduZ2NYUjFiUTAKMmJkbWlTTkg4TXF4UEhPelgyblFqSVVXc00rL1FXMXJTNjhXWWZ3ZmJFVkkrV3ROR1BDZE1sU0daeVB3K2wyUgpEMVpSMWtvT2cxMG9DZW1IQjRlUGFxd2hhaHZMOVJ0OUVNTldyL3hOeXQ1UGlSclpxdWFRdDlkbDZiNG5oZENwCnJhVmpwNUR0SlU0ZWVhY1dUVW1hbGZiSndlV2RVbzhaN3IzczY2c1N2bXhaMDBRUitUQjlVRk4wR0F4bVVCOTIKaURtNVJUK2ZvdkUzbHlMWDhZQS9XMUpBbWh4ZGVTcXVnMjFnNWIyL0o3MG9KUGU5RVU4Y0Y1Nkp4c1pyZzFldwpvcmc1MmdFa1BXcytWMEVJUktna1VJV3F0MEo4dlRUVFY0VHdTZTFiQTErRHdOM1BGWGhUMEJCTlJRN3UvdjQrClZ3MVF3Tk41cXZLNENOQjZhRzM3QVgvbHhIMmJpUVliaHRabGk3d1EyRXdTYzFjcllkSVIybFhRSld1NHBlREMKcWlxTlhGL2xNbFBXUUFtNVlUY2VidHNBeEtqWkhobFNCTktEZW9YcTlDbktvSHpjMlJ0ai9oRmJ0TU00MzYzMgpmYzdhOS9tazA3QnVmVzVKZTJPdWpYS1JzMW9Gd1JVbEM2MEN4QnFGV3dmN0dwVVFaOE5pZEt4WEJZVmNUb1RtCjNBMTEvV29naVl6VGlIK0dKcWVtNDRTc1lMQjBWb2UwWXFFVXYzN29Idm0wR1pOUVJhSFFYbXdwRDRFQ0F3RUEKQVFLQ0FnQk51cmdYbjM3K0xUMmJGajdpMVJtRkFDcU9XenFVQnVRVVZ0YndaUlRUbWx0dVNBZ3RsRmQ1ZlhSdApESWMzQzdaNFJnMnprVThJWC9yNXRkQ05SUXl0MXAzRExvUGg5d3EvZ3FKcHk3UFNqN1BNWnE4aTZUUnpyVk1yCjgxd3JQV01RQTIrUVJxOU9UT29jYUhMaTZaNmVMeU9XL0t3L28zWk14Y0t2YndHVjd2N3MvN0QralhPSXBDQkwKc2dic0VRbys0VEdFVDdTdWtKMlNPZ0F6alVRQlFlUnllNU1GK3MrOWJUYk16eU84cXhTUWxYRUlRdHF0Nk1WZwpNd1hQRFk5VnkwUlFqL21yYnJYdEpCM21zV1FkakhCeERHUVprNU13NUFKcy9qMEpxbHBFd0t1UUR0emI4QThZCm94amFXMi9FbU9LRXdrNDhmSE1PeWdXSUEyb0lmRWVnY29hYUVtcEtlUGtmRzFmbWNEQlF2eXJycmtnOVM2dW4KN2FzaWJrbC9OWkpJSDdMbVpXMDBiUFQ4RlVORStVbmlsS2lHQ0R1T1hMTnZOcVpYUEMwK1dLNVl2ZE5CKzlKSQppdTR0aXFlcWZ1OGlPRTJTZDdlN1hDajJWL3RqcUlTelVsYnN1TVd0RXVad0xNbnkyMTRtWjdiRm01MUx5SlFICk1Bb1pmLy9hcEFuNlVNcTVab3RNdzE0Y1lidXBROCs4NmY0aXExbkgxRHRXSGdYYXlqQWUyMENsQWN5M09maG4KaDlsQVZ6UGhvU012OEVqaHR6dGcrTjNNUGZIanpFMDNFa3BraDdVWVJCRTFHL0w0ajVxUkVpcXhudjNTTnFMUQo0TkZTcjZWVmV0Q1BHMHFkMERZdUg2bis3d3Z6Ukt4cEYzMkx0TW5TeEM5NjZROHZad0tDQVFFQTdpZW1YRjhICkN1Nmd4Mnl2bGpVcjJQZGNlZ1ZTMWZYOHNtSGdueHFWVXN3UEhLc0IyUm9yVEJENStEM2JlMUUybkdRbEFBNFkKWFlWUVduc1ZpMkp2d3Njd0pFVEpiYndKREY4NVZmczdWRVFsQVpSRHdyc2N6RFUwR3UzaENLclFsZ0pyZzNESQpvUkdFWVlwNDNVMjhGeW5PakRJRkVHaURSMjVMUG55OXB3NWJncVhRNzlqbm94Q3BNZjh5ZnhyS1Q1VmhUeFRhCmhaVG9EMUlrbVVYYWhNOVBwK3MwN25CR00wT2d0OGppUG1seUxPbCtwU3JTQ2U4eDNpUmV4YzVLdUsxUEt1N2cKMEs3TEM1WFI0MjMvNFgyOEJDNzNGT1dYaEVNYTM2Z1RjbFFoeG1hdDFTRVpMTDVVakJ3TzRsejZHdmF5LzByOQp5QUh3TzlNUDZQSXd1d0tDQVFFQXpLbXpxRGlFaE9ObmgxYi9BaUtUVnRSdzkyYXIrR2dRa3hTMXFiOFhJRDVpCnpTaThydzFYeDVrdDNmbWpkTFdTbUlCMGEzbm1YSVJTUEFNV1pxK3hsczByUHk0SS9qNUI0T2Z1SUFGYnl5V2oKSnM1cmZ5aFhmWHN1RHdxVjBoTnVWMmFJMkwzcndpT0Mya1FkdUxEMFJvNFJlMThrSW1xZjQ1R2lLeGNvcFIvMwpwVWZYQnpSTTB0WHJ2UFk3dExPM2dOL3VidmFCUWVKWnJLdE12TlpmNUJjUTF5dDVZZjJ4citFRkNyYXUrVzR0ClNSMFZkNEY0VG0xWmxvT05UbzhCWkNzNllqWm1IVXE2OG1pL2E3T2FZK2o1MTFPVVZYTzB2ODYyTFlLSUxIcHEKUXlnRFBuWUYwMy9vQnFValRsSjYyQXp4SkwwWWYrRlN5bjdaUUFDSzh3S0NBUUVBMVdIeFRSSlgzUk95T3Z6RwoxbThOdW5qb0F1eUNLL01iVnprYmFYTUlHQWQrQXRHMTlpL2NXMnRhalhIZkZiN09qNUdyRlVHTDB6OS9uNUpvCjIxcDNpSzJ3Rk04Tks2VXU5a2JidUk1QnVsN1VTWFh1d0t1bVFkSHB2YmNseWY1Q3BpWEU3eUErb3hKdTZuYUgKbE1IeHBVOXdJVzB2M0dQSVBGZzJVdWF4aHR6MllUancyL1ljbFo1MytyUU5LcFYyYjVnSWVETFhHSmt5MDRkbQpBMjd6Tzh3RU14QXJmUGhiN2RMS1RlRlAxVnZsVVJoa3dOaDlHU21ZSk5HeG1Nb2RhUnJmdERnVWR1WW1SMXNWCmxCRWJFNDcweDByTlY0dmZGa0tKOFp0RzBVbFFlZFBHTFJCYTNod3E1TjYrOTFNWFJOR0Z6L2dCS3hPUmpBaXcKV0tlbndRS0NBUUJYYzl4VThYR081eTBCNCthcm51S2VvOEJ4dHVtZEI3cXRYcGdScEpuWktVOUdveldkQjNLTwowNkdKekhaUUZKWkRuQUFqUEw5Mm9RUVNxSzhWeWRWMHZzN1AvSGZUUy84U2Y0aDlISmVBd3VCb1lLUUdmZEtFCngvSHljMjk1aU53SmRNTGMrcXFYRmwxL3JzT1VlK2lsaldkaTlGQ1lkRDlHR3FEVkVOeEpVdE9iU0l0VmhMK2YKQjlIbnVML2lnempTVk4ycGhLUE81MDJ5UHJCWHNMTGc0QXBPSjBHQzRjamZncU9JNUc3NEhtQXpjYjRPaHNCRgpvdXc1S0pWbEVDNWtBeVM3ZXNzL2tRTTVPaEV4a0ZsVWYrVGlZZEJzZ3ppbERVdERQeGU1Q2NZR1ZENnVuZmYzClhCeGxXb012b0libGN3SkgxSlYzYjJ6VklrYnExbENKQW9JQkFGcVprZHZDZUQyYXI3dU5GSk5KK01OQjZtSFQKUkVkb296RU42ZzJwMEpzTE1Kb3NnS1orWXU2R1krbEpVOWFGSW9ZYmNWTG85dHRtWVJHZUVCU3JiWEtHWWdqNgpnaWVta1N1YXVaU1U1aHpBSUZla3pxQTVEWjZXemh2dkZTa3JrZENSbmp2WkpSbGprcHVZc3pxeG82OUt2U004Cm5aQVhOWnhoaHJyRURWZ2hWYUloZ1g2aFZPTUNtY04zSEVlWEczQzFic3o0OHVYNHdXeExZUDdpbUVmZy83RzcKUkFZOGJGWE5NQ3hmUTk1SkdHMFc1ejYwTFBLU2dxTWFtbmpjZC8yS3NkNzdOeGtNajhBQ2h2M3ZLd2d6NS9DNAp0REl3QTV1QlNKcjlMVkFsV3hkNDM4djlkTEJHSmRUcFF6TDZubnNkYnM5YVdQb1VMR0p4ajJONzF0Zz0KLS0tLS1FTkQgUlNBIFBSSVZBVEUgS0VZLS0tLS0K"
----
 # Source: robot-infra/templates/secret.yaml
 apiVersion: v1
 kind: Secret
@@ -152,7 +116,7 @@ metadata:
   name: robot-infra-alice-auth
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -160,7 +124,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
 type: Opaque
 stringData:
-  username: "developer"
+  username: "alice"
   password: "changeme"
 ---
 # Source: robot-infra/templates/secret.yaml
@@ -170,7 +134,7 @@ metadata:
   name: robot-infra-bob-auth
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -178,19 +142,20 @@ metadata:
     app.kubernetes.io/managed-by: Helm
 type: Opaque
 stringData:
-  username: "developer"
+  username: "bob"
   password: "changeme"
 ---
 # Source: robot-infra/templates/configmap-registries.yaml
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: robot-infra-registries
+  name: robot-infra-alice-registries
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "alice"
     app.kubernetes.io/version: "minimal"
     app.kubernetes.io/managed-by: Helm
 data:
@@ -202,9 +167,31 @@ data:
     prefix = "docker.io"
     location = "harbor.internal/dockerhub"
 
+    # docker.io already configured via mirrors above; skipping duplicate blocked = true
+---
+# Source: robot-infra/templates/configmap-registries.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: robot-infra-bob-registries
+  namespace: robot-dev
+  labels:
+    helm.sh/chart: robot-infra-2.1.0
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
+    app.kubernetes.io/user: "bob"
+    app.kubernetes.io/version: "minimal"
+    app.kubernetes.io/managed-by: Helm
+data:
+  registries.conf: |
+    unqualified-search-registries = ["harbor.internal"]
+    short-name-mode = "permissive"
+
     [[registry]]
-    location = "docker.io"
-    blocked = true
+    prefix = "docker.io"
+    location = "harbor.internal/dockerhub"
+
+    # docker.io already configured via mirrors above; skipping duplicate blocked = true
 ---
 # Source: robot-infra/templates/pvc.yaml
 apiVersion: v1
@@ -213,7 +200,7 @@ metadata:
   name: robot-infra-alice-personal
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -236,7 +223,7 @@ metadata:
   name: robot-infra-alice-isaac-assets
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -259,7 +246,7 @@ metadata:
   name: robot-infra-alice-containers
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -282,7 +269,7 @@ metadata:
   name: robot-infra-alice-robot-skill
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -303,7 +290,7 @@ metadata:
   name: robot-infra-bob-personal
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -326,7 +313,7 @@ metadata:
   name: robot-infra-bob-isaac-assets
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -349,7 +336,7 @@ metadata:
   name: robot-infra-bob-containers
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -372,7 +359,7 @@ metadata:
   name: robot-infra-bob-robot-skill
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -393,7 +380,7 @@ metadata:
   name: robot-infra-alice
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -402,6 +389,8 @@ metadata:
 spec:
   type: ClusterIP
   selector:
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
   ports:
     - name: selkies
@@ -431,14 +420,16 @@ spec:
     - name: blender-mcp
       port: 9876
       targetPort: blender-mcp
-      protocol: TCP---
+      protocol: TCP
+---
+# Source: robot-infra/templates/service.yaml
 apiVersion: v1
 kind: Service
 metadata:
   name: robot-infra-bob
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -447,6 +438,8 @@ metadata:
 spec:
   type: ClusterIP
   selector:
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
   ports:
     - name: selkies
@@ -485,7 +478,7 @@ metadata:
   name: robot-infra-alice
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -683,7 +676,7 @@ spec:
             name: robot-infra-alice-registries
         - name: ssh-hostkeys
           secret:
-            secretName: robot-infra-alice-ssh-hostkeys
+            secretName: robot-infra-ssh-hostkeys
             defaultMode: 0440
         - name: containers-storage
           persistentVolumeClaim:
@@ -691,14 +684,16 @@ spec:
         - name: runtime-dir
           emptyDir:
             medium: Memory
-            sizeLimit: 1Gi---
+            sizeLimit: 1Gi
+---
+# Source: robot-infra/templates/deployment.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: robot-infra-bob
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"
@@ -896,7 +891,7 @@ spec:
             name: robot-infra-bob-registries
         - name: ssh-hostkeys
           secret:
-            secretName: robot-infra-bob-ssh-hostkeys
+            secretName: robot-infra-ssh-hostkeys
             defaultMode: 0440
         - name: containers-storage
           persistentVolumeClaim:
@@ -913,7 +908,7 @@ metadata:
   name: robot-infra-alice
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "alice"
@@ -953,14 +948,16 @@ spec:
               service:
                 name: robot-infra-alice
                 port:
-                  number: 8080---
+                  number: 8080
+---
+# Source: robot-infra/templates/ingress.yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: robot-infra-bob
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "bob"

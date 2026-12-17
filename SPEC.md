@@ -42,3 +42,9 @@
 ## Verification
 
 `scripts/verify-helm-scope.sh` runs `helm lint`, `helm template` across 9 profiles (`default-gpu`, `mig-rootless-docker`, `cpu-websockets`, `isaac-pvcs`, `multi-user-subdomain`, `multi-user-subfolder`, `hardened-multitenant-gpu` with `NetworkPolicy` CIDR strict-subnet validation, `values-airgap-mig-gfx.yaml`, and `values-strict-unprivileged.yaml`), and audits `examples/manifests/{user1,user2}.yaml`. It asserts 0 cluster-scoped kinds, zero sidecar containers, and 100% `metadata.namespace` match. Runtime features are verified end-to-end via `scripts/smoke-test-tenant.sh` (3 Gates, including `--expect-no-tun`, `--check-airgap`, and `--strict-unprivileged`) and `scripts/test-pvc-recovery.sh` (Pod-kill PVC recovery chaos test).
+
+## Helm Values & Idle Reclaim Additions (v2.1)
+
+- `user.auth.username`: defaults to `""` (empty string) so deployments without explicit auth override do not hardcode a personal username.
+- `idleReclaim`: configures Pod-level idle GPU reclamation opt-out (`robotics.io/idle-reclaim: "false"`).
+- `podAnnotations`: arbitrary annotations merged onto the tenant Pod template.

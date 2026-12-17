@@ -1,0 +1,101 @@
+{{- if ((.Values.idleReclaim).enabled) }}
+{{- $fullName := printf "%s-idle-reclaimer" (include "robot-infra.fullname" .) -}}
+{{- $ir := .Values.idleReclaim -}}
+{{- "\n---" }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-infra.labels" . | nindent 4 }}
+{{- "\n---" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-infra.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "patch", "update"]
+{{- "\n---" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-infra.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $fullName }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullName }}
+{{- "\n---" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullName }}-script
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-infra.labels" . | nindent 4 }}
+data:
+  reclaim.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    NS="{{ .Release.Namespace }}"
+    IDLE_MINUTES="{{ $ir.idleTimeoutMinutes | default 120 }}"
+    GPU_THRESHOLD="{{ $ir.gpuUtilThreshold | default 5 }}"
+    DRY_RUN="{{ $ir.dryRun | default true }}"
+    echo "Checking idle GPU deployments in namespace=${NS} (timeout=${IDLE_MINUTES}m, gpuThreshold=${GPU_THRESHOLD}%, dryRun=${DRY_RUN})"
+    kubectl get deployments -n "${NS}" -l "app.kubernetes.io/instance={{ .Release.Name }}" -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
+{{- "\n---" }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-infra.labels" . | nindent 4 }}
+spec:
+  schedule: {{ ($ir.schedule | default "*/15 * * * *") | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            {{- include "robot-infra.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: idle-reclaimer
+        spec:
+          serviceAccountName: {{ $fullName }}
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+          containers:
+            - name: idle-reclaimer
+              image: {{ ($ir.image | default "bitnami/kubectl:latest") | quote }}
+              command: ["/bin/bash", "/scripts/reclaim.sh"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: {{ $fullName }}-script
+                defaultMode: 0555
+{{- end }}

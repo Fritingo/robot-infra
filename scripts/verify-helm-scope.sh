@@ -447,4 +447,71 @@ check_nfs_multitenant_and_guards() {
 
 check_nfs_multitenant_and_guards
 
+check_security_and_hardening_fixes() {
+  echo "=== Checking security & hardening fixes ==="
+  python3 - "$CHART" "$NS" "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" <<'PYEOF'
+import base64, glob, os, re, subprocess, sys, tomllib, yaml
+
+chart, ns, root_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+
+def render(*args):
+    return subprocess.check_output(["helm", "template", "test-release", chart, "--namespace", ns, *args], text=True)
+
+# 1. Glued --- check & 3. airgap-multitenant ConfigMap + tomllib docker.io check
+airgap_out = render("-f", os.path.join(root_dir, "examples/users/values-airgap-mig-gfx.yaml"))
+bad_sep = [(i, l) for i, l in enumerate(airgap_out.splitlines(), 1) if "---" in l and l != "---"]
+assert not bad_sep, f"Glued --- lines found: {bad_sep}"
+airgap_docs = [d for d in yaml.safe_load_all(airgap_out) if d is not None]
+reg_cms = [d for d in airgap_docs if d.get("kind") == "ConfigMap" and d["metadata"]["name"].endswith("-registries")]
+assert len(reg_cms) == 2, f"Expected 2 registries ConfigMaps, got {[c['metadata']['name'] for c in reg_cms]}"
+for cm in reg_cms:
+    parsed = tomllib.loads(cm["data"]["registries.conf"])
+    docker_regs = [r for r in parsed.get("registry", []) if r.get("location") == "docker.io" or r.get("prefix") == "docker.io"]
+    assert len(docker_regs) <= 1, f"Conflicting docker.io entries in {cm['metadata']['name']}: {docker_regs}"
+
+# 2. Service.spec.selector & 4. alice/bob Secret username
+for svc in [d for d in airgap_docs if d.get("kind") == "Service"]:
+    sel = svc["spec"]["selector"]
+    assert "app.kubernetes.io/instance" in sel and "app.kubernetes.io/name" in sel, f"Service selector too broad: {sel}"
+
+secrets = {d["metadata"]["name"]: d for d in airgap_docs if d.get("kind") == "Secret"}
+assert secrets["test-release-robot-infra-alice-auth"]["stringData"]["username"] == "alice"
+assert secrets["test-release-robot-infra-bob-auth"]["stringData"]["username"] == "bob"
+
+# 5. strictUnprivileged + xrdp.enabled=true conflict
+strict_out = render("--set", "security.strictUnprivileged=true", "--set", "xrdp.enabled=true")
+strict_docs = [d for d in yaml.safe_load_all(strict_out) if d is not None]
+for svc in [d for d in strict_docs if d.get("kind") == "Service"]:
+    ports = [p["name"] for p in svc["spec"]["ports"]]
+    assert "xrdp-ws" not in ports, f"xrdp-ws port should be disabled under strictUnprivileged: {ports}"
+
+# 6. idleReclaim.enabled=true + podAnnotations
+ir_out = render("--set", "idleReclaim.enabled=true", "--set", "podAnnotations.foo=bar")
+ir_docs = [d for d in yaml.safe_load_all(ir_out) if d is not None]
+ir_kinds = {d.get("kind") for d in ir_docs}
+for k in ("ServiceAccount", "Role", "RoleBinding", "ConfigMap", "CronJob"):
+    assert k in ir_kinds, f"Missing {k} when idleReclaim.enabled=true"
+for dep in [d for d in ir_docs if d.get("kind") == "Deployment"]:
+    tpl = dep["spec"]["template"]
+    assert tpl["metadata"]["annotations"]["foo"] == "bar"
+    assert tpl["spec"]["automountServiceAccountToken"] is False
+
+# 7. Base64-decoded BEGIN .* PRIVATE KEY scan on examples/manifests/*.yaml
+pat = re.compile(r"BEGIN .* PRIVATE KEY")
+for mpath in sorted(glob.glob(os.path.join(root_dir, "examples/manifests/*.yaml"))):
+    raw = open(mpath, "r", encoding="utf-8").read()
+    assert not pat.search(raw), f"Raw private key in {mpath}"
+    for doc in yaml.safe_load_all(raw):
+        if isinstance(doc, dict) and doc.get("kind") == "Secret":
+            for k, v in (doc.get("data") or {}).items():
+                if isinstance(v, str):
+                    dec = base64.b64decode(v).decode("utf-8", errors="ignore")
+                    assert not pat.search(dec), f"Base64 private key in {mpath} ({doc['metadata']['name']}/{k})"
+
+print("PASS [security-hardening]: all 7 security & hardening assertions verified")
+PYEOF
+}
+
+check_security_and_hardening_fixes
+
 echo "All Helm scope checks passed!"

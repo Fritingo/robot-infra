@@ -12,7 +12,9 @@
 {{- if ne (toString ($cfg.enabled | default true)) "false" }}
 {{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
 {{- $fullName := include "robot-infra.userFullname" $ctx -}}
----
+{{- $strict := ($cfg.security).strictUnprivileged | default false -}}
+{{- $xrdpEnabled := and (not $strict) $cfg.xrdp.enabled -}}
+{{- "\n---" }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -23,7 +25,7 @@ metadata:
 spec:
   type: ClusterIP
   selector:
-    app.kubernetes.io/user: {{ $userName | quote }}
+    {{- include "robot-infra.userSelectorLabels" $ctx | nindent 4 }}
   ports:
     - name: selkies
       port: {{ $cfg.selkies.port }}
@@ -35,7 +37,7 @@ spec:
       targetPort: udp-mux
       protocol: UDP
     {{- end }}
-    {{- if $cfg.xrdp.enabled }}
+    {{- if $xrdpEnabled }}
     - name: xrdp
       port: {{ $cfg.xrdp.port }}
       targetPort: xrdp

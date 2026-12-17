@@ -42,9 +42,9 @@ fi
 
 USER_HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
 ISAAC_USER_ROOT="${ISAAC_USER_ROOT:-${USER_HOME}/.isaac-sim-6.2}"
-ISAAC_KIT_PORTABLE_ROOT="${ISAAC_USER_ROOT}/kit"
-ISAAC_CACHE_ROOT="${ISAAC_USER_ROOT}/cache"
-ISAAC_XDG_ROOT="${ISAAC_USER_ROOT}/xdg"
+ISAAC_KIT_PORTABLE_ROOT="${ISAAC_KIT_PORTABLE_ROOT:-${ISAAC_USER_ROOT}/kit}"
+export ISAAC_CACHE_ROOT="${ISAAC_CACHE_ROOT:-${ISAAC_USER_ROOT}/cache}"
+export ISAAC_XDG_ROOT="${ISAAC_XDG_ROOT:-${ISAAC_USER_ROOT}/xdg}"
 ISAAC_TMP_DIR="${ISAAC_TMP_DIR:-/tmp/isaac-sim-${USER:-ubuntu}}"
 
 MODE="gui"
@@ -203,9 +203,17 @@ fi
 
 export ROS_DISTRO="jazzy"
 export RMW_IMPLEMENTATION="rmw_fastrtps_cpp"
-# fastdds-localhost.xml enforces strict 127.0.0.1 UDPv4-only without SHM
+# fastdds-localhost.xml enforces strict 127.0.0.1 UDPv4-only without SHM;
+# set ROS_FASTDDS_PROFILE=shm to opt into fastdds-shm.xml (SHM + 127.0.0.1 UDPv4)
 export ROS_AUTOMATIC_DISCOVERY_RANGE="${ROS_AUTOMATIC_DISCOVERY_RANGE:-SUBNET}"
-if [[ -f /etc/ros/fastdds-localhost.xml ]]; then
+if [[ "${ROS_FASTDDS_PROFILE:-localhost}" == "shm" && -f /etc/ros/fastdds-shm.xml ]]; then
+  if [[ -z "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" || "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" == "/etc/ros/fastdds-localhost.xml" ]]; then
+    export FASTRTPS_DEFAULT_PROFILES_FILE="/etc/ros/fastdds-shm.xml"
+  fi
+  if [[ -z "${FASTDDS_DEFAULT_PROFILES_FILE:-}" || "${FASTDDS_DEFAULT_PROFILES_FILE:-}" == "/etc/ros/fastdds-localhost.xml" ]]; then
+    export FASTDDS_DEFAULT_PROFILES_FILE="/etc/ros/fastdds-shm.xml"
+  fi
+elif [[ -f /etc/ros/fastdds-localhost.xml ]]; then
   export FASTRTPS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds-localhost.xml}"
   export FASTDDS_DEFAULT_PROFILES_FILE="${FASTDDS_DEFAULT_PROFILES_FILE:-/etc/ros/fastdds-localhost.xml}"
 fi
@@ -299,7 +307,7 @@ fi
 
 if [[ "${ISAAC_DRY_RUN:-0}" == "1" ]]; then
   echo "=== [launch-isaac-sim dry-run] ==="
-  env | grep -E '^(ISAAC|OMNI_|ACCEPT_EULA|__GL_SHADER|CUDA_CACHE|WARP_CACHE|PYTHONPYCACHE|XDG_|VK_|ROS_|RMW_|FASTRTPS_|AMENT_|LD_LIBRARY_PATH|LD_PRELOAD|DISPLAY)' | sort
+  env | grep -E '^(ISAAC|OMNI_|ACCEPT_EULA|__GL_SHADER|CUDA_CACHE|WARP_CACHE|PYTHONPYCACHE|XDG_|VK_|ROS_|RMW_|FASTRTPS_|FASTDDS_|AMENT_|LD_LIBRARY_PATH|LD_PRELOAD|DISPLAY)' | sort
   echo "--- Command ---"
   printf '%q ' "${CMD[@]}"
   printf '\n'

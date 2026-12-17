@@ -1,17 +1,36 @@
-{{- if ((.Values.airgap).registries).enabled }}
-{{- $reg := .Values.airgap.registries }}
+{{- $root := . -}}
+{{- $base := omit .Values "users" -}}
+{{- $users := dict -}}
+{{- if gt (len .Values.users) 0 -}}
+{{- $users = .Values.users -}}
+{{- else -}}
+{{- $_ := set $users .Values.user.name dict -}}
+{{- end -}}
+{{- range $userName := keys $users | sortAlpha }}
+{{- $u := index $users $userName -}}
+{{- $cfg := mergeOverwrite (deepCopy $base) (deepCopy ($u | default dict)) -}}
+{{- if ne (toString ($cfg.enabled | default true)) "false" }}
+{{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
+{{- $fullName := include "robot-infra.userFullname" $ctx -}}
+{{- if (($cfg.airgap).registries).enabled }}
+{{- $reg := $cfg.airgap.registries }}
+{{- "\n---" }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "robot-infra.fullname" . }}-registries
-  namespace: {{ .Release.Namespace }}
+  name: {{ $fullName }}-registries
+  namespace: {{ $root.Release.Namespace }}
   labels:
-    {{- include "robot-infra.labels" . | nindent 4 }}
+    {{- include "robot-infra.userLabels" $ctx | nindent 4 }}
 data:
   registries.conf: |
     unqualified-search-registries = [{{- range $i, $r := ($reg.unqualifiedSearchRegistries | default (list "docker.io")) }}{{ if $i }}, {{ end }}{{ $r | quote }}{{- end }}]
     short-name-mode = {{ ($reg.shortNameMode | default "permissive") | quote }}
+    {{- $hasDockerIoRule := false }}
     {{- range $r := $reg.mirrors }}
+    {{- if or (eq $r.location "docker.io") (eq ($r.prefix | default "") "docker.io") }}
+    {{- $hasDockerIoRule = true }}
+    {{- end }}
 
     [[registry]]
     {{- if $r.prefix }}
@@ -31,9 +50,16 @@ data:
     {{- end }}
     {{- end }}
     {{- if $reg.blockDockerIo }}
+    {{- if $hasDockerIoRule }}
+
+    # docker.io already configured via mirrors above; skipping duplicate blocked = true
+    {{- else }}
 
     [[registry]]
     location = "docker.io"
     blocked = true
     {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
 {{- end }}

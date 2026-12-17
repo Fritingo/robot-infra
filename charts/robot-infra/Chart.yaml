@@ -2,5 +2,5 @@ apiVersion: v2
 name: robot-infra
 description: Minimal single-namespace Helm chart for GPU-accelerated ROS 2 / Isaac Sim remote desktop
 type: application
-version: 2.0.0
+version: 2.1.0
 appVersion: "minimal"

@@ -3,7 +3,7 @@ user:
   timezone: UTC
   rosDomainId: 0
   auth:
-    username: developer
+    username: ""
     password: changeme
     existingSecret: ""
 
@@ -225,6 +225,16 @@ robotSkill:
 sshHostKeys:
   enabled: false
   existingSecret: ""
+
+podAnnotations: {}
+
+idleReclaim:
+  enabled: false
+  schedule: "*/15 * * * *"
+  idleTimeoutMinutes: 120
+  gpuUtilThreshold: 5
+  dryRun: true
+  image: "bitnami/kubectl:latest"
 
 # Multi-user overrides (when non-empty, renders one isolated stack per user).
 # Each key is the user name and merges onto the global defaults above.

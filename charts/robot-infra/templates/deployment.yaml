@@ -24,12 +24,13 @@
 {{- $userHome := printf "/home/%s" $userName -}}
 {{- $authSecret := include "robot-infra.userAuthSecretName" $ctx -}}
 {{- $strict := ($cfg.security).strictUnprivileged | default false -}}
+{{- $xrdpEnabled := and (not $strict) $cfg.xrdp.enabled -}}
 {{- $mode := $cfg.ingress.routingMode | default "subdomain" -}}
 {{- $healthPath := "/api/health" -}}
 {{- if eq $mode "subfolder" -}}
 {{- $healthPath = printf "/%s/api/health" $userName -}}
 {{- end -}}
----
+{{- "\n---" }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -54,6 +55,10 @@ spec:
     metadata:
       labels:
         {{- include "robot-infra.userSelectorLabels" $ctx | nindent 8 }}
+      {{- with $cfg.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       {{- if and $cfg.gpu.enabled $cfg.gpu.nodeSelector }}
@@ -189,7 +194,7 @@ spec:
             - name: SELKIES_ENABLE_BASIC_AUTH
               value: {{ $cfg.selkies.enableBasicAuth | quote }}
             - name: XRDP_ENABLED
-              value: {{ $cfg.xrdp.enabled | quote }}
+              value: {{ $xrdpEnabled | quote }}
             - name: XRDP_PORT
               value: {{ $cfg.xrdp.port | quote }}
             - name: XRDP_WS_PORT
@@ -235,7 +240,7 @@ spec:
               hostPort: {{ $cfg.selkies.udpMuxPort }}
               protocol: UDP
             {{- end }}
-            {{- if $cfg.xrdp.enabled }}
+            {{- if $xrdpEnabled }}
             - name: xrdp
               containerPort: {{ $cfg.xrdp.port }}
               protocol: TCP

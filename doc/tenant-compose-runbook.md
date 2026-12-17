@@ -45,7 +45,7 @@
 ### 三項 Gate 檢查內容摘要
 1. **Gate A — GPU & Hardware Acceleration**：外層 `nvidia-smi`、Vulkan/NVIDIA ICD 偵測、內層 `docker run --rm --gpus all <image> nvidia-smi`。
 2. **Gate B — Remote Desktop, Supervision & Ownership**：`supervisorctl` 各服務（`selkies`、`sshd`、`ssh-ws`、`xrdp-sesman`、`xrdp`、`rdp-ws`、`podman`）為 `RUNNING`；監聽埠 `8080/2222/2223/3389/3390`；Selkies `/api/health` 回傳 `200`；`/dev/shm` 為 `tmpfs`；`${HOME}`、`/home/ubuntu/.local`、`/home/ubuntu/.local/share/containers`、`/run/user/$(id -u)` 皆為 UID `1000`。
-3. **Gate C — Rootless `docker compose` & Security**：`DOCKER_HOST` 與 socket 存在、`docker info` 與 `docker compose version` 正常、`alpine` HTTP 服務於 `18080:80` 啟動並驗證 bind-mount 讀寫、DNS 解析、Seccomp 阻擋 `SYS_bpf` / `SYS_keyctl`（回傳 `EPERM`）。
+3. **Gate C — Rootless `docker compose` & Security**：`DOCKER_HOST` 與 socket 存在、`docker info` 與 `docker compose version` 正常、`alpine` HTTP 服務於 `18080`（`network_mode: host`）啟動並驗證 bind-mount 讀寫、DNS 解析、Seccomp 阻擋 `SYS_bpf` / `SYS_keyctl`（回傳 `EPERM`）。
 
 ---
 

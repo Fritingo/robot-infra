@@ -143,10 +143,20 @@ fi
 # 5. /etc/containers/registries.conf (and --check-airgap)
 if [[ -f /etc/containers/registries.conf ]]; then
   if [[ "$CHECK_AIRGAP" -eq 1 ]]; then
-    if grep -E '^[[:space:]]*unqualified-search-registries[[:space:]]*=.*docker\.io' /etc/containers/registries.conf >/dev/null 2>&1; then
-      fail "Preflight.5: /etc/containers/registries.conf contains external docker.io fallback under --check-airgap"
+    if python3 -c '
+import sys, tomllib
+with open("/etc/containers/registries.conf", "rb") as f:
+    data = tomllib.load(f)
+unq = data.get("unqualified-search-registries", [])
+if "docker.io" in unq:
+    sys.exit(1)
+locs = [r.get("location", "") for r in data.get("registry", [])]
+if locs.count("docker.io") > 1:
+    sys.exit(2)
+' 2>/dev/null; then
+      pass "Preflight.5: /etc/containers/registries.conf valid TOML with no external docker.io fallback or duplicate docker.io"
     else
-      pass "Preflight.5: /etc/containers/registries.conf exists with no external docker.io fallback"
+      fail "Preflight.5: /etc/containers/registries.conf failed airgap/TOML check under --check-airgap"
     fi
   else
     pass "Preflight.5: /etc/containers/registries.conf exists"
@@ -161,6 +171,24 @@ if [[ "$EXPECT_NO_TUN" -eq 1 ]]; then
     pass "Preflight.6: /dev/net/tun is absent (--expect-no-tun)"
   else
     fail "Preflight.6: /dev/net/tun exists (expected absent with --expect-no-tun)"
+  fi
+fi
+
+# 7. ROS_FASTDDS_PROFILE=shm precedence in subshell
+if [[ -f /etc/profile.d/99-robotics-env.sh && -f /etc/ros/fastdds-shm.xml ]]; then
+  if bash -c 'unset _ROBOTICS_ENV_LOADED; export FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml; export ROS_FASTDDS_PROFILE=shm; source /etc/profile.d/99-robotics-env.sh; [[ "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" == "/etc/ros/fastdds-shm.xml" ]]' 2>/dev/null; then
+    pass "Preflight.7: ROS_FASTDDS_PROFILE=shm overrides default fastdds-localhost.xml"
+  else
+    fail "Preflight.7: ROS_FASTDDS_PROFILE=shm did not override fastdds-localhost.xml"
+  fi
+fi
+
+# 8. /usr/local/bin/tenant-gpu-status JSON output
+if [[ -x /usr/local/bin/tenant-gpu-status ]]; then
+  if /usr/local/bin/tenant-gpu-status | python3 -c 'import sys, json; d = json.load(sys.stdin); assert "gpu_util_pct" in d and "idle_seconds" in d' 2>/dev/null; then
+    pass "Preflight.8: /usr/local/bin/tenant-gpu-status outputs valid JSON"
+  else
+    fail "Preflight.8: /usr/local/bin/tenant-gpu-status JSON check failed"
   fi
 fi
 

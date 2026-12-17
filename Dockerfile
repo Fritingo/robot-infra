@@ -340,6 +340,7 @@ COPY scripts/start-sshd.sh /usr/local/bin/start-sshd.sh
 COPY scripts/mig-podman /usr/local/bin/mig-podman
 COPY --chmod=0755 scripts/start-podman-service.sh /usr/local/bin/start-podman-service.sh
 COPY --chmod=0755 scripts/podman-prune-safe /usr/local/bin/podman-prune-safe
+COPY --chmod=0755 scripts/tenant-gpu-status.sh /usr/local/bin/tenant-gpu-status
 COPY scripts/launch-isaac-sim /usr/local/bin/launch-isaac-sim
 COPY scripts/blender-mcp-launch /usr/local/bin/blender-mcp-launch
 RUN mkdir -p /run/sshd /run/user/1000 /etc/supervisor/conf.d \

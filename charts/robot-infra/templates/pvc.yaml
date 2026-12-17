@@ -14,7 +14,7 @@
 {{- $fullName := include "robot-infra.userFullname" $ctx -}}
 {{- $labels := include "robot-infra.userLabels" $ctx -}}
 {{- if and $cfg.storage.personalPvc.enabled (not $cfg.storage.personalPvc.existingClaim) }}
----
+{{- "\n---" }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -38,7 +38,7 @@ spec:
       storage: {{ $cfg.storage.personalPvc.size }}
 {{- end }}
 {{- if and $cfg.storage.sharedIsaacPvc.enabled (not $cfg.storage.sharedIsaacPvc.existingClaim) }}
----
+{{- "\n---" }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -58,7 +58,7 @@ spec:
       storage: {{ $cfg.storage.sharedIsaacPvc.size }}
 {{- end }}
 {{- if and $cfg.storage.sharedIsaacAssetsPvc.enabled (not $cfg.storage.sharedIsaacAssetsPvc.existingClaim) }}
----
+{{- "\n---" }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -81,7 +81,7 @@ spec:
 {{- if and (not $strict) $cfg.rootlessDocker.enabled (eq ($cfg.rootlessDocker.storage.type | default "pvc") "pvc") (not $cfg.rootlessDocker.storage.existingClaim) }}
 # WARNING: The containers RWO PVC MUST use Block storage (e.g., local-path, Ceph RBD, EBS, PD) and NOT NFS,
 # because rootless Podman overlayfs/fuse-overlayfs requires native block filesystem semantics.
----
+{{- "\n---" }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -105,7 +105,7 @@ spec:
       storage: {{ $cfg.rootlessDocker.storage.size }}
 {{- end }}
 {{- if and (eq (($cfg.robotSkill).mode | default "disabled") "roxPvc") (not (($cfg.robotSkill).pvc).existingClaim) }}
----
+{{- "\n---" }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

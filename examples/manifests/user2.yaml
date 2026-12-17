@@ -6,7 +6,7 @@ metadata:
   name: robot-infra-user2-auth
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "user2"
@@ -24,7 +24,7 @@ metadata:
   name: robot-infra-user2-personal
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "user2"
@@ -47,7 +47,7 @@ metadata:
   name: robot-infra-user2
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "user2"
@@ -56,6 +56,8 @@ metadata:
 spec:
   type: ClusterIP
   selector:
+    app.kubernetes.io/name: robot-infra
+    app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "user2"
   ports:
     - name: selkies
@@ -94,7 +96,7 @@ metadata:
   name: robot-infra-user2
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "user2"
@@ -265,7 +267,7 @@ metadata:
   name: robot-infra-user2
   namespace: robot-dev
   labels:
-    helm.sh/chart: robot-infra-2.0.0
+    helm.sh/chart: robot-infra-2.1.0
     app.kubernetes.io/name: robot-infra
     app.kubernetes.io/instance: robot-infra
     app.kubernetes.io/user: "user2"

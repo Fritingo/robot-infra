@@ -13,6 +13,8 @@
 {{- if $cfg.ingress.enabled }}
 {{- $ctx := dict "root" $root "userName" $userName "cfg" $cfg -}}
 {{- $fullName := include "robot-infra.userFullname" $ctx -}}
+{{- $strict := ($cfg.security).strictUnprivileged | default false -}}
+{{- $xrdpEnabled := and (not $strict) $cfg.xrdp.enabled -}}
 {{- $mode := $cfg.ingress.routingMode | default "subdomain" -}}
 {{- $host := $cfg.ingress.host | default (printf "%s.%s" $userName $cfg.ingress.baseDomain) -}}
 {{- if eq $mode "subfolder" -}}
@@ -29,7 +31,7 @@
   "nginx.ingress.kubernetes.io/websocket-services" $fullName
 -}}
 {{- $annotations := mergeOverwrite $defaultAnnotations (deepCopy ($cfg.ingress.annotations | default dict)) -}}
----
+{{- "\n---" }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -65,7 +67,7 @@ spec:
                 port:
                   number: {{ $cfg.ssh.wsPort }}
           {{- end }}
-          {{- if $cfg.xrdp.enabled }}
+          {{- if $xrdpEnabled }}
           - path: {{ printf "/%s%s" $userName $cfg.xrdp.ingressPath }}
             pathType: Exact
             backend:
@@ -91,7 +93,7 @@ spec:
                 port:
                   number: {{ $cfg.ssh.wsPort }}
           {{- end }}
-          {{- if $cfg.xrdp.enabled }}
+          {{- if $xrdpEnabled }}
           - path: {{ $cfg.xrdp.ingressPath }}
             pathType: Exact
             backend:
