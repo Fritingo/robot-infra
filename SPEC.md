@@ -48,7 +48,7 @@ Podman `overlay` storage and high-IOPS caches must never run on NFS. Every tenan
 | # | Mount Path | Backing Volume | Size / Mode | Persistence | Purpose |
 | :---: | :--- | :--- | :---: | :---: | :--- |
 | 1 | `/home/dev` | Personal NAS NFS PVC (`<user>-home`) | `40Gi` (RWO) | **Persistent** | Developer code, `ros2_ws`, Blender/USD projects, `~/.ssh/host_keys` |
-| 2 | `/opt/isaac-assets`<br>`/opt/robot-skills` | Shared NAS NFS ROX PVCs (`isaac-assets-rox`, `robot-skills-rox`) | Shared (ROX, `readOnly: true`) | **Persistent (RO)** | Shared offline Isaac Sim assets and `robot-skill` bundles |
+| 2 | `/opt/isaac-assets`<br>`/opt/robot-skills`<br>`/opt/isaac-sim` *(optional)* | Shared NAS NFS ROX PVCs (`isaac-assets-rox`, `robot-skills-rox`, optional `isaac-sim-rox`) | Shared (ROX, `readOnly: true`) | **Persistent (RO)** | Shared offline Isaac Sim assets, `robot-skill` bundles, and optional shared Isaac Sim 6.2 binary PVC |
 | 3 | `/home/dev/.local/share/containers` | Node local `emptyDir` | `60Gi` | Ephemeral | Rootless Podman `overlay` `graphroot` (`/home/dev/.local/share/containers/storage`) |
 | 4 | `/home/dev/.cache` | Node local `emptyDir` | `10Gi` | Ephemeral | Shader / Warp / pip / Blender / Isaac Sim caches |
 | 5 | `/tmp` | Node local `emptyDir` | `8Gi` | Ephemeral | Temporary scratch space, X11 sockets, transient builds |
@@ -69,6 +69,14 @@ ignore_chown_errors = "true"
 [storage.options.vfs]
 ignore_chown_errors = "true"
 ```
+
+### 3.1 cuRobo / Warp JIT & Isaac Sim Cache Guidance under B3 + NAS
+
+Because `/home/dev/.cache` is backed by a node-local **ephemeral `emptyDir` (`10Gi`)** while `/home/dev` is backed by a **persistent NAS NFS PVC (`40Gi`)**, workloads with expensive CUDA/Warp JIT compilation (such as `robot-curobo` v1.2.0) face an explicit persistence-vs-IOPS trade-off:
+
+- **Persistent JIT Cache (NAS PVC)**: Point `WARP_CACHE_DIR=/home/dev/.local/curobo_cache/warp` and `CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo` so compiled Warp/cuRobo kernels survive Pod restarts and node rescheduling. Monitor personal NAS usage (40Gi quota, Prometheus `RobotTenantNasPvcUsageHigh` alert at `>85%`).
+- **Ephemeral Fast Cache (Node-Local `emptyDir`)**: Leaving caches under `/home/dev/.cache` delivers fast local NVMe/SSD I/O with zero NAS load, but clears on Pod restart (triggering cold Warp/CUDA JIT recompilation).
+- **Isaac Sim 6.2 `:ro` Runtime Overrides**: Keep `/opt/isaac-sim` and `/opt/isaac-assets` strictly read-only (`ROX`) and redirect writable Kit/shader caches via `ISAAC_CACHE_ROOT`, `ISAAC_KIT_PORTABLE_ROOT` (default `~/.isaac-sim-6.2/kit`), and `ISAAC_XDG_ROOT`.
 
 ---
 
@@ -134,3 +142,17 @@ Automatic idle-Pod scale-down (`CronJob` + RBAC) is removed in v3.0. Observabili
   2. Per-User GPU VRAM Usage (`DCGM_FI_FB_USED` / `DCGM_FI_FB_FREE`)
   3. NAS PVC Usage % & GPU Node `/var/lib/kubelet` + `emptyDir` Disk Watermarks
   4. 30-Tenants/Node Load Distribution Across 4 GPU Nodes (`workload=robot-gpu`) & `OOMKilled` Events
+
+---
+
+## 7. Unified 3-Repository Ecosystem Compatibility Matrix
+
+`robot-infra` integrates with the companion **`robot-skill`** and **`robot-curobo`** repositories under a single set of v3.0 conventions:
+
+| Repository | Version | Published Image / Bundle Tags | Integration Contract |
+| :--- | :---: | :--- | :--- |
+| **`robot-infra`** | **v3.0.0** | `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest` (air-gap mirror e.g. `registry.internal:5000/robot-infra/workspace:3.0.0`) | Fixed `dev` (`1000:1000`, `/home/dev`), B3 + NAS 7-mount layout, dual zero-loop Helm charts (`robot-platform` & `robot-workspace` `3.0.0`), HTTP-only Air-Gap Selkies X11/XFCE4 + XRDP + SSH |
+| **`robot-skill`** | **v3.3.0** | `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest` | Antigravity plugin (`plugins/robot-infra`, `3.3.0`), preflight/audit/probe CLIs, mounted read-only at `/opt/robot-skills` (`ROBOT_SKILL_DIR=/opt/robot-skills`) |
+| **`robot-curobo`** | **v1.2.0** | `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest` | Antigravity plugin (`plugins/robot-curobo`, `1.2.0`), cuRobo v2 motion planning inside inner `mig-podman` (`--network=host`), mandatory outer↔inner FastDDS `127.0.0.1` UDPv4-only (`/etc/ros/fastdds-localhost.xml`), persistent NAS JIT cache `/home/dev/.local/curobo_cache/{warp,curobo}` |
+
+**FastDDS / SHM Boundary Rule**: Outer Pod ROS 2 nodes may opt into `ROS_FASTDDS_PROFILE=shm` (`/etc/ros/fastdds-shm.xml`, 64MB Zero-Copy SHM + UDPv4), but **outer ↔ inner `mig-podman` communication (including `robot-curobo`) MUST retain `/etc/ros/fastdds-localhost.xml` (`127.0.0.1` UDPv4-only, no SHM)** unless `MIG_PODMAN_SHARE_IPC=1` is explicitly enabled.

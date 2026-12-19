@@ -23,6 +23,7 @@ fi
 export HOME="${HOME:-/home/dev}"
 export PATH="${HOME}/.local/bin:/opt/ros/jazzy/bin:${PATH}"
 export ROS_DISTRO=jazzy
+export RMW_IMPLEMENTATION="${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
 # fastdds-localhost.xml enforces strict 127.0.0.1 UDPv4-only without SHM;
 # set ROS_FASTDDS_PROFILE=shm to opt into fastdds-shm.xml (SHM + 127.0.0.1 UDPv4) for heavy same-Pod streams.

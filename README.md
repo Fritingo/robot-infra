@@ -8,7 +8,7 @@
 - **零 Cluster-Scoped 與零 RBAC**：所有部署物件皆為標準 Namespace-scoped 資源，不建立任何 `Role`、`RoleBinding`、`ClusterRole`、`ClusterRoleBinding`、`ServiceAccount`、`CRD` 或全域網路政策，且 Pod 強制 `automountServiceAccountToken: false`。
 - **零干擾 `NetworkPolicy`**：所有團隊 `NetworkPolicy` 皆將 `podSelector` 鎖死於 `app.kubernetes.io/part-of: robot-infra` 與 `app.kubernetes.io/component: tenant`（絕不使用空 `podSelector: {}`），不影響同叢集其他業務。
 - **純 Air-Gap 與無 HTTPS**：所有映像經由內部 Registry（如 `registry.internal:5000`）與共享 `robot-registries-conf` ConfigMap 鏡像拉取；Ingress 強制停用 HTTPS 重導向；Selkies X11（XFCE4）同時支援 **WebSockets**（含 `jpeg` 備援）與 **WebRTC**（每租戶獨立 `udpMuxPort` `59001–59100` + `rtc-config-airgap.json`）。
-- **B3 + NAS NFS 七重掛載架構**：固定容器帳號 `dev`（UID/GID `1000`，家目錄 `/home/dev`），持久化資料寫入個人 NAS PVC（`/home/dev`，40Gi）與共享唯讀 ROX PVC（`/opt/isaac-assets`、`/opt/robot-skills`），高速 I/O 與 Podman `overlay` 層寫入節點本機 `emptyDir`（`/home/dev/.local/share/containers` 60Gi、`/home/dev/.cache` 10Gi、`/tmp` 8Gi）與記憶體 `tmpfs`（`/dev/shm` 4Gi、`/run/user/1000` 1Gi）。
+- **B3 + NAS NFS 七重掛載架構**：固定容器帳號 `dev`（UID/GID `1000`，家目錄 `/home/dev`），持久化資料寫入個人 NAS PVC（`/home/dev`，40Gi）與共享唯讀 ROX PVC（`/opt/isaac-assets`、`/opt/robot-skills`，可選掛載共享主程式 `/opt/isaac-sim`），高速 I/O 與 Podman `overlay` 層寫入節點本機 `emptyDir`（`/home/dev/.local/share/containers` 60Gi、`/home/dev/.cache` 10Gi、`/tmp` 8Gi）與記憶體 `tmpfs`（`/dev/shm` 4Gi、`/run/user/1000` 1Gi）。cuRobo / Warp JIT 快取可在持久化 NAS（`/home/dev/.local/curobo_cache/{warp,curobo}`）與本機暫存（`/home/dev/.cache`）間透過環境變數切換。
 - **雙零迴圈 Helm Charts + 離線 CI 驗證**：拆分為團隊層 `charts/robot-platform` 與單租戶層 `charts/robot-workspace`，由 `fleet/{teams.yaml,tenants.csv}` 經 `scripts/render-fleet.sh` 一次產出 `deploy/` 清單，並由 `scripts/verify-deploy.sh` 執行 7 項自動化稽核。
 - **唯讀監控與告警**：移除自動回收 CronJob 與 RBAC，改提供唯讀 `monitoring/prometheus-alerts.yaml` 與 `monitoring/grafana-gpu-fleet.json`，直接整合既有 Prometheus / DCGM Exporter / Grafana。
 
@@ -23,6 +23,18 @@
 | 容器執行 | Rootless Podman / Docker (`mig-podman`) + `docker compose` | `overlay` 驅動落盤於本機 `emptyDir`（60Gi），`runroot` 與 `podman.sock` 位於 `/run/user/1000`，自動 GPU 穿透與 `registries.conf` 鏡像 |
 | 編排與驗證 | `charts/robot-platform` + `charts/robot-workspace` | 單一真實來源 `fleet/{teams.yaml,tenants.csv}` → `scripts/render-fleet.sh` → `scripts/verify-deploy.sh` → `kubectl apply -R -f deploy/` |
 | 唯讀監控 | Prometheus Alerts + Grafana Dashboard | 24h GPU 閒置榜、VRAM 用量、NAS PVC (>85%)、`emptyDir` (>85%)、GPU 節點 `/var/lib/kubelet` (>80%)、`OOMKilled` 與 4 節點負載分佈 |
+
+## 三倉庫生態統一版本矩陣與整合
+
+本平台與 Agent 技能包 **`robot-skill`** 及 cuRobo v2 GPU 運動規劃模組 **`robot-curobo`** 採統一版本與 B3 + NAS 掛載規範：
+
+| 倉庫 | 統一版本 | 映像 / Bundle 標籤 | 職責與整合路徑 |
+| :--- | :---: | :--- | :--- |
+| **`robot-infra`** | **v3.0.0** | `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`（內網鏡像如 `registry.internal:5000/robot-infra/workspace:3.0.0`） | 100 租戶 Air-Gap Kubernetes GPU 桌面平台、固定帳號 `dev`（UID/GID `1000`）、B3 + NAS 七重掛載、雙零迴圈 Helm Charts（`robot-platform` + `robot-workspace` `3.0.0`） |
+| **`robot-skill`** | **v3.3.0** | `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest` | Blender 4.5 + Isaac Sim 6.2 + ROS 2 Jazzy + MoveIt 2 技能包與預檢工具；透過團隊共享 ROX PVC 唯讀掛載於 **`/opt/robot-skills`** |
+| **`robot-curobo`** | **v1.2.0** | `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest` | 以 Rootless Podman（`mig-podman`）解耦執行 NVIDIA cuRobo v2；外層↔內層強制使用 FastDDS `127.0.0.1` UDPv4-only（`/etc/ros/fastdds-localhost.xml`），持久化 Warp/cuRobo JIT 快取建議導向 `/home/dev/.local/curobo_cache/{warp,curobo}` |
+
+> 整合細節與 B3 + NAS 快取取捨請參閱 [B3 + NAS 開發者使用規範](doc/b3-nas-developer-guide.md) 與 [ROS 2 FastDDS 與 Rootless Docker 指南](doc/ros2-rootless-docker.md)。
 
 ## 快速開始
 
@@ -91,4 +103,5 @@ docker run -d --name robot-infra \
 - [Blender 4.5 LTS 與 Isaac Sim 6.2 指南](doc/blender-isaac-sim.md)
 - [多租戶 Compose 指南與維運 Runbook](doc/tenant-compose-runbook.md)
 - [完整功能測試與驗證指南（v3.0 Docker、K8s Fleet 與 PVC 災難復原）](doc/verification-guide.md)
+- [v3.0.0 實機驗證與三倉庫改進報告（`robot-infra` v3.0.0 / `robot-skill` v3.3.0 / `robot-curobo` v1.2.0）](doc/v3-cluster-and-skill-verification-report.md)
 - [歷史報告：v2.x 端對端真實 GPU 驗證報告](doc/e2e-verification-report.md) · [v2.1 強化與修復紀錄](doc/hardening-and-bugfixes-v2.1.md)

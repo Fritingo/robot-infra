@@ -63,8 +63,14 @@ v3.0 在每個租戶 Pod 預設啟用 Rootless Podman（`docker` symlink 指向 
     RUN echo 'APT::Sandbox::User "root";' > /etc/apt/apt.conf.d/99no-sandbox
     ```
   - 因 `mountTun: false`（不掛載 `/dev/net/tun`），`mig-podman build` 會自動注入 `--network=host` 與 `--security-opt label=disable`。
-- **定期清理與快取管理**：
-  - CUDA / Warp / cuRobo 快取預設落於 `/home/dev/.cache`（`10Gi` 本機 `emptyDir`），若需跨重啟保存請手動移至 `/home/dev/`（NAS PVC，留意 40Gi 限額）。
+- **定期清理與快取管理（B3 + NAS cuRobo / Warp JIT 取捨）**：
+  - 預設暫存快取落於 `/home/dev/.cache`（`10Gi` 本機 `emptyDir`，I/O 最快但 Pod 重建會清空，導致 Warp/cuRobo 重新冷編譯）。
+  - 若需跨 Pod 重啟保存已編譯的 Warp / cuRobo JIT 快取，請明確設定環境變數指向持久化 NAS 目錄：
+    ```bash
+    export WARP_CACHE_DIR=/home/dev/.local/curobo_cache/warp
+    export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo
+    ```
+    （此目錄位於個人 `40Gi` NAS PVC，超過 85% 會觸發告警；詳見 [B3 + NAS 開發者使用規範](b3-nas-developer-guide.md)）。
   - 請定期執行 `podman-prune-safe` 防止 `/home/dev/.local/share/containers` 超過 `60Gi`（85% 觸發告警）。
 - **安全性與最小權限強化**：
   - 執行不受信任映像時可設定 `MIG_PODMAN_NO_X11=1 MIG_PODMAN_NO_GPU=1`。
@@ -91,3 +97,13 @@ v3.0 在每個租戶 Pod 預設啟用 Rootless Podman（`docker` symlink 指向 
    ros2 run demo_nodes_cpp listener
    ```
    若能即時印出 `[INFO] [listener]: I heard: [Hello World: ...]`，即代表跨容器 FastDDS 通訊正常。
+
+---
+
+## 5. 三倉庫生態整合：`robot-skill` v3.3.0 與 `robot-curobo` v1.2.0
+
+| 倉庫 | 版本 | 標籤 | 在本環境中的整合方式 |
+| :--- | :---: | :--- | :--- |
+| **`robot-infra`** | **v3.0.0** | `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest` | 固定帳號 `dev`（UID/GID `1000`）、ROS 2 Jazzy + MoveIt 2、FastDDS profiles、Rootless `mig-podman` |
+| **`robot-skill`** | **v3.3.0** | `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest` | 唯讀掛載於 `/opt/robot-skills`（ROX PVC）；於容器內執行 `python3 /opt/robot-skills/skills/robot-infra-orchestrator/scripts/env_preflight.py --pretty` 檢查 FastDDS / Podman / B3 掛載 |
+| **`robot-curobo`** | **v1.2.0** | `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest` | 以 `mig-podman`（`--network=host`）解耦執行 cuRobo v2 + PyTorch CUDA；外層↔內層**強制維持 `/etc/ros/fastdds-localhost.xml`（`127.0.0.1` UDPv4-only，停用 SHM）**，即使外層已設定 `ROS_FASTDDS_PROFILE=shm` 亦不可將 SHM 跨出 Podman 邊界（除非另設 `MIG_PODMAN_SHARE_IPC=1`） |

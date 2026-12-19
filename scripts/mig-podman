@@ -114,7 +114,8 @@ if [[ "$SUBCMD" == "build" || "$SUBCMD" == "buildx" ]]; then
   unset _has_net _has_secopt
 
   if [[ "${MIG_PODMAN_DRY_RUN:-0}" == "1" ]]; then
-    printf '[mig-podman] %q' "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "${BUILD_INJECT_ARGS[@]}" "$@"
+    printf '[mig-podman]'
+    printf ' %q' "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "${BUILD_INJECT_ARGS[@]}" "$@"
     printf '\n'
     exit 0
   fi
@@ -278,6 +279,7 @@ fi
 # ROS 2 FastDDS Localhost 設定（Pod ↔ Podman 跨隔離 /dev/shm UDPv4 互通）
 FASTDDS_XML="/etc/ros/fastdds-localhost.xml"
 INJECT_ARGS+=(
+  -e "RMW_IMPLEMENTATION=${RMW_IMPLEMENTATION:-rmw_fastrtps_cpp}"
   -e "ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}"
   # fastdds-localhost.xml enforces strict 127.0.0.1 UDPv4-only without SHM
   -e "ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET"
@@ -291,7 +293,8 @@ if [[ -f "$FASTDDS_XML" ]]; then
 fi
 
 if [[ "${MIG_PODMAN_DRY_RUN:-0}" == "1" ]]; then
-  printf '[mig-podman] %q' "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
+  printf '[mig-podman]'
+  printf ' %q' "$PODMAN_BIN" "${PODMAN_GLOBAL_ARGS[@]}" "$SUBCMD" "${INJECT_ARGS[@]}" "$@"
   printf '\n'
   exit 0
 fi

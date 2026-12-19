@@ -13,7 +13,7 @@ v3.0 取消動態帳號改名，所有租戶容器內部統一使用固定帳號
 | # | 容器掛載路徑 | 儲存後端 | 預設容量 / 模式 | Pod 重啟後是否保留 | 用途與開發者注意事項 |
 | :---: | :--- | :--- | :---: | :---: | :--- |
 | 1 | `/home/dev` | 個人 NAS NFS PVC (`<user>-home`) | `40Gi` (RWO) | **永久保留** | 程式碼、`ros2_ws`、Blender/USD 專案、設定檔、`/home/dev/.ssh/host_keys` 與 Git 倉庫。 |
-| 2 | `/opt/isaac-assets`<br>`/opt/robot-skills` | 共享 NAS NFS ROX PVC (`isaac-assets-rox`, `robot-skills-rox`) | 團隊共享 (ROX, 唯讀) | **永久保留（唯讀）** | 團隊共用的離線 Isaac Sim 資產庫與 `robot-skill` 套件；容器內不可寫入。 |
+| 2 | `/opt/isaac-assets`<br>`/opt/robot-skills`<br>`/opt/isaac-sim` *(選用)* | 共享 NAS NFS ROX PVC (`isaac-assets-rox`, `robot-skills-rox`, 選用 `isaac-sim-rox`) | 團隊共享 (ROX, 唯讀) | **永久保留（唯讀）** | 團隊共用的離線 Isaac Sim 資產庫、`robot-skill` 套件與選用的共享 Isaac Sim 6.2 主程式；容器內不可寫入。 |
 | 3 | `/home/dev/.local/share/containers` | 節點本機 `emptyDir` | `60Gi` | **重啟清空（暫存）** | Rootless Podman `overlay` 驅動的 `graphroot`（`/home/dev/.local/share/containers/storage`），存放拉取/建置的容器映像與容器層。 |
 | 4 | `/home/dev/.cache` | 節點本機 `emptyDir` | `10Gi` | **重啟清空（暫存）** | Vulkan/NVIDIA Shader、Warp/CUDA JIT、`pip`/`uv`、Blender 與 Isaac Sim 執行期快取。 |
 | 5 | `/tmp` | 節點本機 `emptyDir` | `8Gi` | **重啟清空（暫存）** | X11 socket (`/tmp/.X11-unix`)、暫存編譯產物與臨時測試檔案。 |
@@ -33,6 +33,7 @@ v3.0 取消動態帳號改名，所有租戶容器內部統一使用固定帳號
 - `/home/dev/compose/` 中的 `compose.yaml`、`Dockerfile`、設定檔與需要持久化的資料庫/模型資料目錄
 - `/home/dev/.ssh/`（含 `authorized_keys` 與系統自動持久化於 `/home/dev/.ssh/host_keys` 的 SSH Host Keys）
 - `/home/dev/.bashrc`、`/home/dev/.gitconfig`、IDE 個人設定
+- `/home/dev/.local/curobo_cache/{warp,curobo}`（選用：若將 cuRobo / Warp JIT 快取導向持久化 NAS 路徑）
 
 ### 會清空（位於本機 `emptyDir` 或記憶體 `tmpfs`，Pod 重建 / 排程至他節點後歸零）
 - `/home/dev/.local/share/containers`：所有已 `docker pull` / `docker build` 的映像檔、已建立的容器、以及 **Podman Named Volumes**（預設儲存於 `graphroot/volumes/` 下）！
@@ -108,3 +109,20 @@ services:
    # 安全清理已停止容器與懸空映像（避免撐爆 60Gi emptyDir）
    podman-prune-safe
    ```
+
+---
+
+## 5. cuRobo / Warp JIT 快取取捨與 `robot-skill` / `robot-curobo` 生態整合
+
+在 B3 + NAS 架構下，`/home/dev/.cache` 屬於節點本機 **暫存 `emptyDir`（`10Gi`）**，而 `/home/dev` 屬於 **持久化 NAS NFS PVC（`40Gi`）**。執行 `robot-curobo`（cuRobo v2 + NVIDIA Warp）時請依情境選擇 JIT 快取策略：
+
+| 快取策略 | 路徑與環境變數 | 優點 | 注意事項 |
+| :--- | :--- | :--- | :--- |
+| **持久化 NAS 快取（推薦給長期開發）** | `WARP_CACHE_DIR=/home/dev/.local/curobo_cache/warp`<br>`CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo` | 跨 Pod 重啟 / 跨節點重排程保留已編譯 CUDA/Warp PTX，免去每次 ~20 秒冷啟動重編譯 | 計入個人 `40Gi` NAS PVC 配額（`>85%` 觸發 `RobotTenantNasPvcUsageHigh` 告警），請勿囤積舊版快取 |
+| **本機暫存快取（預設高速 I/O）** | `/home/dev/.cache`（`10Gi` 本機 `emptyDir`） | 節點本機 SSD/NVMe 高速讀寫、零 NAS IOPS 負載 | Pod 重建或搬移至他節點後清空，下次啟動須重新 JIT 編譯 |
+
+### 三倉庫生態版本對齊
+
+- **`robot-infra` v3.0.0**（`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`）：提供固定 `dev` 帳號、B3 + NAS 七重掛載與 Rootless `mig-podman`。
+- **`robot-skill` v3.3.0**（`fritingo/robot-skill:v3`, `:v3.3.0`, `:latest`）：團隊共享掛載於唯讀 `/opt/robot-skills`，內含 `env_preflight.py`、`validate_isaac_ros.py` 等預檢工具。
+- **`robot-curobo` v1.2.0**（`fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`）：於內層 `mig-podman` 執行 cuRobo v2，內外層通訊一律維持 `--network=host` 與 FastDDS `/etc/ros/fastdds-localhost.xml`（`127.0.0.1` UDPv4-only，詳見 [ROS 2 FastDDS 與 Rootless Docker 指南](ros2-rootless-docker.md)）。
