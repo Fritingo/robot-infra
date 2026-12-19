@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>robot-infra v2.0 可視化架構與操作手冊 — Multi-Tenant GPU Robotics Platform</title>
-  <meta name="description" content="robot-infra v2.0.0 單一映像、單一 Namespace 多租戶 GPU/MIG 機器人開發架構與可視化操作手冊：涵蓋 10 Namespace Helm 模板、三級安全與 CVE 瘦身、K8s 節點調校與 NFS 儲存架構、FastDDS 雙模式、Rootless Compose 與實機 GPU E2E 流水線。" />
-  <meta property="og:title" content="robot-infra v2.0 可視化架構與操作手冊" />
-  <meta property="og:description" content="以互動拓撲與原理圖解掌握單一映像、10 Namespace 模板、三級安全隔離、NFS vs 本機儲存與 Blender→Isaac→MoveIt 2 實機驗證。" />
+  <title>robot-infra v3.0 可視化架構與操作手冊 — 100-Tenant Air-Gap GPU Robotics Platform</title>
+  <meta name="description" content="robot-infra v3.0.0 百人多租戶無外網 GPU 機器人開發架構與可視化操作手冊：涵蓋 5 團隊 Namespace、4 台專用 GPU 節點、雙零迴圈 Charts、零干擾 NetworkPolicy、B3 + NAS 七重儲存、HTTP-only 三層連線、唯讀 Prometheus/DCGM 監控與三倉庫實機驗證。" />
+  <meta property="og:title" content="robot-infra v3.0 可視化架構與操作手冊" />
+  <meta property="og:description" content="以互動拓撲與原理圖解掌握 100 租戶 / 4 GPU 節點、雙零迴圈 Helm Charts、零干擾 NetworkPolicy、B3+NAS 七重儲存與 v3.0 實機 3-Gate 驗證。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -1114,7 +1114,7 @@
         <span class="brand-mark">RI</span>
         <span>robot-infra 可視化手冊</span>
       </a>
-      <span class="brand-meta">v2.0.0 · 10 Namespace Templates · 3 Security Tiers · NFS &amp; GPU E2E</span>
+      <span class="brand-meta">v3.0.0 · 100 Tenants / 4 GPU Nodes · B3+NAS · Zero-Interference NetPol · 0 RBAC</span>
     </div>
     <div class="topbar-right">
       <button id="openSearchBtn" class="btn" type="button" aria-label="開啟全文搜尋">
@@ -1130,9 +1130,9 @@
       <div class="sidebar-label">架構原理與操作手冊</div>
       <ul id="navList" class="nav-list"></ul>
       <div class="sidebar-footer">
-        <div><strong>單一容器映像</strong><br /><span class="mono">fritingo/robot-infra:minimal</span></div>
-        <div><strong>Helm Chart (10 模板)</strong><br /><span class="mono">charts/robot-infra (v2.0.0)</span></div>
-        <div><strong>核心邊界原則</strong><br />0 Cluster-Scoped · 0 Sidecars · UID 1000</div>
+        <div><strong>內網單一映像</strong><br /><span class="mono">registry.internal:5000/.../workspace:3.0.0</span></div>
+        <div><strong>雙零迴圈 Helm Charts</strong><br /><span class="mono">robot-platform + robot-workspace (v3.0.0)</span></div>
+        <div><strong>核心邊界原則</strong><br />0 Cluster-Scoped · 0 RBAC · UID 1000 dev</div>
       </div>
     </aside>
 
@@ -1142,31 +1142,31 @@
         <!-- ================= CHAPTER 01: OVERVIEW & INTERACTIVE TOPOLOGY ================= -->
         <section id="overview" class="chapter">
           <div class="hero">
-            <div class="meta-line">v2.0.0 MULTI-TENANT HARDENED · UBUNTU 24.04 · ROS 2 JAZZY + MOVEIT 2 · SELKIES 2.3.0 (WS DEFAULT) · BLENDER 4.5 + ISAAC 6.2</div>
-            <h1>單一映像、多租戶強化 GPU 機器人開發架構與操作手冊</h1>
+            <div class="meta-line">v3.0.0 FLEET · 100 TENANTS / 4 GPU NODES / 5 TEAM NS · B3 + NAS · HTTP-ONLY · 0 RBAC · ZERO-INTERFERENCE NETPOL</div>
+            <h1>百人離線多租戶 GPU 機器人開發架構與操作手冊（v3.0）</h1>
             <p class="hero-desc">
-              <code>robot-infra</code> 以單一容器映像 <code>docker.io/fritingo/robot-infra:minimal</code> 與 10 份 100% Namespace-scoped 的 Helm 模板，建構零 Sidecar、支援三級安全隔離與 NFS/Block 混合儲存的多人 GPU/MIG 開發平台。單一 Ingress 透過 WebSocket 同時暴露 <code>/</code>（Selkies，預設 <code>websockets</code>）、<code>/ssh</code>（OpenSSH）與 <code>/rdp</code>（XRDP），並於容器內整合 MoveIt 2、Rootless <code>docker compose</code> 與 Blender → Isaac Sim 全鏈路工具。
+              <code>robot-infra v3.0.0</code> 專為無外網、無 HTTPS、無 ArgoCD 且僅有 NAS NFS 的企業級 K8s 叢集打造：將 100 位機器人開發者均攤於 4 台專用 GPU 節點（<code>workload=robot-gpu</code>）與 5 個團隊 Namespace（<code>robot-team-a..e</code>），透過雙零迴圈 Helm Charts（<code>robot-platform</code> + <code>robot-workspace</code>）、<strong>零干擾 NetworkPolicy</strong>、<strong>B3 + NAS 七重儲存掛載</strong>與固定帳號 <code>dev</code>（UID 1000），讓全員安全使用 ROS 2 Jazzy、MoveIt 2、Isaac Sim、Blender MCP 與 Rootless <code>docker compose</code>，並對叢集既有業務零侵入。
             </p>
             <div class="kpi-grid">
               <div class="kpi-card">
-                <div class="kpi-label">單一 Ingress 三協定</div>
-                <div class="kpi-value">/ · /ssh · /rdp</div>
-                <div class="kpi-sub">預設 WebSockets · 8080 / 2223 / 3390</div>
+                <div class="kpi-label">艦隊規模與節點隔離</div>
+                <div class="kpi-value">100 人 / 4 GPU 節點</div>
+                <div class="kpi-sub">5 Team NS × 20 人 · workload=robot-gpu</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">Helm 隔離範圍</div>
-                <div class="kpi-value">10 Templates · 0 Cluster</div>
-                <div class="kpi-sub">NetPol · Quota · LimitRange · Air-Gap</div>
+                <div class="kpi-label">雙零迴圈 Charts (v3.0)</div>
+                <div class="kpi-value">0 Cluster · 0 RBAC</div>
+                <div class="kpi-sub">零干擾 NetPol · Quota · 8 項 CI 閘門</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">三級安全與 CVE 基線</div>
-                <div class="kpi-value">CRITICAL 0 · UID 1000</div>
-                <div class="kpi-sub">49-Syscall Seccomp · AppArmor · Strict</div>
+                <div class="kpi-label">B3 + NAS 七重儲存</div>
+                <div class="kpi-value">40Gi NAS + 78Gi 本機</div>
+                <div class="kpi-sub">原生 overlay · .cache 降 NAS IOPS</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">多層驗證與實機 E2E</div>
-                <div class="kpi-value">9 Profiles · 3 Gates</div>
-                <div class="kpi-sub">MoveIt 2 0/33 碰撞 · PVC Chaos Test</div>
+                <div class="kpi-label">無 HTTPS 三層保底連線</div>
+                <div class="kpi-value">WebRTC · WS · XRDP</div>
+                <div class="kpi-sub">固定 dev (1000) · 動態 0600 TLS Key</div>
               </div>
             </div>
           </div>
@@ -1226,7 +1226,7 @@
                 </div>
 
                 <!-- Interactive SVG Architecture Diagram -->
-                <svg id="topologySvg" viewBox="0 0 820 442" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="robot-infra v2.0 單一 Namespace 多用戶、NetworkPolicy 與單一 Ingress 資料流拓撲圖">
+                <svg id="topologySvg" viewBox="0 0 820 442" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="robot-infra v3.0 5 團隊 Namespace、零干擾 NetworkPolicy、B3+NAS 與 HTTP-Only 資料流拓撲圖">
                   <defs>
                     <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                       <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--flow-teal)" />
@@ -1238,11 +1238,11 @@
 
                   <!-- Namespace Zone -->
                   <rect class="topo-zone" x="170" y="12" width="636" height="418" />
-                  <text class="topo-zone-label" x="184" y="32">NAMESPACE: .Release.Namespace (10 TEMPLATES · NETPOL + QUOTA + LIMITRANGE · 0 CLUSTER-SCOPED)</text>
+                  <text class="topo-zone-label" x="184" y="32">5× TEAM NS (robot-team-a..e) · 0 CLUSTER-SCOPED · 0 RBAC · ZERO-INTERFERENCE NETPOL</text>
 
                   <!-- Single Pod Zone -->
                   <rect class="topo-zone" x="378" y="46" width="414" height="284" />
-                  <text class="topo-zone-label" x="392" y="66">POD: robot-infra-&lt;user&gt; (UID 1000 · SA TOKEN=FALSE · 0 SIDECARS)</text>
+                  <text class="topo-zone-label" x="392" y="66">POD: &lt;user&gt; (UID 1000 dev · SA TOKEN=FALSE · workload=robot-gpu)</text>
 
                   <!-- Edges -->
                   <path id="e-client-ingress" class="topo-edge" d="M 148 128 L 192 128" />
@@ -1257,89 +1257,89 @@
                   <path id="e-pod-pvc" class="topo-edge" d="M 586 330 L 586 350" />
 
                   <!-- Node: Client -->
-                  <g class="topo-node" data-node="client" tabindex="0" role="button" aria-label="開發者用戶端">
+                  <g class="topo-node" data-node="client" tabindex="0" role="button" aria-label="100 位內網開發者">
                     <rect class="node-box" x="12" y="90" width="136" height="78" />
-                    <text class="node-title" x="24" y="114">開發者用戶端</text>
-                    <text class="node-sub" x="24" y="132">Browser (WS Default)</text>
-                    <text class="node-sub" x="24" y="146">VS Code + websocat</text>
-                    <text class="node-sub" x="24" y="160">RDP Client (/rdp)</text>
+                    <text class="node-title" x="24" y="114">100 位內網開發者</text>
+                    <text class="node-sub" x="24" y="132">HTTP (RTC / WS jpeg)</text>
+                    <text class="node-sub" x="24" y="146">VS Code (/ssh · dev)</text>
+                    <text class="node-sub" x="24" y="160">XRDP (:3389 / /rdp)</text>
                   </g>
 
                   <!-- Node: Ingress + NetPol -->
-                  <g class="topo-node" data-node="ingress" tabindex="0" role="button" aria-label="單一 Ingress 與 NetworkPolicy">
+                  <g class="topo-node" data-node="ingress" tabindex="0" role="button" aria-label="HTTP Ingress 與零干擾 NetworkPolicy">
                     <rect class="node-box" x="192" y="84" width="156" height="90" />
-                    <text class="node-title" x="204" y="107">Ingress + NetPol</text>
-                    <text class="node-sub" x="204" y="124">/ → 8080 (Selkies)</text>
+                    <text class="node-title" x="204" y="107">HTTP Ingress + NetPol</text>
+                    <text class="node-sub" x="204" y="124">/ → 8080 (No HTTPS)</text>
                     <text class="node-sub" x="204" y="138">/ssh → 2223 · /rdp → 3390</text>
-                    <text class="node-sub" x="204" y="152">Default-Deny Egress</text>
-                    <text class="node-sub" x="204" y="166">Block RFC1918/Meta</text>
+                    <text class="node-sub" x="204" y="152">鎖死 component=tenant</text>
+                    <text class="node-sub" x="204" y="166">嚴禁 podSelector: {}</text>
                   </g>
 
                   <!-- Node: ClusterIP Service -->
-                  <g class="topo-node" data-node="svc" tabindex="0" role="button" aria-label="By-User ClusterIP Service">
+                  <g class="topo-node" data-node="svc" tabindex="0" role="button" aria-label="單租戶 ClusterIP Service">
                     <rect class="node-box" x="192" y="222" width="156" height="82" />
-                    <text class="node-title" x="204" y="246">By-User Service</text>
+                    <text class="node-title" x="204" y="246">單租戶 Service</text>
                     <text class="node-sub" x="204" y="263">8080 · 3389 / 3390</text>
-                    <text class="node-sub" x="204" y="277">2222 / 2223</text>
+                    <text class="node-sub" x="204" y="277">2222 / 2223 · udp-mux</text>
                     <text class="node-sub" x="204" y="291">8226 Isaac · 9876 MCP</text>
                   </g>
 
                   <!-- Pod Internal Left Column -->
-                  <g class="topo-node" data-node="pod-selkies" tabindex="0" role="button" aria-label="Selkies 2.3.0 Rust 與 Epiphany">
+                  <g class="topo-node" data-node="pod-selkies" tabindex="0" role="button" aria-label="Selkies 2.3.0 X11 與 Epiphany">
                     <rect class="node-box" x="396" y="82" width="168" height="64" />
-                    <text class="node-title" x="408" y="106">Selkies 2.3.0 + Browser</text>
-                    <text class="node-sub" x="408" y="123">:8080 · WS / WebRTC</text>
-                    <text class="node-sub" x="408" y="137">XFCE4 / labwc · Epiphany</text>
+                    <text class="node-title" x="408" y="106">Selkies X11 (WS/RTC)</text>
+                    <text class="node-sub" x="408" y="123">:8080 · UDP 59001–59100</text>
+                    <text class="node-sub" x="408" y="137">XFCE4 Only · jpeg 保底</text>
                   </g>
 
                   <g class="topo-node" data-node="pod-ssh" tabindex="0" role="button" aria-label="Rootless SSH 與 ssh-ws">
                     <rect class="node-box" x="396" y="158" width="168" height="64" />
-                    <text class="node-title" x="408" y="182">SSH + ssh-ws</text>
+                    <text class="node-title" x="408" y="182">SSH + ssh-ws (dev)</text>
                     <text class="node-sub" x="408" y="199">:2222 TCP · :2223 WS</text>
-                    <text class="node-sub" x="408" y="213">Secret / PVC Host Keys</text>
+                    <text class="node-sub" x="408" y="213">NAS /home/dev/.ssh Keys</text>
                   </g>
 
-                  <g class="topo-node" data-node="pod-xrdp" tabindex="0" role="button" aria-label="XRDP 與 rdp-ws 橋接">
+                  <g class="topo-node" data-node="pod-xrdp" tabindex="0" role="button" aria-label="XRDP 與動態 0600 TLS Key">
                     <rect class="node-box" x="396" y="234" width="168" height="66" />
-                    <text class="node-title" x="408" y="258">XRDP + rdp-ws</text>
-                    <text class="node-sub" x="408" y="275">:3389 TCP · :3390 WS</text>
-                    <text class="node-sub" x="408" y="289">TLS 1.2/1.3 · startwm</text>
+                    <text class="node-title" x="408" y="258">XRDP + 動態 0600 Key</text>
+                    <text class="node-sub" x="408" y="275">:3389 TCP · :3390 rdp-ws</text>
+                    <text class="node-sub" x="408" y="289">/run/user/1000/xrdp/key</text>
                   </g>
 
                   <!-- Pod Internal Right Column -->
                   <g class="topo-node" data-node="pod-ros" tabindex="0" role="button" aria-label="ROS 2 Jazzy 與 MoveIt 2">
                     <rect class="node-box" x="604" y="82" width="174" height="68" />
-                    <text class="node-title" x="616" y="106">ROS 2 Jazzy + MoveIt 2</text>
-                    <text class="node-sub" x="616" y="123">16MB UDPv4 / 64MB SHM</text>
-                    <text class="node-sub" x="616" y="137">moveit_py · servo · OMPL</text>
+                    <text class="node-title" x="616" y="106">ROS 2 + RMW FastDDS</text>
+                    <text class="node-sub" x="616" y="123">rmw_fastrtps_cpp (預設)</text>
+                    <text class="node-sub" x="616" y="137">127.0.0.1 UDPv4 / SHM</text>
                   </g>
 
-                  <g class="topo-node" data-node="pod-blender" tabindex="0" role="button" aria-label="Blender 4.5.17 MCP 與 Isaac Sim 6.2">
+                  <g class="topo-node" data-node="pod-blender" tabindex="0" role="button" aria-label="Blender 4.5、Isaac Sim 6.2 與 robot-skill">
                     <rect class="node-box" x="604" y="166" width="174" height="60" />
-                    <text class="node-title" x="616" y="190">Blender 4.5 + Isaac 6.2</text>
-                    <text class="node-sub" x="616" y="207">:9876 MCP · :8226 API</text>
+                    <text class="node-title" x="616" y="190">Blender + Isaac + Skill</text>
+                    <text class="node-sub" x="616" y="207">Skill v3.3 · cuRobo v1.2</text>
                   </g>
 
-                  <g class="topo-node" data-node="pod-podman" tabindex="0" role="button" aria-label="Rootless Docker 與 Compose">
+                  <g class="topo-node" data-node="pod-podman" tabindex="0" role="button" aria-label="Rootless Podman 與 Compose">
                     <rect class="node-box" x="604" y="240" width="174" height="60" />
-                    <text class="node-title" x="616" y="264">Rootless Docker/Compose</text>
-                    <text class="node-sub" x="616" y="281">podman.sock · no-tun</text>
+                    <text class="node-title" x="616" y="264">Rootless Podman/Compose</text>
+                    <text class="node-sub" x="616" y="281">overlay · db.sql 自動遷移</text>
                   </g>
 
                   <!-- Storage Zone Node -->
-                  <g class="topo-node" data-node="pvc-storage" tabindex="0" role="button" aria-label="儲存卷與 Air-Gap 掛載">
+                  <g class="topo-node" data-node="pvc-storage" tabindex="0" role="button" aria-label="B3 與 NAS 七重掛載">
                     <rect class="node-box" x="396" y="350" width="382" height="66" />
-                    <text class="node-title" x="410" y="373">By-User PVC · Node-Local Storage · Air-Gap Configs</text>
-                    <text class="node-sub" x="410" y="391">/home/&lt;user&gt; · containers (Block/emptyDir) · Isaac/Skill ROX</text>
-                    <text class="node-sub" x="410" y="406">/dev/shm 8Gi · /tmp 4Gi · /run/user/1000 1Gi · registries.conf</text>
+                    <text class="node-title" x="410" y="373">B3 + NAS 七重儲存 · Air-Gap Registries ConfigMap</text>
+                    <text class="node-sub" x="410" y="391">NAS: /home/dev 40Gi + ROX · Local: containers 60Gi + .cache 10Gi + /tmp 8Gi</text>
+                    <text class="node-sub" x="410" y="406">RAM: /dev/shm 4Gi + /run/user/1000 1Gi · robot-registries-conf</text>
                   </g>
                 </svg>
               </div>
 
               <aside class="topo-inspector" aria-label="選取節點詳細資訊">
                 <div>
-                  <div id="inspKicker" class="insp-kicker">SINGLE POD PROCESS</div>
-                  <h3 id="inspTitle" class="insp-title">Selkies 2.3.0 + Browser</h3>
+                  <div id="inspKicker" class="insp-kicker">SINGLE POD PROCESS (UID 1000 DEV)</div>
+                  <h3 id="inspTitle" class="insp-title">Selkies 2.3.0 X11 + Epiphany</h3>
                   <div id="inspSub" class="insp-sub">Priority 40 · :8080</div>
                 </div>
                 <p id="inspDesc" class="insp-desc"></p>
@@ -1384,17 +1384,17 @@
           <div class="chapter-eyebrow">CHAPTER 02 · VISUAL PRINCIPLES</div>
           <h2 class="chapter-title">核心原理與可視化剖析</h2>
           <p class="chapter-lead">
-            透過兩張系統原理圖快速掌握「動態 UID 1000 帳號同步啟動流程」以及「ROS 2 FastDDS 雙傳輸模式（Outer ↔ Inner 16MB UDPv4 與同容器 64MB SHM）」。
+            透過兩張系統原理圖快速掌握「v3.0 固定 <code>dev</code> 帳號、動態 <code>0600</code> XRDP TLS 金鑰與 <code>db.sql</code> 自動遷移啟動時序」以及「ROS 2 FastDDS 雙傳輸邊界（Outer ↔ Inner <code>mig-podman</code> / <code>robot-curobo</code> UDPv4 與外層 64MB SHM）」。
           </p>
 
           <!-- Visual Diagram 1: Entrypoint Boot Sequence -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 1：容器啟動時序與統一帳號同步（entrypoint.sh → init-perms.sh → supervisord）</div>
-              <div class="diagram-caption">UID 1000:1000 · ZERO RACE CONDITION · UNIFIED USER_NAME</div>
+              <div class="diagram-title">原理圖 1：v3.0 容器啟動時序（固定 dev · 動態 XRDP Key · v2→v3 db.sql 自動遷移）</div>
+              <div class="diagram-caption">UID 1000 dev · NO /etc/passwd REWRITE · 0 INITCONTAINERS</div>
             </div>
             <div class="diagram-body">
-              <svg class="principle-svg" viewBox="0 0 880 186" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="容器啟動時序圖">
+              <svg class="principle-svg" viewBox="0 0 880 186" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="v3.0 容器啟動時序圖">
                 <defs>
                   <marker id="pArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                     <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
@@ -1402,12 +1402,12 @@
                 </defs>
                 <!-- Step 1 -->
                 <rect class="svg-box" x="14" y="24" width="184" height="138" />
-                <text class="svg-kicker" x="26" y="45">STAGE 0 · OPTIONAL INIT</text>
-                <text class="svg-heading" x="26" y="66">fix-rootless-ownership</text>
-                <text class="svg-sub" x="26" y="86">busybox:1.36 (CHOWN/FOWNER)</text>
-                <text class="svg-muted" x="26" y="106">修正 Block PVC 目錄 UID 1000</text>
-                <text class="svg-muted" x="26" y="124">建立 /run/user/1000 (0700)</text>
-                <text class="svg-muted" x="26" y="142">NFS root_squash 時設為 false</text>
+                <text class="svg-kicker" x="26" y="45">STAGE 0 · KUBELET MOUNT</text>
+                <text class="svg-heading" x="26" y="66">B3 + NAS 七重掛載</text>
+                <text class="svg-sub" x="26" y="86">fsGroupChangePolicy:</text>
+                <text class="svg-sub" x="26" y="100">OnRootMismatch (1000)</text>
+                <text class="svg-muted" x="26" y="122">免 InitContainer 遞迴 chown</text>
+                <text class="svg-muted" x="26" y="140">本機 emptyDir + 共享 CM 就緒</text>
 
                 <path class="svg-arrow" d="M 198 93 L 230 93" marker-end="url(#pArrow)" />
 
@@ -1415,10 +1415,10 @@
                 <rect class="svg-box-accent" x="234" y="24" width="214" height="138" />
                 <text class="svg-kicker" x="246" y="45">STAGE 1 · SYNC BOOTSTRAP</text>
                 <text class="svg-heading" x="246" y="66">entrypoint.sh → init-perms.sh</text>
-                <text class="svg-sub" x="246" y="86">原子重寫 /etc/{passwd,shadow,group}</text>
-                <text class="svg-muted" x="246" y="106">UID 1000 重命名為 USER_NAME</text>
-                <text class="svg-muted" x="246" y="124">對齊 HOME=/home/&lt;user&gt; 與密碼</text>
-                <text class="svg-muted" x="246" y="142">匯出 /tmp/pod-robotics.env (無密碼)</text>
+                <text class="svg-sub" x="246" y="86">固定 dev (/home/dev · UID 1000)</text>
+                <text class="svg-muted" x="246" y="106">動態產生 /run/user/1000/xrdp/key (0600)</text>
+                <text class="svg-muted" x="246" y="124">同步密碼並建立 NAS .ssh/host_keys</text>
+                <text class="svg-muted" x="246" y="142">匯出 RMW_IMPLEMENTATION=rmw_fastrtps_cpp</text>
 
                 <path class="svg-arrow" d="M 448 93 L 480 93" marker-end="url(#pArrow)" />
 
@@ -1426,10 +1426,10 @@
                 <rect class="svg-box" x="484" y="24" width="170" height="138" />
                 <text class="svg-kicker" x="496" y="45">STAGE 2 · EXEC PID 1</text>
                 <text class="svg-heading" x="496" y="66">supervisord (Non-Root)</text>
-                <text class="svg-sub" x="496" y="86">USER=$CUR_USER HOME=$CUR_HOME</text>
+                <text class="svg-sub" x="496" y="86">USER=dev HOME=/home/dev</text>
                 <text class="svg-muted" x="496" y="106">按 Priority 40 → 60 依序拉起</text>
-                <text class="svg-muted" x="496" y="124">避免競態條件與帳號分裂</text>
-                <text class="svg-muted" x="496" y="142">單容器統一管理所有常駐服務</text>
+                <text class="svg-muted" x="496" y="124">7 項常駐服務、零 Sidecar</text>
+                <text class="svg-muted" x="496" y="142">移除 Wayland 與動態重寫</text>
 
                 <path class="svg-arrow" d="M 654 62 L 686 48" marker-end="url(#pArrow)" />
                 <path class="svg-arrow" d="M 654 93 L 686 93" marker-end="url(#pArrow)" />
@@ -1437,16 +1437,16 @@
 
                 <!-- Services Fan-out -->
                 <rect class="svg-box" x="690" y="24" width="176" height="40" />
-                <text class="svg-heading" x="702" y="43">Selkies :8080 (WS/RTC)</text>
-                <text class="svg-sub" x="702" y="57">P40 · /api/health · XFCE/labwc</text>
+                <text class="svg-heading" x="702" y="43">Selkies X11 :8080</text>
+                <text class="svg-sub" x="702" y="57">P40 · HTTP-only · WS/RTC</text>
 
                 <rect class="svg-box" x="690" y="73" width="176" height="40" />
-                <text class="svg-heading" x="702" y="92">XRDP :3390 · SSH :2223</text>
-                <text class="svg-sub" x="702" y="106">P45–P55 · websocat /rdp /ssh</text>
+                <text class="svg-heading" x="702" y="92">XRDP :3389/90 · SSH</text>
+                <text class="svg-sub" x="702" y="106">P45–55 · 動態 Key · ${SSH_PORT}</text>
 
                 <rect class="svg-box" x="690" y="122" width="176" height="40" />
                 <text class="svg-heading" x="702" y="141">podman-service (P60)</text>
-                <text class="svg-sub" x="702" y="155">/run/user/1000/podman.sock</text>
+                <text class="svg-sub" x="702" y="155">v2→v3 db.sql 自動遷移防崩潰</text>
               </svg>
             </div>
           </div>
@@ -1454,8 +1454,8 @@
           <!-- Visual Diagram 2: FastDDS Dual-Profile Transport -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 2：ROS 2 FastDDS 雙傳輸模式（預設 16MB UDPv4 跨容器互通 vs 64MB SHM 高頻寬模式）</div>
-              <div class="diagram-caption">config/fastdds-localhost.xml · config/fastdds-shm.xml</div>
+              <div class="diagram-title">原理圖 2：ROS 2 FastDDS 雙傳輸邊界（Outer ↔ Inner UDPv4 強制規範 vs 外層 64MB SHM）</div>
+              <div class="diagram-caption">RMW_IMPLEMENTATION=rmw_fastrtps_cpp · fastdds-localhost.xml · fastdds-shm.xml</div>
             </div>
             <div class="diagram-body">
               <svg class="principle-svg" viewBox="0 0 880 236" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="FastDDS 雙傳輸模式原理圖">
@@ -1470,18 +1470,18 @@
 
                 <!-- Left Panel: Default UDPv4 -->
                 <rect class="svg-zone-accent" x="14" y="14" width="416" height="208" />
-                <text class="svg-kicker" x="28" y="35">MODE A (預設)：fastdds-localhost.xml — 跨巢狀容器安全互通</text>
+                <text class="svg-kicker" x="28" y="35">MODE A (預設)：fastdds-localhost.xml — 跨內層容器強制互通</text>
 
                 <rect class="svg-box" x="28" y="50" width="164" height="94" />
-                <text class="svg-heading" x="40" y="72">Outer Pod 桌面</text>
+                <text class="svg-heading" x="40" y="72">Outer Pod (dev)</text>
                 <text class="svg-sub" x="40" y="90">ROS 2 Jazzy / MoveIt 2</text>
                 <text class="svg-sub" x="40" y="105">Isaac Sim ROS2 Bridge</text>
-                <text class="svg-muted" x="40" y="128">獨立 /dev/shm (8Gi)</text>
+                <text class="svg-muted" x="40" y="128">獨立 /dev/shm (4Gi RAM)</text>
 
                 <rect class="svg-box" x="252" y="50" width="164" height="94" />
-                <text class="svg-heading" x="264" y="72">Inner Rootless Podman</text>
-                <text class="svg-sub" x="264" y="90">--network host</text>
-                <text class="svg-sub" x="264" y="105">相同 ROS_DOMAIN_ID</text>
+                <text class="svg-heading" x="264" y="72">Inner mig-podman</text>
+                <text class="svg-sub" x="264" y="90">robot-curobo v1.2.0</text>
+                <text class="svg-sub" x="264" y="105">強制注入 RMW + UDPv4</text>
                 <text class="svg-muted" x="264" y="128">隔離 /dev/shm (不共掛)</text>
 
                 <path class="svg-arrow" d="M 192 96 L 252 96" marker-start="url(#fArrowTeal)" marker-end="url(#fArrowTeal)" />
@@ -1489,24 +1489,24 @@
                 <text class="svg-sub" x="200" y="112" style="fill:var(--accent);">16MB UDP</text>
 
                 <rect class="svg-box" x="28" y="158" width="388" height="50" />
-                <text class="svg-sub" x="40" y="178">sendBufferSize = receiveBufferSize = 16,777,216 (16 MB) · maxMessageSize = 65,500</text>
-                <text class="svg-muted" x="40" y="196">停用跨機 Multicast，僅放行 127.0.0.1；完全避開 Outer ↔ Inner /dev/shm 不一致斷線問題。</text>
+                <text class="svg-sub" x="40" y="178">RMW_IMPLEMENTATION=rmw_fastrtps_cpp · UDPv4-only · 自動分配 ROS_DOMAIN_ID (1..232)</text>
+                <text class="svg-muted" x="40" y="196">實測驗證：外層與內層 robot-curobo:v2-jazzy 跨容器收發零斷線，阻斷 SHM 外洩。</text>
 
                 <!-- Right Panel: High-Bandwidth SHM -->
                 <rect class="svg-zone" x="450" y="14" width="416" height="208" />
-                <text class="svg-kicker" x="464" y="35" style="fill:var(--flow-blue);">MODE B (高頻寬選配)：fastdds-shm.xml — 64MB 零拷貝共享記憶體</text>
+                <text class="svg-kicker" x="464" y="35" style="fill:var(--flow-blue);">MODE B (外層選配)：fastdds-shm.xml — 64MB 同容器零拷貝</text>
 
                 <rect class="svg-box" x="464" y="50" width="164" height="94" />
                 <text class="svg-heading" x="476" y="72">感測器 / 模擬節點</text>
                 <text class="svg-sub" x="476" y="90">RGB-D 相機 / 3D LiDAR</text>
                 <text class="svg-sub" x="476" y="105">Isaac Sim PointCloud2</text>
-                <text class="svg-muted" x="476" y="128">同一容器共用 /dev/shm</text>
+                <text class="svg-muted" x="476" y="128">同 Outer Pod 共用 /dev/shm</text>
 
                 <rect class="svg-box" x="688" y="50" width="164" height="94" />
                 <text class="svg-heading" x="700" y="72">感知 / 規劃節點</text>
                 <text class="svg-sub" x="700" y="90">MoveIt 2 / Nav2 / RViz2</text>
                 <text class="svg-sub" x="700" y="105">高幀率零拷貝讀取</text>
-                <text class="svg-muted" x="700" y="128">同一容器共用 /dev/shm</text>
+                <text class="svg-muted" x="700" y="128">同 Outer Pod 共用 /dev/shm</text>
 
                 <path class="svg-arrow-blue" d="M 628 84 L 688 84" marker-start="url(#fArrowBlue)" marker-end="url(#fArrowBlue)" />
                 <text class="svg-sub" x="633" y="74" style="fill:var(--flow-blue);font-weight:600;">64MB SHM</text>
@@ -1514,8 +1514,8 @@
                 <text class="svg-sub" x="632" y="128" style="fill:var(--accent);">+16MB UDP</text>
 
                 <rect class="svg-box" x="464" y="158" width="388" height="50" />
-                <text class="svg-sub" x="476" y="178">SHM segment_size = 67,108,640 (64 MB) · 保留 16MB UDPv4 Fallback</text>
-                <text class="svg-muted" x="476" y="196">export FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-shm.xml（搭配節點 rmem_max=64MB）。</text>
+                <text class="svg-sub" x="476" y="178">SHM segment_size = 67,108,640 (64 MB) · 僅限外層同 Pod 使用</text>
+                <text class="svg-muted" x="476" y="196">export ROS_FASTDDS_PROFILE=shm（mig-podman 自動改注入 localhost.xml 保護內層互通）。</text>
               </svg>
             </div>
           </div>
@@ -1523,91 +1523,91 @@
           <div id="subsystemsGrid" class="grid-2"></div>
         </section>
 
-        <!-- ================= CHAPTER 03: SECURITY TIERS, NETPOL & CVE ================= -->
+        <!-- ================= CHAPTER 03: ZERO-INTERFERENCE NETPOL & SECURITY MODEL ================= -->
         <section id="security" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 03 · DEFENSE IN DEPTH &amp; CVE BASELINE</div>
-          <h2 class="chapter-title">三級安全隔離模型、NetworkPolicy 與 CVE 瘦身成效</h2>
+          <div class="chapter-eyebrow">CHAPTER 03 · ZERO-INTERFERENCE SECURITY &amp; AUDIT</div>
+          <h2 class="chapter-title">零干擾網路隔離、安全邊界與 v3.0 驗證成效</h2>
           <p class="chapter-lead">
-            依據 <code>doc/rootless-docker-security.md</code> 與最新 Helm 模板，平台提供三種可切換的安全等級，從單機開發一路覆蓋到符合 K8s Restricted 標準的嚴格零提權環境。
+            <code>v3.0.0</code> 將所有租戶統一納入企業級硬化基線：<strong>零 Cluster-Scoped、零 RBAC、嚴禁空 <code>podSelector: {}</code></strong>，確保部署至既有共用 K8s 叢集時對其他 Namespace、Service 與節點零幹擾，同時滿足 100 人全員執行 Rootless <code>docker compose</code>。
           </p>
 
-          <!-- Visual Diagram 3: 3-Tier Security Blast Radius -->
+          <!-- Visual Diagram 3: v3.0 Three Defense Boundaries -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 3：三級安全邊界對比（Standard vs Hardened Multi-Tenant vs Strict Unprivileged）</div>
-              <div class="diagram-caption">ALL TIERS: UID 1000 · PRIVILEGED=FALSE · AUTOMOUNT SA TOKEN=FALSE</div>
+              <div class="diagram-title">原理圖 3：v3.0 三重安全與零干擾邊界（叢集零侵入 × 零干擾 NetPol × 容器與金鑰硬化）</div>
+              <div class="diagram-caption">0 CLUSTER-SCOPED · 0 RBAC · STRICT PODSELECTOR · UID 1000 DEV</div>
             </div>
             <div class="diagram-body">
-              <svg class="principle-svg" viewBox="0 0 880 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="三級安全模式比較圖">
-                <!-- Tier 1 -->
+              <svg class="principle-svg" viewBox="0 0 880 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="v3.0 三重安全與零干擾邊界圖">
+                <!-- Boundary 1 -->
                 <rect class="svg-zone" x="14" y="14" width="272" height="204" />
-                <text class="svg-kicker" x="28" y="36">TIER 1 · STANDARD (預設開發)</text>
+                <text class="svg-kicker" x="28" y="36">BOUNDARY 1 · 叢集零侵入</text>
                 <rect class="svg-box" x="28" y="48" width="244" height="46" />
-                <text class="svg-heading" x="40" y="68">Drop ALL + 6 Caps</text>
-                <text class="svg-sub" x="40" y="84">SETUID/SETGID/CHOWN/FOWNER/DAC/AUDIT</text>
+                <text class="svg-heading" x="40" y="68">0 Cluster-Scoped · 0 RBAC</text>
+                <text class="svg-sub" x="40" y="84">無 Role / SA / CRD / DaemonSet</text>
                 <rect class="svg-box" x="28" y="104" width="244" height="44" />
-                <text class="svg-heading" x="40" y="123">RuntimeDefault Seccomp</text>
-                <text class="svg-sub" x="40" y="139">Selkies + XRDP + SSH 全功能可用</text>
+                <text class="svg-heading" x="40" y="123">automountServiceAccountToken=false</text>
+                <text class="svg-sub" x="40" y="139">Pod 內無 K8s API Token 零滲透面</text>
                 <rect class="svg-box" x="28" y="158" width="244" height="46" />
-                <text class="svg-muted" x="40" y="177">影響半徑：單一 Pod（預設關閉 Podman）</text>
-                <text class="svg-sub" x="40" y="194">automountServiceAccountToken: false</text>
+                <text class="svg-muted" x="40" y="177">僅調度 4 台 workload=robot-gpu 節點</text>
+                <text class="svg-sub" x="40" y="194">對叢集既有業務節點與 NS 零影響</text>
 
-                <!-- Tier 2 -->
+                <!-- Boundary 2 -->
                 <rect class="svg-zone-accent" x="304" y="14" width="272" height="204" />
-                <text class="svg-kicker" x="318" y="36">TIER 2 · HARDENED MULTI-TENANT (推薦)</text>
+                <text class="svg-kicker" x="318" y="36">BOUNDARY 2 · 零干擾 NETWORKPOLICY</text>
                 <rect class="svg-box" x="318" y="48" width="244" height="46" />
-                <text class="svg-heading" x="330" y="68">Custom AppArmor + 49-Syscall Seccomp</text>
-                <text class="svg-sub" x="330" y="84">擋 bpf / io_uring / keyctl / ptrace / userfaultfd</text>
+                <text class="svg-heading" x="330" y="68">嚴禁 podSelector: {}</text>
+                <text class="svg-sub" x="330" y="84">硬鎖 part-of=robot-infra + tenant</text>
                 <rect class="svg-box" x="318" y="104" width="244" height="44" />
-                <text class="svg-heading" x="330" y="123">Rootless Compose · mountTun=false</text>
-                <text class="svg-sub" x="330" y="139">ulimit nproc=2048 · nofile=65536 · core=0</text>
+                <text class="svg-heading" x="330" y="123">阻斷橫向互連與公網外洩</text>
+                <text class="svg-sub" x="330" y="139">僅放行 Ingress · 內網 CIDR · DNS · Reg</text>
                 <rect class="svg-box" x="318" y="158" width="244" height="46" />
-                <text class="svg-muted" x="330" y="177">Default-Deny NetPol + Quota + LimitRange</text>
-                <text class="svg-sub" x="330" y="194">Guaranteed QoS + Air-Gap registries.conf</text>
+                <text class="svg-muted" x="330" y="177">標準 networking.k8s.io/v1 (NS-scoped)</text>
+                <text class="svg-sub" x="330" y="194">verify-deploy.sh CI 自動攔截違規</text>
 
-                <!-- Tier 3 -->
+                <!-- Boundary 3 -->
                 <rect class="svg-zone" x="594" y="14" width="272" height="204" style="stroke:var(--flow-blue);" />
-                <text class="svg-kicker" x="608" y="36" style="fill:var(--flow-blue);">TIER 3 · STRICT UNPRIVILEGED (零提權)</text>
+                <text class="svg-kicker" x="608" y="36" style="fill:var(--flow-blue);">BOUNDARY 3 · 容器與金鑰硬化</text>
                 <rect class="svg-box" x="608" y="48" width="244" height="46" />
-                <text class="svg-heading" x="620" y="68">0 Capabilities · NoNewPrivs=1</text>
-                <text class="svg-sub" x="620" y="84">allowPrivilegeEscalation: false · drop ALL</text>
+                <text class="svg-heading" x="620" y="68">49-Syscall Seccomp + 6 Caps</text>
+                <text class="svg-sub" x="620" y="84">擋 bpf / io_uring / keyctl · 窄化 sudoers</text>
                 <rect class="svg-box" x="608" y="104" width="244" height="44" />
-                <text class="svg-heading" x="620" y="123">空唯讀 /etc/sudoers.d · 停用 Podman</text>
-                <text class="svg-sub" x="620" y="139">Seccomp &amp; AppArmor: RuntimeDefault</text>
+                <text class="svg-heading" x="620" y="123">動態 0600 XRDP TLS + NAS SSH Keys</text>
+                <text class="svg-sub" x="620" y="139">移除映像靜態私鑰 · 零明文 Secret 入庫</text>
                 <rect class="svg-box" x="608" y="158" width="244" height="46" />
-                <text class="svg-muted" x="620" y="177">符合 K8s Pod Security Restricted</text>
-                <text class="svg-sub" x="620" y="194">搭配 Selkies (/) + Rootless SSH (/ssh)</text>
+                <text class="svg-muted" x="620" y="177">鎖定 Go 1.26.12 · Compose v5.8.1</text>
+                <text class="svg-sub" x="620" y="194">websocat / yq 全數 SHA256 校驗</text>
               </svg>
             </div>
           </div>
 
-          <h3 class="sub-title">映像 Trivy CVE 漏洞瘦身成效（8.56 GB → 8.47 GB · 2.06 GB Content）</h3>
+          <h3 class="sub-title">v3.0.0 實機驗證、CI 安全閘門與三倉庫單元測試達成率</h3>
           <div id="cveGrid" class="cve-grid"></div>
 
-          <h3 class="sub-title">三級安全配置對照表</h3>
+          <h3 class="sub-title">v3.0 三重安全與零干擾邊界對照表</h3>
           <div class="table-wrap" style="margin-bottom:24px;">
             <table>
               <thead>
                 <tr>
-                  <th>安全層級</th>
-                  <th>Rootless Docker</th>
-                  <th>Capabilities / Limits</th>
-                  <th>Seccomp &amp; AppArmor</th>
-                  <th>適用情境</th>
+                  <th>安全邊界</th>
+                  <th>隔離範圍與機制</th>
+                  <th>權限與配額鎖定</th>
+                  <th>Seccomp / 規則 / 憑證</th>
+                  <th>防禦目標</th>
                 </tr>
               </thead>
               <tbody id="securityTiersBody"></tbody>
             </table>
           </div>
 
-          <h3 class="sub-title">Default-Deny NetworkPolicy 流量邊界規則</h3>
+          <h3 class="sub-title">零干擾團隊 NetworkPolicy 流量邊界規則（每個團隊 NS 1 份）</h3>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>方向與策略</th>
                   <th>放行目標與埠號</th>
-                  <th>防禦意義</th>
+                  <th>零干擾與防禦意義</th>
                 </tr>
               </thead>
               <tbody id="netpolBody"></tbody>
@@ -1615,22 +1615,22 @@
           </div>
         </section>
 
-        <!-- ================= CHAPTER 04: K8S NODE TUNING & NFS STORAGE ================= -->
+        <!-- ================= CHAPTER 04: B3 + NAS STORAGE & GPU NODE TUNING ================= -->
         <section id="node-storage" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 04 · NODE TUNING &amp; NFS ARCHITECTURE</div>
-          <h2 class="chapter-title">K8s 節點核心調校、NFS 儲存黃金法則與容量規劃</h2>
+          <div class="chapter-eyebrow">CHAPTER 04 · B3 + NAS HYBRID STORAGE &amp; GPU NODE TUNING</div>
+          <h2 class="chapter-title">B3 + NAS 七重儲存架構、專用 GPU 節點調校與容量規劃</h2>
           <p class="chapter-lead">
-            對應 <code>doc/k8s-node-setup.md</code> 與 <code>examples/users/values-nfs-multitenant.yaml</code>，整理多節點 NFS 叢集部署 16–32 位 GPU 開發者的必做調校與儲存避坑準則。
+            對應 <code>SPEC.md</code>、<code>doc/b3-nas-developer-guide.md</code> 與 <code>scripts/init-gpu-node.sh</code>，在「叢集僅有 NAS NFS」的限制下，透過七重掛載分離永久資料與高 IOPS 暫存層，並僅於 4 台 <code>workload=robot-gpu</code> 節點執行一次性調校（免 Ansible、免全域 DaemonSet）。
           </p>
 
-          <!-- Visual Diagram 5: NFS vs Node-Local Storage -->
+          <!-- Visual Diagram 4: B3 + NAS 7-Mount Storage Architecture -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 4：NFS 共享儲存 vs Node-Local 容器儲存黃金法則（為什麼 ~/.local/share/containers 禁止放 NFS？）</div>
-              <div class="diagram-caption">values-nfs-multitenant.yaml · rootlessDocker.storage.type=emptyDir</div>
+              <div class="diagram-title">原理圖 4：B3 + NAS 七重掛載架構（程式碼永存 NAS · Podman overlay 與 .cache 落本機 NVMe）</div>
+              <div class="diagram-caption">NAS 40Gi RWO + ROX · Local emptyDir 78Gi (60+10+8) · RAM 5Gi (4+1)</div>
             </div>
             <div class="diagram-body">
-              <svg class="principle-svg" viewBox="0 0 880 248" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NFS 與 Node-Local 儲存架構圖">
+              <svg class="principle-svg" viewBox="0 0 880 248" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="B3 與 NAS 七重儲存架構圖">
                 <defs>
                   <marker id="nArrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                     <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
@@ -1642,69 +1642,69 @@
 
                 <!-- Left: Pod Mounts -->
                 <rect class="svg-zone" x="14" y="14" width="290" height="220" />
-                <text class="svg-kicker" x="28" y="34">TENANT POD MOUNTS (UID 1000)</text>
+                <text class="svg-kicker" x="28" y="34">TENANT POD 7 MOUNTS (UID 1000 dev)</text>
 
                 <rect class="svg-box-accent" x="28" y="48" width="262" height="36" />
-                <text class="svg-heading" x="40" y="66">/home/&lt;user&gt; (personalPvc)</text>
-                <text class="svg-sub" x="40" y="79">程式碼 · ROS WS · URDF/USD</text>
+                <text class="svg-heading" x="40" y="66">1. /home/dev (40Gi RWO)</text>
+                <text class="svg-sub" x="40" y="79">程式碼 · Compose 資料 · .ssh/host_keys</text>
 
                 <rect class="svg-box-accent" x="28" y="92" width="262" height="36" />
-                <text class="svg-heading" x="40" y="110">/opt/isaac-sim* · /opt/robot-skill</text>
-                <text class="svg-sub" x="40" y="123">ReadOnlyMany (ROX) 多用戶共享</text>
+                <text class="svg-heading" x="40" y="110">2. /opt/isaac-assets · /opt/robot-skills</text>
+                <text class="svg-sub" x="40" y="123">團隊共用 ReadOnlyMany (ROX)</text>
 
                 <rect class="svg-box-danger" x="28" y="138" width="262" height="40" />
-                <text class="svg-heading" x="40" y="156">~/.local/share/containers</text>
-                <text class="svg-sub" x="40" y="170">Rootless Podman overlay / fuse-overlayfs</text>
+                <text class="svg-heading" x="40" y="156">3. containers (60Gi) · 4. .cache (10Gi)</text>
+                <text class="svg-sub" x="40" y="170">原生 overlay + 幫 NAS 減壓 60–80% IOPS</text>
 
                 <rect class="svg-box" x="28" y="186" width="262" height="36" />
-                <text class="svg-heading" x="40" y="204">/tmp (4Gi) · /dev/shm (8Gi) · /run/user/1000</text>
-                <text class="svg-sub" x="40" y="217">ISAAC_CACHE_ROOT=/tmp/isaac-cache</text>
+                <text class="svg-heading" x="40" y="204">5. /tmp (8Gi) · 6. /dev/shm (4Gi) · 7. /run (1Gi)</text>
+                <text class="svg-sub" x="40" y="217">podman.sock · 動態 XRDP Key · Isaac 暫存</text>
 
-                <!-- Right Top: NFS Cluster (SAFE) -->
+                <!-- Right Top: NAS NFS (PERSISTENT) -->
                 <rect class="svg-zone-accent" x="456" y="14" width="410" height="104" />
-                <text class="svg-kicker" x="470" y="34">NFS v4.1 共享儲存層 — 安全掛載區</text>
+                <text class="svg-kicker" x="470" y="34">企業 NAS NFS 持久層（Pod 重建 / 跨節點漂移 100% 保留）</text>
                 <rect class="svg-box" x="470" y="46" width="382" height="58" />
-                <text class="svg-heading" x="482" y="66">NFS Server / CSI (nfsvers=4.1, rsize/wsize=1MB, noatime)</text>
-                <text class="svg-sub" x="482" y="83">支援跨節點排程與 ROX 資產共享 · root_squash 需設</text>
-                <text class="svg-sub" x="482" y="97">rootlessDocker.ownershipInitContainer.enabled = false</text>
+                <text class="svg-heading" x="482" y="66">StorageClass: nas-nfs · keepOnDelete · OnRootMismatch</text>
+                <text class="svg-sub" x="482" y="83">個人程式碼、Git、Compose bind-mount 與 cuRobo JIT 快取</text>
+                <text class="svg-sub" x="482" y="97">團隊唯讀資產 ROX 僅需 1 份，節省百倍空間</text>
 
-                <!-- Right Bottom: Node Local NVMe / Block (REQUIRED FOR PODMAN) -->
+                <!-- Right Bottom: Node Local NVMe + RAM (HIGH IOPS) -->
                 <rect class="svg-zone" x="456" y="130" width="410" height="104" style="stroke:var(--flow-amber);" />
-                <text class="svg-kicker" x="470" y="150" style="fill:var(--flow-amber);">NODE 本機 NVMe / BLOCK STORAGE — Podman 必要落點</text>
+                <text class="svg-kicker" x="470" y="150" style="fill:var(--flow-amber);">GPU 節點本機 NVMe (/var/lib/kubelet) + RAM emptyDir</text>
                 <rect class="svg-box" x="470" y="162" width="382" height="58" />
-                <text class="svg-heading" x="482" y="182">emptyDir (30Gi) 或 Block RWO PVC (local-path / Ceph RBD)</text>
-                <text class="svg-sub" x="482" y="199">具備原生 Linux xattr / d_type / 檔鎖語意，overlay 效能最佳</text>
-                <text class="svg-sub" x="482" y="213">搭配 /tmp 4Gi + /dev/shm 8Gi RAM + /run/user/1000 1Gi RAM</text>
+                <text class="svg-heading" x="482" y="182">Disk emptyDir 78Gi (sizeLimit 硬隔離) + RAM 5Gi</text>
+                <text class="svg-sub" x="482" y="199">原生 overlay 滿速不損毀；單人超限獨立驅逐不連累同機 29 人</text>
+                <text class="svg-sub" x="482" y="213">Pod 重建後由內網 registry.internal:5000 十秒內拉回 Image</text>
 
                 <!-- Routing Arrows -->
                 <path class="svg-arrow" d="M 290 66 L 456 66" marker-end="url(#nArrowTeal)" />
-                <text class="svg-sub" x="334" y="60" style="fill:var(--accent);font-weight:600;">NFS RW 安全</text>
+                <text class="svg-sub" x="334" y="60" style="fill:var(--accent);font-weight:600;">NAS 永久 RW</text>
 
                 <path class="svg-arrow" d="M 290 110 C 370 110, 380 86, 456 86" marker-end="url(#nArrowTeal)" />
-                <text class="svg-sub" x="332" y="102" style="fill:var(--accent);">NFS ROX 共享</text>
+                <text class="svg-sub" x="332" y="102" style="fill:var(--accent);">NAS ROX 共享</text>
 
                 <!-- Forbidden dashed red path to NFS -->
                 <path class="svg-arrow-danger" d="M 290 148 C 360 148, 380 108, 450 108" />
-                <text class="svg-kicker-danger" x="314" y="136">✕ 禁止放 NFS (overlay 失敗)</text>
+                <text class="svg-kicker-danger" x="314" y="136">✕ 禁止放 NAS (overlay/IOPS 炸裂)</text>
 
                 <!-- Correct path to Node Local -->
                 <path class="svg-arrow-amber" d="M 290 164 L 456 178" marker-end="url(#nArrowTeal)" />
-                <text class="svg-sub" x="316" y="186" style="fill:var(--flow-amber);font-weight:600;">✓ 改掛 Node emptyDir/Block</text>
+                <text class="svg-sub" x="316" y="186" style="fill:var(--flow-amber);font-weight:600;">✓ 掛本機 NVMe emptyDir</text>
 
                 <path class="svg-arrow" d="M 290 204 L 456 204" marker-end="url(#nArrowTeal)" />
               </svg>
             </div>
           </div>
 
-          <h3 class="sub-title">NFS vs 本機儲存卷分類檢核表</h3>
+          <h3 class="sub-title">B3 + NAS 七重掛載分類檢核表</h3>
           <div class="table-wrap" style="margin-bottom:24px;">
             <table>
               <thead>
                 <tr>
                   <th>掛載路徑</th>
-                  <th>NFS 支援性</th>
-                  <th>建議儲存類型</th>
-                  <th>實務建議與注意事項</th>
+                  <th>儲存層級</th>
+                  <th>規格與配額</th>
+                  <th>實務用途與保護機制</th>
                 </tr>
               </thead>
               <tbody id="nfsMatrixBody"></tbody>
@@ -1713,12 +1713,12 @@
 
           <div class="grid-2" style="margin-bottom:24px;">
             <div>
-              <h3 class="sub-title" style="margin-top:0;">GPU 節點 Sysctl 核心調校</h3>
+              <h3 class="sub-title" style="margin-top:0;">專用 GPU 節點 Sysctl 與磁碟規格（30 人/節點）</h3>
               <div class="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Sysctl 參數</th>
+                      <th>項目 / Sysctl 參數</th>
                       <th>建議值</th>
                       <th>調校原因</th>
                     </tr>
@@ -1728,51 +1728,40 @@
               </div>
             </div>
             <div>
-              <h3 class="sub-title" style="margin-top:0;">一鍵套用節點調校與客製 AppArmor</h3>
+              <h3 class="sub-title" style="margin-top:0;">專用 GPU 節點一次性初始化（免 DaemonSet）</h3>
               <div class="code-card" style="margin-top:0;">
                 <div class="code-head">
-                  <span>/etc/sysctl.d/99-robot-infra.conf &amp; AppArmor</span>
-                  <button class="copy-btn" type="button" data-copy="cat <<'EOF' | sudo tee /etc/sysctl.d/99-robot-infra.conf
-fs.inotify.max_user_instances = 4096
-fs.inotify.max_user_watches = 1048576
-net.core.rmem_max = 67108864
-net.core.wmem_max = 67108864
-net.core.rmem_default = 8388608
-net.core.wmem_default = 8388608
-net.core.netdev_max_backlog = 16384
-vm.max_map_count = 262144
-kernel.pid_max = 4194304
-EOF
-sudo sysctl --system
-sudo bash security/apparmor/install-apparmor-profile.sh">複製指令</button>
-                </div>
-                <pre class="code-body">cat &lt;&lt;'EOF' | sudo tee /etc/sysctl.d/99-robot-infra.conf
-fs.inotify.max_user_instances = 4096
-fs.inotify.max_user_watches = 1048576
-net.core.rmem_max = 67108864
-net.core.wmem_max = 67108864
-net.core.rmem_default = 8388608
-net.core.wmem_default = 8388608
-net.core.netdev_max_backlog = 16384
-vm.max_map_count = 262144
-kernel.pid_max = 4194304
-EOF
-sudo sysctl --system
+                  <span>scripts/init-gpu-node.sh (僅於 4 台 GPU 節點執行)</span>
+                  <button class="copy-btn" type="button" data-copy="kubectl label nodes gpu-node-{1..4} workload=robot-gpu
+kubectl taint nodes gpu-node-{1..4} workload=robot-gpu:NoSchedule
 
-# 安裝客製 AppArmor Profile (podman-rootless) 並配置 Kubelet podPidsLimit >= 4096
-sudo bash security/apparmor/install-apparmor-profile.sh</pre>
+# 於每台專用 GPU 節點先乾跑再套用（切勿於非 GPU 節點執行）
+sudo bash scripts/init-gpu-node.sh --dry-run
+sudo bash scripts/init-gpu-node.sh
+sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/">複製指令</button>
+                </div>
+                <pre class="code-body"># 1. 隔離 4 台專用 GPU 節點（不碰叢集其他業務節點）
+kubectl label nodes gpu-node-{1..4} workload=robot-gpu
+kubectl taint nodes gpu-node-{1..4} workload=robot-gpu:NoSchedule
+
+# 2. 於每台 GPU 節點執行一次性初始化（寫入 99-robot-gpu-node.conf）
+sudo bash scripts/init-gpu-node.sh --dry-run
+sudo bash scripts/init-gpu-node.sh
+
+# 3. 部署 49-syscall Seccomp Profile（可選安裝客製 AppArmor）
+sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/</pre>
               </div>
             </div>
           </div>
 
-          <h3 class="sub-title">單節點多租戶容量估算（RTX PRO 6000 MIG / 64C 256G 基準）</h3>
+          <h3 class="sub-title">100 人 / 4 台 GPU 節點 / 5 個團隊容量與配額規劃</h3>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>工作負載分級</th>
-                  <th>單用戶建議資源</th>
-                  <th>單節點估算承載人數</th>
+                  <th>規劃層級</th>
+                  <th>資源與配額規格</th>
+                  <th>承載規模</th>
                   <th>配置備註</th>
                 </tr>
               </thead>
@@ -1781,65 +1770,67 @@ sudo bash security/apparmor/install-apparmor-profile.sh</pre>
           </div>
         </section>
 
-        <!-- ================= CHAPTER 05: 10 DEPLOYMENT PROFILES ================= -->
+        <!-- ================= CHAPTER 05: FLEET REGISTRY & OFFLINE PIPELINE ================= -->
         <section id="quickstart" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 05 · DEPLOYMENT PROFILES</div>
-          <h2 class="chapter-title">快速啟動與 10 種官方部署模式</h2>
+          <div class="chapter-eyebrow">CHAPTER 05 · FLEET REGISTRY &amp; OFFLINE PIPELINE</div>
+          <h2 class="chapter-title">Fleet 清冊與 5 大離線部署流水線情境</h2>
           <p class="chapter-lead">
-            完整覆蓋 <code>README.md</code>、<code>scripts/verify-helm-scope.sh</code>（9 組官方 Profile）與 <code>values-nfs-multitenant.yaml</code>，點選情境即可直接複製執行。
+            無 ArgoCD、無外網環境下的標準化交付流程：透過 <code>fleet/teams.yaml</code> + <code>fleet/tenants.csv</code> 離線渲染靜態 YAML 至 <code>deploy/</code>，經 <code>verify-deploy.sh</code> 8 大安全閘門把關後直接交由既有資料夾掃描 Pipeline 執行 <code>kubectl apply</code>。
           </p>
 
           <div class="card">
-            <div id="profileTabs" class="flow-tabs" role="tablist" aria-label="部署模式切換" style="margin-bottom:16px;"></div>
+            <div id="profileTabs" class="flow-tabs" role="tablist" aria-label="部署情境切換" style="margin-bottom:16px;"></div>
             <div id="profilePanel"></div>
           </div>
 
           <div class="grid-2" style="margin-top:16px;">
             <div class="card">
-              <div class="sub-kicker">GITOPS STANDALONE MANIFESTS</div>
-              <h3 style="margin:6px 0 8px;font-size:15.5px;">批次預渲染獨立用戶 YAML（render-users.sh）</h3>
+              <div class="sub-kicker">OFFLINE FLEET PIPELINE</div>
+              <h3 style="margin:6px 0 8px;font-size:15.5px;">一鍵渲染 deploy/ 並通過 8 項 CI 安全閘門</h3>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
-                使用 <code>scripts/render-users.sh</code> 將 <code>examples/users/*.yaml</code> 逐一渲染成零 Cluster-scoped 的獨立 Manifests 至 <code>examples/manifests/</code>。
+                使用 <code>scripts/render-fleet.sh</code> 將雙零迴圈 Chart 渲染成 <code>deploy/00-robot-team-{a..e}/{00-platform,10-&lt;user&gt;}.yaml</code>，再執行 <code>scripts/verify-deploy.sh</code> 強制稽核零干擾規則。
               </p>
               <div class="code-card">
                 <div class="code-head">
-                  <span>渲染並套用獨立用戶 Manifests</span>
-                  <button class="copy-btn" type="button" data-copy="bash scripts/render-users.sh robot-dev
-kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml">複製</button>
+                  <span>離線渲染與 CI 閘門檢查</span>
+                  <button class="copy-btn" type="button" data-copy="./scripts/render-fleet.sh
+./scripts/verify-deploy.sh">複製</button>
                 </div>
-                <pre class="code-body">bash scripts/render-users.sh robot-dev
-kubectl apply -f examples/manifests/user1.yaml -f examples/manifests/user2.yaml</pre>
+                <pre class="code-body">./scripts/render-fleet.sh
+./scripts/verify-deploy.sh</pre>
               </div>
             </div>
 
             <div class="card">
-              <div class="sub-kicker">OFFLINE BASE64 &amp; MIG DISCOVERY</div>
-              <h3 style="margin:6px 0 8px;font-size:15.5px;">離線 Base64 還原與 MIG 資源查詢</h3>
+              <div class="sub-kicker">ZERO-PLAINTEXT AUTH SECRET</div>
+              <h3 style="margin:6px 0 8px;font-size:15.5px;">預建租戶憑證 Secret 與資料夾式 kubectl apply</h3>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
-                支援 <code>fritingo/robot-infra:minimal_00..02</code> Base64 分片還原（tar SHA256 <code>58142031...e3b0d9a</code>），並參考 <code>charts/robot-infra/examples/mig-parted-config.yaml</code> 切分 MIG。
+                <code>deploy/</code> 內零明文密碼：由管理員預建團隊 Namespace 與 <code>&lt;user&gt;-auth</code> Secret，再交由既有 Pipeline 掃描各團隊目錄執行 <code>kubectl apply</code>。
               </p>
               <div class="code-card">
                 <div class="code-head">
-                  <span>離線還原映像與查詢節點 NVIDIA / MIG 資源</span>
-                  <button class="copy-btn" type="button" data-copy="cat minimal_* | base64 -d | docker load
-kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(select(.key | startswith(&quot;nvidia.com/&quot;)))'">複製</button>
+                  <span>建立認證 Secret 並套用團隊目錄</span>
+                  <button class="copy-btn" type="button" data-copy="kubectl -n robot-team-a create secret generic alice-auth \
+  --from-literal=username=alice --from-literal=password='StrongPass!'
+kubectl apply -f deploy/00-robot-team-a/">複製</button>
                 </div>
-                <pre class="code-body">cat minimal_* | base64 -d | docker load
-kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(select(.key | startswith("nvidia.com/")))'</pre>
+                <pre class="code-body">kubectl -n robot-team-a create secret generic alice-auth \
+  --from-literal=username=alice --from-literal=password='StrongPass!'
+kubectl apply -f deploy/00-robot-team-a/</pre>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- ================= CHAPTER 06: HELM 10 TEMPLATES & DAILY OPERATIONS ================= -->
+        <!-- ================= CHAPTER 06: DUAL ZERO-LOOP CHARTS & READ-ONLY MONITORING ================= -->
         <section id="operations" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 06 · HELM ARCHITECTURE &amp; DAILY OPERATIONS</div>
-          <h2 class="chapter-title">10 種 Namespace 模板、掛載映射與日常操作</h2>
+          <div class="chapter-eyebrow">CHAPTER 06 · DUAL ZERO-LOOP CHARTS &amp; READ-ONLY MONITORING</div>
+          <h2 class="chapter-title">雙零迴圈 Charts（8 模板）、唯讀監控與日常操作</h2>
           <p class="chapter-lead">
-            <code>charts/robot-infra</code>（v2.0.0）由核心 5 模板擴展為 10 份 100% Namespace-scoped 模板（0 Cluster-scoped），整合網路隔離、配額治理與離線 Registry 注入。
+            <code>v3.0.0</code> 拆分為團隊層 <code>charts/robot-platform</code>（4 模板）與單租戶層 <code>charts/robot-workspace</code>（4 模板），全面達成 <strong>0 迴圈、0 Cluster-Scoped、0 RBAC</strong>；監控面則直接對接叢集既有 Prometheus + NVIDIA DCGM Exporter + Grafana（純唯讀，移除自動縮容 CronJob）。
           </p>
 
-          <h3 class="sub-title">10 種 Namespace-Scoped Helm 模板一覽</h3>
+          <h3 class="sub-title">雙零迴圈 Helm Charts 8 份 Namespace-Scoped 模板一覽</h3>
           <div class="table-wrap" style="margin-bottom:24px;">
             <table>
               <thead>
@@ -1854,14 +1845,71 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
             </table>
           </div>
 
-          <h3 class="sub-title">By-User、共享唯讀與記憶體掛載點映射</h3>
+          <h3 class="sub-title">v3.0 唯讀艦隊監控架構（既有 Prometheus + NVIDIA DCGM Exporter + Grafana · 0 RBAC）</h3>
+          <div class="diagram-card">
+            <div class="diagram-head">
+              <div class="diagram-title">原理圖 5：純唯讀多租戶 GPU / NAS / 本機磁碟監控資料流（零自動縮容控制器 · 零 RBAC）</div>
+              <div class="diagram-caption">monitoring/prometheus-alerts.yaml · monitoring/grafana-gpu-fleet.json · tenant-gpu-status</div>
+            </div>
+            <div class="diagram-body">
+              <svg class="principle-svg" viewBox="0 0 880 184" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="v3.0 唯讀 Prometheus 與 DCGM 監控架構圖">
+                <defs>
+                  <marker id="gArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+                  </marker>
+                </defs>
+                <rect class="svg-box" x="14" y="22" width="234" height="140" />
+                <text class="svg-kicker" x="26" y="42">1. 叢集既有 EXPORTERS</text>
+                <text class="svg-heading" x="26" y="62">零額外安裝 · 直接沿用</text>
+                <text class="svg-sub" x="26" y="82">NVIDIA DCGM Exporter (GPU/VRAM)</text>
+                <text class="svg-sub" x="26" y="98">Kubelet / cAdvisor (NAS/emptyDir)</text>
+                <text class="svg-sub" x="26" y="114">Node Exporter (4 台 GPU 硬碟)</text>
+                <text class="svg-muted" x="26" y="138">kube-state-metrics (OOMKilled / Labels)</text>
+
+                <path class="svg-arrow" d="M 248 92 L 282 92" marker-end="url(#gArrow)" />
+
+                <rect class="svg-box-accent" x="286" y="22" width="268" height="140" />
+                <text class="svg-kicker" x="298" y="42">2. PROMETHEUS 5 條告警規則</text>
+                <text class="svg-heading" x="298" y="62">monitoring/prometheus-alerts.yaml</text>
+                <text class="svg-sub" x="298" y="82">GPU 24h &lt;5% 閒置 · NAS PVC &gt;85%</text>
+                <text class="svg-sub" x="298" y="98">本機 emptyDir &gt;85% · OOMKilled</text>
+                <text class="svg-sub" x="298" y="114">GPU 節點 /var/lib/kubelet &gt;80%</text>
+                <text class="svg-muted" x="298" y="138">純告警通知，絕不自動刪除或縮容 Pod</text>
+
+                <path class="svg-arrow" d="M 554 92 L 588 92" marker-end="url(#gArrow)" />
+
+                <rect class="svg-box" x="592" y="22" width="274" height="140" />
+                <text class="svg-kicker" x="604" y="42">3. 唯讀 GRAFANA + 單人診斷</text>
+                <text class="svg-heading" x="604" y="62">grafana-gpu-fleet.json (15 Panels)</text>
+                <text class="svg-sub" x="604" y="82">Row 1: 100 人總覽 &amp; 24h 閒置榜</text>
+                <text class="svg-sub" x="604" y="98">Row 2–4: 單人 GPU / 磁碟 / OOM</text>
+                <text class="svg-muted" x="604" y="122">搭配單 Pod /usr/local/bin/tenant-gpu-status</text>
+                <text class="svg-muted" x="604" y="140">由管理員通知或人工釋放資源</text>
+              </svg>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="margin-bottom:24px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>告警規則 / 指標項目</th>
+                  <th>資料來源</th>
+                  <th>唯讀監控判定與維運意義</th>
+                </tr>
+              </thead>
+              <tbody id="idleSignalsBody"></tbody>
+            </table>
+          </div>
+
+          <h3 class="sub-title">B3 + NAS 七重與 Air-Gap 掛載點映射</h3>
           <div class="table-wrap" style="margin-bottom:28px;">
             <table>
               <thead>
                 <tr>
-                  <th>設定項目</th>
-                  <th>預設與防誤刪策略</th>
-                  <th>掛載路徑</th>
+                  <th>掛載名稱</th>
+                  <th>來源與配額策略</th>
+                  <th>容器內路徑</th>
                   <th>權限</th>
                   <th>用途</th>
                 </tr>
@@ -1870,29 +1918,29 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
             </table>
           </div>
 
-          <h3 class="sub-title">日常連線與操作指令集（Selkies · XRDP · SSH · ROS 2 · Compose）</h3>
+          <h3 class="sub-title">日常維運與開發者操作指令集（Fleet · 連線 · Compose · cuRobo · 監控）</h3>
           <div class="card">
             <div id="opsTabs" class="flow-tabs" role="tablist" aria-label="操作情境切換" style="margin-bottom:16px;"></div>
             <div id="opsPanel"></div>
           </div>
         </section>
 
-        <!-- ================= CHAPTER 07: BLENDER x ISAAC x MOVEIT 2 E2E ================= -->
+        <!-- ================= CHAPTER 07: 3-REPO ECOSYSTEM & REAL GPU E2E ================= -->
         <section id="blender-mcp" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 07 · REAL GPU E2E ROBOTICS PIPELINE</div>
-          <h2 class="chapter-title">Blender 4.5 × Isaac Sim 6.2 × MoveIt 2 實機驗證流水線</h2>
+          <div class="chapter-eyebrow">CHAPTER 07 · 3-REPO ECOSYSTEM &amp; REAL GPU E2E</div>
+          <h2 class="chapter-title">三倉庫生態（v3.0 × Skill v3.3 × cuRobo v1.2）與實機 E2E 驗證</h2>
           <p class="chapter-lead">
-            依據 <code>doc/e2e-verification-report.md</code> 與 <code>examples/e2e_custom_arm/</code>，在單一 <code>robot-infra:minimal</code> 容器與 RTX 4070 Ti SUPER (16 GB) 上完成從參數化 SSOT 建模到閉迴路物理模擬避障的端到端實測。
+            依據 <code>doc/v3-cluster-and-skill-verification-report.md</code> 與 <code>doc/e2e-verification-report.md</code>，在 RTX 4070 Ti SUPER (16 GB) 上完成 <code>robot-infra v3.0.0</code>、<code>robot-skill v3.3.0</code> 與 <code>robot-curobo v1.2.0</code> 全鏈路整合實測，以及從 Blender 4.5 到 Isaac Sim 6.2 與 MoveIt 2 的閉迴路驗證。
           </p>
 
-          <!-- Visual Diagram 6: End-to-End Robotics Pipeline -->
+          <!-- Visual Diagram 6: End-to-End 3-Repo Robotics Pipeline -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 5：實機 GPU 端到端機器人流水線（SSOT → Blender 4.5 → Isaac Sim 6.2 → MoveIt 2 OMPL → RViz2）</div>
-              <div class="diagram-caption">RTX 4070 Ti SUPER 16GB · 3/3 TARGETS · 0/33 COLLISION</div>
+              <div class="diagram-title">原理圖 6：三倉庫統一開發與 GPU 實機流水線（robot-skill v3.3 → Blender → Isaac 6.2 → MoveIt 2 / cuRobo v1.2）</div>
+              <div class="diagram-caption">RTX 4070 Ti SUPER 16GB · 48/48 3-GATE · 66/66 UNIT TESTS · 3/3 TARGETS</div>
             </div>
             <div class="diagram-body">
-              <svg class="principle-svg" viewBox="0 0 880 176" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Blender 到 Isaac Sim 與 MoveIt 2 E2E 流水線圖">
+              <svg class="principle-svg" viewBox="0 0 880 176" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="三倉庫生態與 Blender 到 Isaac Sim 與 MoveIt 2 E2E 流水線圖">
                 <defs>
                   <marker id="e2eArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                     <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
@@ -1900,11 +1948,11 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
                 </defs>
 
                 <rect class="svg-box" x="12" y="22" width="152" height="132" />
-                <text class="svg-kicker" x="24" y="42">1. SSOT 規格</text>
-                <text class="svg-heading" x="24" y="64">robot_spec.yaml</text>
-                <text class="svg-sub" x="24" y="82">scenario_targets.yaml</text>
-                <text class="svg-muted" x="24" y="106">單一真實來源定義 6-DOF</text>
-                <text class="svg-muted" x="24" y="124">連桿尺寸、關節限位與障礙</text>
+                <text class="svg-kicker" x="24" y="42">1. ROBOT-SKILL v3.3</text>
+                <text class="svg-heading" x="24" y="64">ROX /opt/robot-skills</text>
+                <text class="svg-sub" x="24" y="82">env_preflight.py · SSOT</text>
+                <text class="svg-muted" x="24" y="106">55/55 單元測試通過</text>
+                <text class="svg-muted" x="24" y="124">預檢 dev/B3/RMW/XRDP</text>
 
                 <path class="svg-arrow" d="M 164 88 L 186 88" marker-end="url(#e2eArrow)" />
 
@@ -1919,7 +1967,7 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
 
                 <rect class="svg-box-accent" x="376" y="22" width="164" height="132" />
                 <text class="svg-kicker" x="388" y="42">3. ISAAC SIM 6.2</text>
-                <text class="svg-heading" x="388" y="64">PhysX DriveAPI 物理</text>
+                <text class="svg-heading" x="388" y="64">ROX 資產 + /tmp 快取</text>
                 <text class="svg-sub" x="388" y="82">URDFImporter · :8226</text>
                 <text class="svg-muted" x="388" y="106">isaacsim.ros2.bridge</text>
                 <text class="svg-muted" x="388" y="124">發布 /joint_states · /clock</text>
@@ -1927,10 +1975,10 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
                 <path class="svg-arrow" d="M 540 88 L 562 88" marker-end="url(#e2eArrow)" />
 
                 <rect class="svg-box-accent" x="566" y="22" width="164" height="132" />
-                <text class="svg-kicker" x="578" y="42">4. ROS 2 + MOVEIT 2</text>
-                <text class="svg-heading" x="578" y="64">OMPL RRTConnect</text>
-                <text class="svg-sub" x="578" y="82">FollowJointTrajectory</text>
-                <text class="svg-muted" x="578" y="106">3/3 Targets · 誤差 ≤0.0162 rad</text>
+                <text class="svg-kicker" x="578" y="42">4. MOVEIT 2 + CUROBO</text>
+                <text class="svg-heading" x="578" y="64">OMPL + cuRobo v1.2</text>
+                <text class="svg-sub" x="578" y="82">NAS JIT 300ms · UDPv4</text>
+                <text class="svg-muted" x="578" y="106">3/3 Targets · ≤0.0162 rad</text>
                 <text class="svg-muted" x="578" y="124">障礙避讓：0/33 vs 7/21 碰撞</text>
 
                 <path class="svg-arrow" d="M 730 88 L 752 88" marker-end="url(#e2eArrow)" />
@@ -1938,14 +1986,14 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
                 <rect class="svg-box" x="756" y="22" width="112" height="132" />
                 <text class="svg-kicker" x="768" y="42">5. RVIZ2</text>
                 <text class="svg-heading" x="768" y="64">可視化閉迴路</text>
-                <text class="svg-sub" x="768" y="82">FastDDS 127.0.0.1</text>
+                <text class="svg-sub" x="768" y="82">rmw_fastrtps_cpp</text>
                 <text class="svg-muted" x="768" y="106">即時檢視軌跡</text>
                 <text class="svg-muted" x="768" y="124">與碰撞幾何</text>
               </svg>
             </div>
           </div>
 
-          <h3 class="sub-title">實機 GPU 端到端實測關鍵指標（doc/e2e-verification-report.md）</h3>
+          <h3 class="sub-title">v3.0.0 三倉庫實機驗證與 GPU E2E 關鍵指標</h3>
           <div class="table-wrap" style="margin-bottom:20px;">
             <table>
               <thead>
@@ -1961,28 +2009,30 @@ kubectl get nodes -o json | jq '.items[].status.allocatable | with_entries(selec
 
           <div class="grid-2">
             <div class="card">
-              <div class="sub-kicker">BLENDER MCP &amp; ISAAC SIM COMMANDS</div>
-              <h3 style="margin:6px 0 8px;font-size:15px;">Blender 4.5、Isaac Sim 6.2（含 NFS 本機快取）</h3>
+              <div class="sub-kicker">B3 + NAS WORKFLOW COMMANDS</div>
+              <h3 style="margin:6px 0 8px;font-size:15px;">Blender 4.5、Isaac Sim 6.2 與 cuRobo NAS JIT 快取</h3>
               <div class="code-card">
                 <div class="code-head">
-                  <span>bash</span>
+                  <span>bash (容器內帳號 dev)</span>
                   <button class="copy-btn" type="button" data-copy="blender-mcp-launch --port 9876
 ISAAC_CACHE_ROOT=/tmp/isaac-cache ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
-launch-isaac-sim --headless
-launch-isaac-sim --python /home/$USER/sim_task.py">複製</button>
+export WARP_CACHE_DIR=/home/dev/.local/curobo_cache/warp
+export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo">複製</button>
                 </div>
                 <pre class="code-body"># 1. 啟動 Blender 4.5 + 離線 MCP Socket (127.0.0.1:9876)
 blender-mcp-launch --port 9876
 
-# 2. 啟動 Isaac Sim 6.2（NFS 叢集建議將快取導向 /tmp 本機磁碟）
+# 2. 啟動 Isaac Sim 6.2（B3 建議將暫存導向 /tmp 本機 emptyDir）
 ISAAC_CACHE_ROOT=/tmp/isaac-cache ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim
-launch-isaac-sim --headless
-launch-isaac-sim --python /home/$USER/sim_task.py</pre>
+
+# 3. 持久化 cuRobo / Warp CUDA JIT 快取於個人 NAS（免重建重編）
+export WARP_CACHE_DIR=/home/dev/.local/curobo_cache/warp
+export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
               </div>
             </div>
             <div class="card">
-              <div class="sub-kicker">MCP CLIENT CONFIG</div>
-              <h3 style="margin:6px 0 8px;font-size:15px;">容器內 MCP Client 設定範例</h3>
+              <div class="sub-kicker">MCP CLIENT &amp; SKILL PREFLIGHT</div>
+              <h3 style="margin:6px 0 8px;font-size:15px;">容器內 MCP Client 與 robot-skill 預檢設定</h3>
               <div class="code-card">
                 <div class="code-head">
                   <span>mcpServers JSON</span>
@@ -2008,34 +2058,34 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
           </div>
         </section>
 
-        <!-- ================= CHAPTER 08: VERIFICATION GATES & TROUBLESHOOTING ================= -->
+        <!-- ================= CHAPTER 08: CI GATES, 3-GATE SMOKE & TROUBLESHOOTING ================= -->
         <section id="verification" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 08 · VERIFICATION GATES &amp; TROUBLESHOOTING</div>
-          <h2 class="chapter-title">多層自動化驗證閘道與排錯指南</h2>
+          <div class="chapter-eyebrow">CHAPTER 08 · CI GATES, 3-GATE SMOKE &amp; TROUBLESHOOTING</div>
+          <h2 class="chapter-title">CI 安全閘門、3-Gate 冒煙與 v3.0 排錯指南</h2>
           <p class="chapter-lead">
-            整合 <code>scripts/verify-helm-scope.sh</code>（9 Profiles / 13 Manifests）、<code>scripts/smoke-test-tenant.sh</code>（Gate A/B/C 三大強制閘道）與 <code>scripts/test-pvc-recovery.sh</code>，勾選狀態將自動儲存在瀏覽器中。
+            整合 <code>scripts/verify-deploy.sh</code>（8 大 CI 離線安全與配額閘門）、<code>scripts/init-gpu-node.sh</code>、<code>scripts/smoke-test-tenant.sh</code>（48 項 3-Gate 實機測試）與 <code>scripts/test-pvc-recovery.sh</code>，並收錄實跑 3 項修復與深度審計提醒；勾選進度自動儲存於瀏覽器。
           </p>
 
           <div class="check-header">
-            <div style="font-weight:700;font-size:15px;">上線前驗證清單 <span id="checkProgress" class="mono tnum" style="color:var(--accent);margin-left:8px;">0 / 6 已完成</span></div>
+            <div style="font-weight:700;font-size:15px;">v3.0 上線前驗證清單 <span id="checkProgress" class="mono tnum" style="color:var(--accent);margin-left:8px;">0 / 6 已完成</span></div>
             <button id="resetChecksBtn" class="btn" type="button">重設勾選進度</button>
           </div>
           <div id="checklistContainer"></div>
 
-          <h3 class="sub-title">現行版本常見問題排錯對照</h3>
+          <h3 class="sub-title">v3.0.0 常見問題、實跑修復與審計提醒對照</h3>
           <div id="faqContainer"></div>
         </section>
 
-        <!-- ================= CHAPTER 09: PARAMETER REFERENCE & REPO TREE ================= -->
+        <!-- ================= CHAPTER 09: DUAL-CHART PARAMETER REFERENCE & REPO TREE ================= -->
         <section id="reference" class="chapter">
           <div class="chapter-eyebrow">CHAPTER 09 · REFERENCE &amp; REPOSITORY</div>
-          <h2 class="chapter-title">完整參數字典與專案目錄結構</h2>
+          <h2 class="chapter-title">雙 Chart 參數字典、Fleet 欄位與專案目錄結構</h2>
           <p class="chapter-lead">
-            收錄最新版 <code>charts/robot-infra/values.yaml</code> 所有核心參數（含 <code>networkPolicy</code>、<code>tenantQuota</code>、<code>strictUnprivileged</code>、<code>appArmor</code>、<code>airgap.registries</code>、<code>rootlessDocker.storage.type</code> 與 <code>guaranteedQos</code>），點擊鍵名即可複製 <code>--set</code> 旗標。
+            完整收錄 <code>fleet/teams.yaml</code>、<code>fleet/tenants.csv</code>、<code>charts/robot-platform/values.yaml</code> 與 <code>charts/robot-workspace/values.yaml</code> 核心參數；點擊參數鍵名即可快速複製。
           </p>
 
           <div class="filter-bar">
-            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 emptyDir, strictUnprivileged, airgap, networkPolicy）..." aria-label="篩選 Helm 參數" />
+            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 networkPolicy, udpMuxPort, containersSizeLimit, nasStorageClass, existingSecret）..." aria-label="篩選 v3.0 參數" />
             <div id="refSectionTabs" class="flow-tabs" role="tablist" aria-label="依區塊篩選參數"></div>
           </div>
 
@@ -2044,7 +2094,7 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
               <thead>
                 <tr>
                   <th>區塊</th>
-                  <th>參數鍵名（點擊複製 --set）</th>
+                  <th>參數鍵名（點擊複製）</th>
                   <th>預設值</th>
                   <th>功能說明</th>
                 </tr>
@@ -2053,10 +2103,10 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
             </table>
           </div>
 
-          <h3 class="sub-title">現行專案目錄結構</h3>
+          <h3 class="sub-title">v3.0.0 專案目錄結構</h3>
           <div class="code-card">
             <div class="code-head">
-              <span>Repository Tree</span>
+              <span>Repository Tree (v3.0.0)</span>
               <button id="copyTreeBtn" class="copy-btn" type="button">複製目錄樹</button>
             </div>
             <pre id="repoTreePre" class="code-body"></pre>
@@ -2071,7 +2121,7 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
   <div id="searchModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="全域手冊搜尋">
     <div class="modal-box">
       <div class="modal-input-row">
-        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、原理圖、NFS、AppArmor、FastDDS、參數或排錯..." />
+        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、B3+NAS、零干擾 NetPol、db.sql、RMW_IMPLEMENTATION、WebRTC 或參數..." />
         <button id="closeSearchBtn" class="btn" type="button">Esc</button>
       </div>
       <div id="modalResults" class="modal-results"></div>
@@ -2370,7 +2420,7 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
       `).join('');
       bindCopyButtons(subsystemsGrid);
 
-      /* ---------------- Chapter 3: CVE Bars, Security Tiers & NetPol ---------------- */
+      /* ---------------- Chapter 3: Verification Bars, Security Boundaries & NetPol ---------------- */
       document.getElementById('cveGrid').innerHTML = DATA.cveMetrics.map(c => {
         const afterPct = c.before > 0 ? Math.max(c.after === 0 ? 0 : 4, Math.round((c.after / c.before) * 100)) : 0;
         return `
@@ -2380,12 +2430,12 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
               <span class="cve-drop tnum">${c.pctDrop}</span>
             </div>
             <div class="cve-bar-row">
-              <span class="cve-bar-label">優化前</span>
+              <span class="cve-bar-label">檢查項</span>
               <div class="cve-track"><div class="cve-fill-before" style="width:100%;"></div></div>
               <span class="cve-val tnum">${c.before}</span>
             </div>
             <div class="cve-bar-row">
-              <span class="cve-bar-label">現行版</span>
+              <span class="cve-bar-label">通過數</span>
               <div class="cve-track"><div class="cve-fill-after" style="width:${afterPct}%;"></div></div>
               <span class="cve-val tnum">${c.after}</span>
             </div>
@@ -2439,10 +2489,10 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
         </tr>
       `).join('');
 
-      /* ---------------- Chapter 5: 10 Deployment Profiles ---------------- */
+      /* ---------------- Chapter 5: Fleet Pipeline & Deployment Scenarios ---------------- */
       const profileTabs = document.getElementById('profileTabs');
       const profilePanel = document.getElementById('profilePanel');
-      let currentProfileId = DATA.deployProfiles[4].id;
+      let currentProfileId = DATA.deployProfiles[0].id;
 
       function renderProfile(id) {
         currentProfileId = id;
@@ -2476,13 +2526,21 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
       });
       renderProfile(currentProfileId);
 
-      /* ---------------- Chapter 6: Helm 10 Templates & Daily Operations ---------------- */
+      /* ---------------- Chapter 6: Dual Zero-Loop Charts, Read-Only Monitoring & Daily Operations ---------------- */
       document.getElementById('helmResourcesBody').innerHTML = DATA.helmResources.map(r => `
         <tr>
           <td class="mono"><span class="cell-primary">${r.kind}</span></td>
           <td class="mono">${r.file}</td>
           <td class="mono">${r.scope}</td>
           <td>${r.details}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('idleSignalsBody').innerHTML = (DATA.idleMonitoringSignals || []).map(s => `
+        <tr>
+          <td class="mono"><span class="cell-primary">${s.field}</span></td>
+          <td class="mono">${s.source}</td>
+          <td>${s.meaning}</td>
         </tr>
       `).join('');
 
@@ -2543,7 +2601,7 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
       `).join('');
 
       /* ---------------- Chapter 8: Verification Checklist & FAQ ---------------- */
-      const CHECK_KEY = 'robot-infra-v2-hardened-checks';
+      const CHECK_KEY = 'robot-infra-v3-checks';
       let checkedMap = {};
       try { checkedMap = JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch (_) {}
 
@@ -2635,18 +2693,22 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
           return matchSec && matchQ;
         });
 
-        refTableBody.innerHTML = filtered.length ? filtered.map(r => `
+        refTableBody.innerHTML = filtered.length ? filtered.map(r => {
+          const isHelmPath = !r.key.includes('→') && !r.key.includes(' ') && !r.key.includes('/');
+          const copyText = isHelmPath ? `--set ${r.key}=${r.def}` : `${r.key}: ${r.def}`;
+          return `
           <tr>
             <td class="mono">${r.section}</td>
             <td class="mono">
-              <button class="btn" type="button" style="height:auto;padding:3px 7px;font-family:var(--font-mono);font-size:12px;" data-copy="--set ${r.key}=${r.def}" title="點擊複製 Helm --set 旗標">
-                ${r.key}
+              <button class="btn" type="button" style="height:auto;padding:3px 7px;font-family:var(--font-mono);font-size:12px;" data-copy="${escapeHtml(copyText).replace(/"/g, '&quot;')}" title="點擊複製參數">
+                ${escapeHtml(r.key)}
               </button>
             </td>
             <td class="mono tnum">${escapeHtml(r.def)}</td>
             <td>${r.desc}</td>
           </tr>
-        `).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:24px;">查無符合條件的參數</td></tr>`;
+        `;
+        }).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:24px;">查無符合條件的參數</td></tr>`;
 
         bindCopyButtons(refTableBody);
       }
@@ -2675,9 +2737,10 @@ launch-isaac-sim --python /home/$USER/sim_task.py</pre>
         ...DATA.chapters.map(c => ({ title: `${c.num} ${c.title}`, sub: '章節', target: `#${c.id}` })),
         ...DATA.subsystems.map(s => ({ title: s.title, sub: `核心原理 · ${s.tag}`, target: '#features' })),
         ...DATA.securityTiers.map(t => ({ title: `${t.tier} (${t.badge})`, sub: `安全模型 · ${t.seccompAppArmor}`, target: '#security' })),
-        ...DATA.sysctlTable.map(s => ({ title: `${s.param} = ${s.val}`, sub: `K8s 節點調校 · ${s.why}`, target: '#node-storage' })),
+        ...DATA.sysctlTable.map(s => ({ title: `${s.param} = ${s.val}`, sub: `GPU 節點調校 · ${s.why}`, target: '#node-storage' })),
+        ...(DATA.idleMonitoringSignals || []).map(m => ({ title: `${m.field}`, sub: `唯讀監控告警 · ${m.source} · ${m.meaning}`, target: '#operations' })),
         ...DATA.processes.map(p => ({ title: `${p.name} (${p.port})`, sub: `Supervisord ${p.priority} · ${p.role}`, target: '#overview' })),
-        ...DATA.valuesReference.map(v => ({ title: `${v.key} = ${v.def}`, sub: `values.yaml · ${v.desc}`, target: '#reference', filterKey: v.key })),
+        ...DATA.valuesReference.map(v => ({ title: `${v.key} = ${v.def}`, sub: `v3.0 參數 · ${v.desc}`, target: '#reference', filterKey: v.key })),
         ...DATA.troubleshooting.map(f => ({ title: f.symptom, sub: `排錯 · ${f.category}`, target: '#verification' }))
       ];
 
