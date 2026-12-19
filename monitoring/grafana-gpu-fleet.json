@@ -345,7 +345,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "GPU framebuffer memory used per tenant (DCGM_FI_FB_USED).",
+      "description": "GPU framebuffer memory used per tenant (DCGM_FI_DEV_FB_USED).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -390,7 +390,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (namespace, pod, label_app_kubernetes_io_user) (DCGM_FI_FB_USED{namespace=~\"$namespace\"} * on (namespace, pod) group_left(label_app_kubernetes_io_user) kube_pod_labels{namespace=~\"$namespace\"})",
+          "expr": "sum by (namespace, pod, label_app_kubernetes_io_user) (DCGM_FI_DEV_FB_USED{namespace=~\"$namespace\"} * on (namespace, pod) group_left(label_app_kubernetes_io_user) kube_pod_labels{namespace=~\"$namespace\"})",
           "legendFormat": "{{namespace}}/{{label_app_kubernetes_io_user}} ({{pod}})",
           "refId": "A"
         }
@@ -403,7 +403,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "GPU framebuffer memory utilization percentage computed from DCGM_FI_FB_USED / (DCGM_FI_FB_USED + DCGM_FI_FB_FREE).",
+      "description": "GPU framebuffer memory utilization percentage computed from DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -460,7 +460,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "100 * sum by (namespace, pod, label_app_kubernetes_io_user) (DCGM_FI_FB_USED{namespace=~\"$namespace\"} * on (namespace, pod) group_left(label_app_kubernetes_io_user) kube_pod_labels{namespace=~\"$namespace\"}) / clamp_min(sum by (namespace, pod, label_app_kubernetes_io_user) ((DCGM_FI_FB_USED{namespace=~\"$namespace\"} + DCGM_FI_FB_FREE{namespace=~\"$namespace\"}) * on (namespace, pod) group_left(label_app_kubernetes_io_user) kube_pod_labels{namespace=~\"$namespace\"}), 1)",
+          "expr": "100 * sum by (namespace, pod, label_app_kubernetes_io_user) (DCGM_FI_DEV_FB_USED{namespace=~\"$namespace\"} * on (namespace, pod) group_left(label_app_kubernetes_io_user) kube_pod_labels{namespace=~\"$namespace\"}) / clamp_min(sum by (namespace, pod, label_app_kubernetes_io_user) ((DCGM_FI_DEV_FB_USED{namespace=~\"$namespace\"} + DCGM_FI_DEV_FB_FREE{namespace=~\"$namespace\"}) * on (namespace, pod) group_left(label_app_kubernetes_io_user) kube_pod_labels{namespace=~\"$namespace\"}), 1)",
           "legendFormat": "{{namespace}}/{{label_app_kubernetes_io_user}}",
           "refId": "A"
         }

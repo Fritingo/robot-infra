@@ -67,7 +67,7 @@ window.HANDBOOK_DATA = {
       {
         id: 'podman',
         label: 'Rootless Podman / Compose',
-        summary: '100 租戶全員啟用 `podman.sock` + `docker compose`，`overlay` 落盤於本機 `emptyDir (60Gi)` 避開 NAS 鎖檔，共享 `robot-registries-conf` 全數重導內網 Registry，並內建 v2→v3 SQLite `db.sql` 自動遷移防崩潰。',
+        summary: '100 租戶全員啟用 `podman.sock` + `docker compose`，`overlay` 預設落盤於 GPU 節點專用 `robot-local-path` 本機 ext4 PVC (`60Gi`，Pod 重建保留 `docker images`)，並相容 `emptyDir` 模式與 v2→v3 SQLite `db.sql` 自動遷移。',
         activeNodes: ['pod-ssh', 'pod-podman', 'pod-ros', 'pvc-storage'],
         activeEdges: ['e-podman-gpu', 'e-pod-pvc']
       }
@@ -202,16 +202,16 @@ window.HANDBOOK_DATA = {
       },
       'pvc-storage': {
         id: 'pvc-storage',
-        title: 'B3 + NAS 七重儲存與 Air-Gap 設定',
-        subtitle: 'NAS Home 40Gi + ROX · Local emptyDir 78Gi · RAM 5Gi',
-        layer: 'B3 + NAS Hybrid Storage',
+        title: 'B3 + NAS + GPU Local-Path 七重儲存',
+        subtitle: 'NAS Home 40Gi + ROX · GPU Local-Path 60Gi · Cache 18Gi · RAM 5Gi',
+        layer: 'B3 + NAS + Local-Path Hybrid Storage',
         port: '/home/dev · .local/share/containers · .cache · /run/user/1000',
-        desc: '專為「叢集僅有 NAS NFS」打造的 7 重掛載：程式碼與資料永久存於個人 NAS PVC；高 IOPS 的 Podman `overlay`（60Gi）、`.cache`（10Gi）與 `/tmp`（8Gi）改掛節點本機 `emptyDir`（含 `sizeLimit` 硬隔離）。',
+        desc: '兼顧持久性與零 NFS 鎖檔的 7 重掛載：程式碼與資料永久存於個人 NAS PVC；Podman `overlay`（60Gi）預設使用僅限 `workload=robot-gpu` 節點的 `robot-local-path` 本機 ext4 PVC（重啟免重拉映像，亦支援切回 `emptyDir`）；`.cache`（10Gi）與 `/tmp`（8Gi）掛本機 `emptyDir`。',
         metrics: { cpu: 5, ram: 42, gpu: 0, cpuText: 'I/O Wait 5%', ramText: 'SHM+Run 2.1/5 GiB', gpuText: 'N/A (0%)' },
         details: [
           '持久層（NAS）：`/home/dev`（個人 40Gi RWO）+ `/opt/isaac-assets` & `/opt/robot-skills`（團隊共用 ROX）',
-          '本機快取層（Disk emptyDir）：`containers 60Gi` + `.cache 10Gi`（減壓 NAS 60–80% IOPS）+ `/tmp 8Gi`',
-          '記憶體層（Memory emptyDir）：`/dev/shm 4Gi` + `/run/user/1000 1Gi` + `robot-registries-conf` ConfigMap'
+          '容器映像層（GPU Local-Path PVC 預設）：`<user>-containers` (`60Gi`, `robot-local-path` 本機 ext4，重啟保留 `docker images`，嚴禁 NFS)',
+          '暫存與記憶體層：`.cache 10Gi` + `/tmp 8Gi`（Disk emptyDir）+ `/dev/shm 4Gi` + `/run/user/1000 1Gi`（Memory emptyDir）'
         ]
       }
     },
@@ -405,17 +405,17 @@ docker run --rm --network host ubuntu:24.04 env | grep -E 'RMW_IMPLEMENTATION|FA
 
   nfsStorageMatrix: [
     { mount: '1. /home/dev (個人 PVC)', nfsSafe: 'NAS NFS (永久 RW)', mode: 'RWO 40Gi · keepOnDelete', detail: '存放程式碼、Git、`docker-compose.yml`、Compose bind-mount 資料、`.ssh/host_keys` 與可選持久化 cuRobo/Warp JIT 快取（`/home/dev/.local/curobo_cache/`）。' },
-    { mount: '2. /opt/isaac-assets & /opt/robot-skills', nfsSafe: 'NAS NFS (團隊 ROX)', mode: 'ReadOnlyMany (100Gi / 10Gi)', detail: '全團隊共用 1 份唯讀資產與 `robot-skill v3.3.0`，省下 100 份重複空間（可選掛載 `/opt/isaac-sim` ROX）。' },
-    { mount: '3. /home/dev/.local/share/containers', nfsSafe: '禁止放 NAS！', mode: 'Node 本機 emptyDir (60Gi)', detail: 'Podman 原生 `overlay` `graphroot`（`/home/dev/.local/share/containers/storage`）。`sizeLimit: 60Gi` 硬隔離 30 人；Pod 重建後由內網 Registry 10 秒拉回 image。' },
+    { mount: '2. /opt/isaac-assets & /opt/robot-skills', nfsSafe: 'NAS NFS (團隊 ROX)', mode: 'ReadOnlyMany (100Gi / 10Gi)', detail: '全團隊共用 1 份唯讀資產與 `robot-skill v3.3.0`，省下 100 份重複空間（詳見 `doc/from-zero-deployment-guide.md` 靜態 PV 共用與 `/opt/isaac-sim` 掛載指引）。' },
+    { mount: '3. /home/dev/.local/share/containers', nfsSafe: '禁止放 NAS！(GPU Local ext4)', mode: 'robot-local-path PVC (60Gi 預設) / emptyDir', detail: 'Podman 原生 `overlay` `graphroot`：預設由僅限 `workload=robot-gpu` 節點的 `robot-local-path` 建立本機 ext4 PVC（Pod 重建保留 `docker images`），可透過 `--containers-mode emptyDir` 退回無狀態 `emptyDir`。' },
     { mount: '4. /home/dev/.cache', nfsSafe: '改掛本機減壓 NAS', mode: 'Node 本機 emptyDir (10Gi)', detail: '吸收 VS Code、瀏覽器、pip、npm、Shader 零碎小檔，幫 NAS 降低 **60–80% IOPS 壓力**。' },
     { mount: '5. /tmp', nfsSafe: 'Node 本機暫存', mode: 'Node 本機 emptyDir (8Gi)', detail: '存放 X11 socket、編譯暫存與 Isaac Sim 本機暫存（`ISAAC_CACHE_ROOT`）。' },
     { mount: '6. /dev/shm & 7. /run/user/1000', nfsSafe: '記憶體高速通道', mode: 'Memory emptyDir (4Gi / 1Gi)', detail: '`/dev/shm` 供 FastDDS/Chrome/Isaac 使用；`/run/user/1000` 供 `podman.sock`、`runroot` 與啟動動態 `0600` XRDP TLS key。' }
   ],
 
   capacityTable: [
-    { tier: '單租戶基準 (標準 GPU/MIG)', perUser: 'Req 2C / 8Gi · Lim 8C / 24Gi · 1 GPU · 40Gi NAS · 78Gi 本機', capacity: '25–30 人 / GPU 節點', notes: '單人 `Memory emptyDir` 佔 5Gi（計入 Pod Memory limit）；`Recreate` + `OnRootMismatch`。' },
-    { tier: '單台專用 GPU 節點 (workload=robot-gpu)', perUser: '64–96 Cores · 384–512 GiB RAM · 2.5–4 TB 獨立 NVMe', capacity: '4 台 GPU 節點支撐 100 人', notes: '透過 `topologySpreadConstraints` (`maxSkew: 1`) 自動均攤；需執行 1 次 `init-gpu-node.sh`。' },
-    { tier: '單團隊 Namespace (robot-team-a..e)', perUser: 'Quota: Req 80C / 320Gi · Lim 160C / 640Gi · 20 GPU · 1200Gi Storage', capacity: '20 人 / 團隊 × 5 團隊 = 100 人', notes: '含 25 PVC / 25 Pod 上限（20 個人 PVC + 2 共享 ROX PVC + 緩衝），爆炸半徑限縮於單團隊。' }
+    { tier: '單租戶基準 (標準 GPU/MIG)', perUser: 'Req 2C / 8Gi · Lim 8C / 24Gi · 1 GPU · 40Gi NAS · 60Gi Local PVC · 18Gi Cache', capacity: '25–30 人 / GPU 節點', notes: '單人 `Memory emptyDir` 佔 5Gi（計入 Pod Memory limit）；`Recreate` + `OnRootMismatch`。' },
+    { tier: '單台專用 GPU 節點 (workload=robot-gpu)', perUser: '64–96 Cores · 384–512 GiB RAM · 獨立 2–4 TB NVMe (/var/lib/robot-local-path)', capacity: '4 台 GPU 節點支撐 100 人', notes: '透過 `topologySpreadConstraints` (`maxSkew: 1`) 自動均攤；需執行 1 次 `init-gpu-node.sh` 與安裝 `infra/local-path-gpu`。' },
+    { tier: '單團隊 Namespace (robot-team-a..e)', perUser: 'Quota: Req 80C / 320Gi · Lim 160C / 640Gi · 20 GPU · 2600Gi Storage', capacity: '20 人 / 團隊 × 5 團隊 = 100 人', notes: '含 45 PVC / 25 Pod 上限（20 個人 NAS PVC + 20 個人 Local-Path PVC + 共享 ROX PVC + 緩衝）。' }
   ],
 
   /* Chapter 5: v3.0 Fleet Pipeline & Deployment Scenarios */
@@ -530,8 +530,7 @@ websocat -b tcp-listen:127.0.0.1:13389 ws://alice.robot.internal/rdp`,
 # 3. 單一租戶即時除錯仍可於 Pod 內手動查詢 JSON 狀態
 kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
       notes: [
-        '涵蓋 24h GPU 閒置排行（`<5%`）、單人 VRAM、NAS PVC (>85%)、本機 `emptyDir` (>85%)、GPU 節點 `/var/lib/kubelet` (>80%) 與 `OOMKilled`',
-        '審計提醒：匯入 Grafana 前建議確認 DCGM VRAM 指標名稱與貴司 Exporter 一致（`DCGM_FI_DEV_FB_USED` vs `DCGM_FI_FB_USED`）'
+        '涵蓋 24h GPU 閒置排行（`<5%`）、單人 VRAM（`DCGM_FI_DEV_FB_USED`）、NAS PVC (>85%)、Containers Local-Path PVC (>85%)、本機 `emptyDir` (>85%)、GPU 節點磁碟 (>80%) 與 `OOMKilled`'
       ]
     }
   ],
@@ -539,29 +538,29 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
   /* Chapter 6: Dual Zero-Loop Helm Charts (8 Templates Total, 0 RBAC) */
   helmResources: [
     { kind: 'NetworkPolicy', file: 'robot-platform/templates/networkpolicy.yaml', scope: 'Team NS (1× / Team)', details: '零干擾核心：`podSelector` 硬鎖 `part-of=robot-infra` + `component=tenant`（嚴禁 `{}`）；隔離橫向流量並放行 Ingress、內網 CIDR、CoreDNS 與內網 Registry。' },
-    { kind: 'ResourceQuota', file: 'robot-platform/templates/resourcequota.yaml', scope: 'Team NS (1× / Team)', details: '鎖定每團隊 20 人配額上限（預設 Req 80C/320Gi、Lim 160C/640Gi、20 GPU、1200Gi Storage、25 PVC、25 Pods）。' },
+    { kind: 'ResourceQuota', file: 'robot-platform/templates/resourcequota.yaml', scope: 'Team NS (1× / Team)', details: '鎖定每團隊 20 人配額上限（預設 Req 80C/320Gi、Lim 160C/640Gi、20 GPU、2600Gi Storage、45 PVC、25 Pods）。' },
     { kind: 'LimitRange', file: 'robot-platform/templates/limitrange.yaml', scope: 'Team NS (1× / Team)', details: '限制單容器預設/最大 CPU & RAM（最大 16C / 64Gi）與單 PVC 上限（1Gi–200Gi）。' },
     { kind: 'ConfigMap + ROX PVCs', file: 'robot-platform/templates/shared-resources.yaml', scope: 'Team NS (1× / Team)', details: '建立 1 份團隊共用 `robot-registries-conf`（重導 `docker.io`/`ghcr.io`/`quay.io`/`nvcr.io` 至內網 Registry）與 2 份共享唯讀 NAS ROX PVC（`isaac-assets-rox`、`robot-skills-rox`）。' },
-    { kind: 'Deployment', file: 'robot-workspace/templates/deployment.yaml', scope: 'Tenant (1× / User)', details: '零迴圈單租戶 Pod：`Recreate`、`automountServiceAccountToken: false`、固定 `dev` (`1000:1000`, `OnRootMismatch`)、`workload=robot-gpu` + `topologySpreadConstraints`、7 重 B3+NAS 掛載 + `registries.conf`。' },
+    { kind: 'Deployment', file: 'robot-workspace/templates/deployment.yaml', scope: 'Tenant (1× / User)', details: '零迴圈單租戶 Pod：`Recreate`、`automountServiceAccountToken: false`、固定 `dev` (`1000:1000`, `OnRootMismatch`)、`workload=robot-gpu` + `topologySpreadConstraints`、WebRTC 自動注入 `status.hostIP`、7 重 B3+NAS+Local-Path 掛載 + `registries.conf`。' },
     { kind: 'Service', file: 'robot-workspace/templates/service.yaml', scope: 'Tenant (1× / User)', details: '完整 5 標籤 Selector，暴露 `selkies (8080)`、`xrdp (3389)`、`rdp-ws (3390)`、`ssh (2222)`、`ssh-ws (2223)`、`isaac-api (8226)`、`blender-mcp (9876)` 與可選 UDP `udp-mux`。' },
     { kind: 'Ingress', file: 'robot-workspace/templates/ingress.yaml', scope: 'Tenant (1× / User)', details: '純 HTTP（`ssl-redirect: "false"`, `force-ssl-redirect: "false"`, 無 `spec.tls`），3600s WebSocket 超時，路由 `/`、`Exact /rdp`、`Exact /ssh`。' },
-    { kind: 'PersistentVolumeClaim', file: 'robot-workspace/templates/pvc.yaml', scope: 'Tenant (1× / User)', details: '建立個人 NAS NFS PVC（`<user>-home`，預設 `40Gi`、`nas-nfs`、`helm.sh/resource-policy: keep`），防刪除 Deployment 誤刪資料。' }
+    { kind: 'PersistentVolumeClaim', file: 'robot-workspace/templates/pvc.yaml', scope: 'Tenant (1–2× / User)', details: '建立個人 NAS PVC（`<user>-home` 40Gi `nas-nfs`）與預設的 GPU 本機 ext4 PVC（`<user>-containers` 60Gi `robot-local-path`，含 Helm 檢查嚴禁 NFS）；兩者皆帶 `helm.sh/resource-policy: keep`。' }
   ],
 
   /* Chapter 6A: v3.0 Read-Only Prometheus + DCGM Alerts (Zero RBAC) */
   idleMonitoringSignals: [
     { field: 'RobotTenantGpuLongTermIdle', source: 'DCGM Exporter (DCGM_FI_DEV_GPU_UTIL)', meaning: '`avg_over_time(...{namespace=~"robot-team-.*"}[24h]) < 5` 持續 30m；於 Grafana 閒置榜置頂提示管理員聯繫租戶釋放 GPU（不自動縮容）。' },
-    { field: 'Per-Tenant GPU VRAM %', source: 'DCGM Exporter + kube_pod_labels', meaning: '以 `namespace, pod, label_app_kubernetes_io_user` 呈現單人 VRAM 用量與占比，快速辨識 OOM 或閒置佔卡。（註：視叢集 DCGM 版本確認 `DCGM_FI_DEV_FB_USED` 指標名）' },
-    { field: 'RobotTenantNasPvcUsageHigh', source: 'Kubelet (kubelet_volume_stats_*)', meaning: '個人 NAS PVC 使用率 `> 85%` 持續 15m 觸發警告，提醒清理大型建置產物或調整 `fleet/tenants.csv` 之 `nas_gi`。' },
-    { field: 'RobotTenantEmptyDirUsageHigh', source: 'cAdvisor (container_fs_usage_bytes)', meaning: '租戶本機 `emptyDir`（60Gi containers + 10Gi cache + 8Gi tmp = 78Gi）超過 `85%` 持續 10m 告警，提醒執行 `podman-prune-safe` 避免遭 Kubelet 驅逐。' },
-    { field: 'RobotGpuNodeKubeletDiskUsageHigh', source: 'Node Exporter × kube_node_labels', meaning: '僅鎖定 `label_workload="robot-gpu"` 4 台 GPU 節點，當 `/` 或 `/var/lib/kubelet` 使用率 `> 80%` 立即 Critical 告警，防止同節點 30 人遭遇 `DiskPressure`。' },
+    { field: 'Per-Tenant GPU VRAM %', source: 'DCGM Exporter (DCGM_FI_DEV_FB_USED / FREE)', meaning: '以 `namespace, pod, label_app_kubernetes_io_user` 呈現單人 VRAM 用量與占比，快速辨識 OOM 或閒置佔卡。' },
+    { field: 'RobotTenantNasPvcUsageHigh', source: 'Kubelet (kubelet_volume_stats_*)', meaning: '個人 NAS PVC (`<user>-home`) 使用率 `> 85%` 持續 15m 觸發警告，提醒清理大型建置產物或調整 `nas_gi`。' },
+    { field: 'RobotTenantContainersPvcUsageHigh', source: 'Kubelet (kubelet_volume_stats_*)', meaning: '個人 GPU Local-Path PVC (`<user>-containers` 60Gi) 使用率 `> 85%` 持續 10m 告警，提醒執行 `podman-prune-safe` 清理映像層。' },
+    { field: 'RobotGpuNodeKubeletDiskUsageHigh', source: 'Node Exporter × kube_node_labels', meaning: '僅鎖定 `label_workload="robot-gpu"` 4 台 GPU 節點，監控 `/`、`/var/lib/kubelet` 與 `/var/lib/robot-local-path` 使用率 `> 80%` 立即 Critical 告警。' },
     { field: 'RobotTenantPodOOMKilled', source: 'kube-state-metrics', meaning: '偵測 `reason="OOMKilled"` 立即 Critical 告警，協助核對 `/dev/shm (4Gi)`、`/run/user/1000 (1Gi)` 與 `mem_lim` 配額。' }
   ],
 
   pvcMounts: [
     { name: '1. home-nas (<user>-home)', defaultOn: '個人 NAS PVC · 40Gi RWO · keep', mountPath: '/home/dev', access: 'Read-Write (持久)', purpose: '開發程式碼、Git、`docker-compose.yml`、Compose bind-mount 資料、`.ssh/host_keys` 與持久化 cuRobo JIT 快取。' },
-    { name: '2. isaac-assets-rox & robot-skills-rox', defaultOn: '團隊共用 NAS ROX · 100Gi / 10Gi', mountPath: '/opt/isaac-assets · /opt/robot-skills', access: 'Read-Only (共享)', purpose: '100 人唯讀共享 Isaac Sim 資產與 `robot-skill v3.3.0`（可選加掛 `/opt/isaac-sim` ROX）。' },
-    { name: '3. containers-storage', defaultOn: '節點本機 emptyDir · 60Gi', mountPath: '/home/dev/.local/share/containers', access: 'Read-Write (本機)', purpose: 'Rootless Podman 原生 `overlay` `graphroot`；`sizeLimit` 硬隔離 30 人/節點，Pod 重建後由內網 Registry 重拉。' },
+    { name: '2. isaac-assets-rox & robot-skills-rox', defaultOn: '團隊共用 NAS ROX · 100Gi / 10Gi', mountPath: '/opt/isaac-assets · /opt/robot-skills', access: 'Read-Only (共享)', purpose: '100 人唯讀共享 Isaac Sim 資產與 `robot-skill v3.3.0`（詳見 `doc/from-zero-deployment-guide.md` 靜態 PV 共用與 `/opt/isaac-sim` 設定）。' },
+    { name: '3. containers-storage (<user>-containers)', defaultOn: 'GPU Local-Path PVC · 60Gi RWO (可切 emptyDir)', mountPath: '/home/dev/.local/share/containers', access: 'Read-Write (本機 ext4 持久)', purpose: 'Rootless Podman 原生 `overlay` `graphroot`；Pod 重建免重拉 `docker images`，且 `allowedTopologies` 鎖死 `workload=robot-gpu` 節點。' },
     { name: '4. dev-cache', defaultOn: '節點本機 emptyDir · 10Gi', mountPath: '/home/dev/.cache', access: 'Read-Write (本機)', purpose: '承接瀏覽器、VS Code、pip、npm、Shader 零碎快取，大幅減輕 NAS IOPS 負載。' },
     { name: '5. tmp-dir', defaultOn: '節點本機 emptyDir · 8Gi', mountPath: '/tmp', access: 'Read-Write (本機)', purpose: 'X11 socket、暫存編譯與 `ISAAC_CACHE_ROOT` 暫存區。' },
     { name: '6. dshm · 7. runtime-dir · + registries', defaultOn: 'RAM 4Gi + RAM 1Gi + Shared CM', mountPath: '/dev/shm · /run/user/1000 · /etc/containers/registries.conf', access: 'RW (RAM) / RO (CM)', purpose: 'FastDDS/Isaac 共享記憶體、`podman.sock` + 動態 `0600` XRDP TLS key、以及團隊共享 Air-Gap Registry 鏡像設定。' }
@@ -735,28 +734,28 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
       fix: '優先切換該用戶為 `selkies_mode=webrtc` + 唯一 `udp_port`（`59001–59100`）；若內網禁 UDP，則維持 `websockets` 並確認 `SELKIES_ENCODER` 包含 `jpeg` 軟體回退（或由企業 Chrome 原則將內網域名加入 `InsecureOriginsTreatedAsSecure`），並隨時可用 XRDP (`:3389` / `/rdp`) 保底。'
     },
     {
-      category: 'WebRTC 跨節點漂移 (審計提醒)',
+      category: 'WebRTC 跨節點漂移 (已修復)',
       symptom: 'WebRTC 模式信令成功但無法建立 UDP 媒體連線（卡在 ICE Connecting）',
       cause: 'Pod 跨 4 台 GPU 節點漂移時，`hostPort` 綁在 GPU 節點 IP，若未注入節點 IP，Selkies SDP 可能廣告無法路由的 Pod CIDR IP。',
-      fix: '於 `selkies.publicIpOverride` 填入節點 IP，或於 `charts/robot-workspace/templates/deployment.yaml` 以 Kubernetes Downward API（`status.hostIP`）自動注入 `SELKIES_WEBRTC_PUBLIC_IP`，並確認 `NetworkPolicy` 的 `ingressClientCidrs` 包含用戶端網段。'
+      fix: '`charts/robot-workspace/templates/deployment.yaml` 已內建 Downward API（`status.hostIP`）在 `udpMuxPort > 0` 時自動注入 `SELKIES_WEBRTC_PUBLIC_IP`（若多網卡需指定特定 IP，仍可用 `selkies.publicIpOverride` 覆寫），並確認 `NetworkPolicy` 的 `ingressClientCidrs` 包含用戶端網段。'
     },
     {
-      category: 'B3 + NAS 儲存邊界',
-      symptom: 'Pod 重建後 `docker images` 或 Docker Named Volume 消失，或 NAS IOPS 過高',
-      cause: 'B3 架構為避開 NFS 不支援 `overlay`，刻意將 `/home/dev/.local/share/containers` (60Gi) 與 `/home/dev/.cache` (10Gi) 掛於本機 `emptyDir`。',
-      fix: '程式碼、資料庫與 Compose 持久資料一律 bind-mount 於 `/home/dev/...`（NAS 永久保存）；自製 image 推至內網 `registry.internal:5000`，Pod 重建後執行 `docker compose up -d` 十秒內拉回。cuRobo/Warp JIT 快取設 `WARP_CACHE_DIR=/home/dev/.local/curobo_cache/warp`。'
+      category: 'B3 + NAS + Local-Path 儲存邊界',
+      symptom: '想確認 Pod 重建後 `docker images` 是否保留，或避免 NAS IOPS 過高',
+      cause: '為避開 NFS 不支援 `overlay`，`/home/dev/.local/share/containers` (60Gi) 預設掛於僅限 GPU 節點的 `robot-local-path` 本機 ext4 PVC（重啟保留映像；若切 `--containers-mode emptyDir` 則重建清空）。',
+      fix: '程式碼、資料庫與 Compose 持久資料一律 bind-mount 於 `/home/dev/...`（NAS 永久保存）；容器映像層由 `robot-local-path` 本機 ext4 PVC 保存；cuRobo/Warp JIT 快取設 `WARP_CACHE_DIR=/home/dev/.local/curobo_cache/warp`。'
     },
     {
       category: 'ROS 2 FastDDS / RMW (已修復)',
-      symptom: '外層 Shell 顯示 `RMW_IMPLEMENTATION` 未設定，或開啟 `ROS_FASTDDS_PROFILE=shm` 後外層與內層 `mig-podman` / `robot-curobo` 無法互通',
-      cause: '外層與內層容器 `/dev/shm` 預設隔離，SHM 傳輸無法跨容器邊界；早期外層 Shell 未顯式匯出 `RMW_IMPLEMENTATION`。',
-      fix: 'v3.0.0 已於 `99-robotics-env.sh`、`init-perms.sh` 與 `mig-podman` 全面預設匯出 `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`，且 `mig-podman` 永遠強制對內層注入 `fastdds-localhost.xml`（127.0.0.1 UDPv4）。（審計提醒：建議同步補入 `start-sshd.sh` 的環境白名單）'
+      symptom: '外層 Shell / SSH 顯示 `RMW_IMPLEMENTATION` 未設定，或開啟 `ROS_FASTDDS_PROFILE=shm` 後外層與內層 `mig-podman` / `robot-curobo` 無法互通',
+      cause: '外層與內層容器 `/dev/shm` 預設隔離，SHM 傳輸無法跨容器邊界；早期外層 Shell 與 `sshd` 未顯式匯出 `RMW_IMPLEMENTATION`。',
+      fix: '已於 `99-robotics-env.sh`、`init-perms.sh`、`start-sshd.sh` 與 `mig-podman` 全面預設匯出 `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`，且 `mig-podman` 永遠強制對內層注入 `fastdds-localhost.xml`（127.0.0.1 UDPv4）。'
     },
     {
-      category: 'Grafana DCGM VRAM 面板 (審計提醒)',
+      category: 'Grafana DCGM VRAM 面板 (已修復)',
       symptom: '匯入 `monitoring/grafana-gpu-fleet.json` 後，GPU 使用率正常但 VRAM 面板顯示 No Data',
-      cause: '部分 NVIDIA DCGM Exporter 發行版匯出的 VRAM 指標名為 `DCGM_FI_DEV_FB_USED` / `DCGM_FI_DEV_FB_FREE`，而儀表板 JSON 目前查詢 `DCGM_FI_FB_USED` / `DCGM_FI_FB_FREE`。',
-      fix: '先於 Prometheus 查詢 `DCGM_FI_DEV_FB_USED` 確認實際指標前綴，必要時將 `grafana-gpu-fleet.json` 內的 `DCGM_FI_FB_` 批次替換為 `DCGM_FI_DEV_FB_` 即可顯示完整單人 VRAM 統計。'
+      cause: '標準 NVIDIA DCGM Exporter 匯出的 VRAM 指標名為 `DCGM_FI_DEV_FB_USED` / `DCGM_FI_DEV_FB_FREE`。',
+      fix: '`monitoring/grafana-gpu-fleet.json` 與 `monitoring/prometheus-alerts.yaml` 已全面對齊標準 `DCGM_FI_DEV_FB_USED` / `DCGM_FI_DEV_FB_FREE` 指標名稱。'
     }
   ],
 
@@ -769,7 +768,7 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
     { section: 'platform-netpol', key: 'networkPolicy.ingressControllerNamespaceSelector', def: 'kubernetes.io/metadata.name: ingress-nginx', desc: '僅放行指定 Ingress Controller Namespace 存取 `:8080`、`:3390` 與 `:2223`。' },
     { section: 'platform-netpol', key: 'networkPolicy.ingressClientCidrs / udpPortRange', def: '["10.0.0.0/8"] / 59001..59100', desc: '放行內網用戶直連 XRDP (`:3389`)、SSH (`:2222`) 與 Selkies WebRTC UDP 埠段。' },
     { section: 'platform-netpol', key: 'networkPolicy.registryEgress / extraEgress', def: '10.100.0.0/16:5000,80,443 / []', desc: '放行內網 Registry 與選配內網 GitLab/APT/PyPI；預設封鎖公網外洩。' },
-    { section: 'platform-quota', key: 'resourceQuota.hard (cpu/mem/gpu/storage/pvc/pods)', def: '80C/320Gi · 20 GPU · 1200Gi · 25 PVC', desc: '每團隊 20 人配額總上限，`verify-deploy.sh` 自動稽核必大於等於租戶總和。' },
+    { section: 'platform-quota', key: 'resourceQuota.hard (cpu/mem/gpu/storage/pvc/pods)', def: '80C/320Gi · 20 GPU · 2600Gi · 45 PVC', desc: '每團隊 20 人配額總上限（含個人 NAS + Local-Path 雙 PVC 與共享 ROX），`verify-deploy.sh` 自動稽核。' },
     { section: 'platform-shared', key: 'registry.mirroredRegistries / insecure', def: 'docker.io,ghcr.io,quay.io,nvcr.io / true', desc: '於團隊 1 份 `robot-registries-conf` ConfigMap 內將公網前綴全數重導內網 Registry。' },
     { section: 'platform-shared', key: 'sharedStorage.isaacAssets / robotSkills', def: 'ROX 100Gi / 10Gi (nas-nfs)', desc: '每團隊建立 1 份唯讀共享 NAS PVC，供所有 20 位成員以 `readOnly: true` 掛載。' },
     { section: 'workspace-tenant', key: 'tenant.user / tenant.rosDomainId', def: 'developer / 1', desc: '租戶識別名稱（`app.kubernetes.io/user`、PVC/Ingress 名稱）；容器內 Linux 帳號固定為 `dev` (UID 1000)。' },
@@ -781,17 +780,21 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
     { section: 'workspace-sec', key: 'podSecurityContext.fsGroupChangePolicy', def: 'OnRootMismatch (UID/GID/fsGroup=1000)', desc: '避免 Pod 重啟時對 NAS 大量檔案遞迴 `chown` 造成啟動卡頓。' },
     { section: 'workspace-sec', key: 'podSecurityContext.seccompProfile / containerSecurityContext', def: 'podman-rootless-seccomp.json / drop ALL + 6 Caps', desc: '封鎖 49 項高風險 Syscall、`privileged: false`、`automountServiceAccountToken: false`。' },
     { section: 'workspace-storage', key: 'storage.home.storageClassName / size', def: 'nas-nfs / 40Gi (RWO, keepOnDelete)', desc: '個人持久化 NAS PVC，掛載至 `/home/dev`。' },
-    { section: 'workspace-storage', key: 'storage.ephemeral.containersSizeLimit / cacheSizeLimit / tmpSizeLimit', def: '60Gi / 10Gi / 8Gi (Disk emptyDir)', desc: 'B3 本機高速隔離區：Podman `overlay`、減壓 NAS 之 `.cache` 與 `/tmp`。' },
+    { section: 'workspace-storage', key: 'storage.containers.type / storageClassName / size', def: 'pvc / robot-local-path / 60Gi (可切 emptyDir)', desc: 'Podman 原生 `overlay` 層：預設使用僅限 GPU 節點的本機 ext4 PVC（重啟免重拉映像），內建 Helm 檢查嚴禁 NFS。' },
+    { section: 'workspace-storage', key: 'storage.ephemeral.cacheSizeLimit / tmpSizeLimit', def: '10Gi / 8Gi (Disk emptyDir)', desc: 'B3 本機高速隔離區：減壓 NAS 之 `.cache` 與 `/tmp`。' },
     { section: 'workspace-storage', key: 'storage.ephemeral.shmSizeLimit / runtimeDirSizeLimit', def: '4Gi / 1Gi (Memory emptyDir)', desc: '`/dev/shm` 與 `/run/user/1000` 記憶體掛載上限。' },
     { section: 'workspace-ingress', key: 'ingress.className / baseDomain / proxyBodySize', def: 'nginx / robot.internal / 4g', desc: 'HTTP-only Ingress（強制 `ssl-redirect: "false"`、`force-ssl-redirect: "false"`，3600s 超時）。' }
   ],
 
-  repoTree: `robot-infra/  (v3.0.0 — 100 Tenants / 4 GPU Nodes / 5 Team NS / B3+NAS / Zero RBAC)
+  repoTree: `robot-infra/  (v3.0.0 — 100 Tenants / 4 GPU Nodes / 5 Team NS / B3+NAS+Local-Path / Zero RBAC)
 ├── Dockerfile                                    # 固定 dev(1000)、X11 only、鎖定 Go 1.26.12 + Compose v5.8.1 + SHA256
 ├── README.md                                     # v3.0 總覽、三倉庫版本矩陣與快速開始
-├── SPEC.md                                       # v3.0 完整架構規格書（含 B3+NAS、零干擾 NetPol 與 cuRobo 快取指引）
+├── SPEC.md                                       # v3.0 完整架構規格書（含 B3+NAS+Local-Path、零干擾 NetPol 與 cuRobo 快取指引）
+├── infra/local-path-gpu/                         # 一次性由叢集管理員安裝（完全獨立於 deploy/ 與 charts/）
+│   ├── local-path-gpu-nodes.yaml                 # 僅綁 workload=robot-gpu 之 StorageClass (robot-local-path, Retain, non-default)
+│   └── README.md                                 # 獨立安裝與驗證說明
 ├── fleet/                                        # 100 人單一真實來源 (SSOT)
-│   ├── teams.yaml                                # 5 個團隊 NS、內網 Registry、NAS SC、Quota 與 NetPol 設定
+│   ├── teams.yaml                                # 5 個團隊 NS、內網 Registry、NAS/Local-Path SC、Quota 與 NetPol 設定
 │   └── tenants.csv                               # 租戶扁平清冊（1 列 = 1 人，含 udp_port 與 webrtc/websockets 模式）
 ├── charts/                                       # 雙零迴圈 Helm Charts (v3.0.0, 0 Cluster-Scoped, 0 RBAC)
 │   ├── robot-platform/                           # 團隊平台層 (1× / Team NS)
@@ -805,14 +808,15 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
 │   ├── 00-robot-team-a/{00-platform.yaml,10-alice.yaml,10-bob.yaml}
 │   └── 00-robot-team-{b..e}/...                  # 5 團隊 × (平台 + 租戶 YAML)
 ├── monitoring/                                   # 純唯讀監控（對接既有 Prometheus + DCGM Exporter + Grafana）
-│   ├── prometheus-alerts.yaml                    # 5 條告警規則（GPU 24h 閒置 / NAS >85% / emptyDir >85% / 節點 >80% / OOM）
+│   ├── prometheus-alerts.yaml                    # 6 條告警規則（GPU 24h 閒置 / NAS / Containers PVC / emptyDir / 節點 / OOM）
 │   └── grafana-gpu-fleet.json                    # 15-Panel 唯讀艦隊儀表板
 ├── config/                                       # 99-robotics-env.sh (含 RMW 預設)、storage.conf (overlay)、雙 FastDDS、XRDP、Air-Gap Selkies
-├── scripts/                                      # render-fleet.sh、verify-deploy.sh、init-gpu-node.sh、smoke-test-tenant.sh、start-podman-service.sh (含 db.sql 遷移)、mig-podman、start-*
+├── scripts/                                      # render-fleet.sh、verify-deploy.sh、init-gpu-node.sh、smoke-test-tenant.sh、test-pvc-recovery.sh、start-*
 ├── security/apparmor/                            # 客製 AppArmor Profile (podman-rootless) 與安裝腳本
 ├── supervisor/                                   # 非 Root supervisord 程序定義（7 服務）
 ├── doc/                                          # v3.0 技術文件與實測報告
-│   ├── b3-nas-developer-guide.md                 # B3 + NAS 七重掛載、Compose 持久化與 cuRobo JIT 快取規範
+│   ├── from-zero-deployment-guide.md             # 從零開始完整建置與部署手冊（節點設定、SC、Isaac Sim ROX PVC、全車隊上線）
+│   ├── b3-nas-developer-guide.md                 # B3 + NAS + Local-Path 七重掛載、Compose 持久化與 cuRobo JIT 快取規範
 │   ├── selkies-no-https-guide.md                 # 無 HTTPS 內網 Selkies WebRTC / WebSockets / XRDP 驗證指引
 │   ├── v3-cluster-and-skill-verification-report.md # v3.0.0 + robot-skill v3.3.0 + robot-curobo v1.2.0 實機驗證與修復報告
 │   ├── helm-multiuser-pvc.md · k8s-node-setup.md · ros2-rootless-docker.md · rootless-docker-security.md

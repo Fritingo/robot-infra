@@ -96,6 +96,7 @@ docker run -d --name robot-infra \
 
 ## 詳細操作指南
 
+- [從零開始完整建置與部署手冊（節點設定、StorageClass、Isaac Sim ROX PVC、全車隊上線）](doc/from-zero-deployment-guide.md)
 - [B3 + NAS 開發者使用規範（7 重掛載、持久化與 Air-Gap Registry）](doc/b3-nas-developer-guide.md)
 - [無 HTTPS 內網 Selkies 驗證指引（WebSockets / WebRTC / XRDP / SSH）](doc/selkies-no-https-guide.md)
 - [Selkies 桌面、XRDP 與 SSH 連線指南](doc/selkies-rdp-ssh.md)

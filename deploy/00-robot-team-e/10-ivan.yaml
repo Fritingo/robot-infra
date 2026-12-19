@@ -230,6 +230,10 @@ spec:
               value: "59005"
             - name: SELKIES_WEBRTC_ICE_LITE
               value: "true"
+            - name: SELKIES_WEBRTC_PUBLIC_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
             - name: XRDP_ENABLED
               value: "true"
             - name: XRDP_PORT

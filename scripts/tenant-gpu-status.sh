@@ -41,7 +41,8 @@ active_isaac_procs="${active_isaac_procs:-0}"
 
 active_podman_containers=0
 if command -v podman >/dev/null 2>&1; then
-  active_podman_containers="$({ podman ps -q 2>/dev/null || true; } | wc -l)"
+  _xdg_rt="${XDG_RUNTIME_DIR:-/run/user/$(id -u 2>/dev/null || echo 1000)}"
+  active_podman_containers="$({ XDG_RUNTIME_DIR="${_xdg_rt}" podman ps -q 2>/dev/null || true; } | wc -l)"
   active_podman_containers="${active_podman_containers//[[:space:]]/}"
   active_podman_containers="${active_podman_containers:-0}"
 fi

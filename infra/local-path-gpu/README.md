@@ -39,7 +39,7 @@ kubectl get storageclass robot-local-path
 
 ## Key Design Details
 
-- **Dedicated RBAC**: Uses unique names (`robot-local-path-provisioner-role`, `robot-local-path-provisioner-bind`) to avoid collisions with any existing `local-path-provisioner` installation in the cluster.
+- **Dedicated RBAC & Provisioner Name**: Uses unique RBAC names (`robot-local-path-provisioner-role`, `robot-local-path-provisioner-bind`) and a dedicated provisioner identifier (`robot-infra.io/local-path`) to avoid any collision with an existing `rancher.io/local-path` installation in the cluster.
 - **GPU-node scheduling**: Both the provisioner Deployment and its `helperPod.yaml` tolerate `workload=robot-gpu:NoSchedule`. The `StorageClass` restricts topology to `workload=robot-gpu`.
 - **Non-default `StorageClass`**: `robot-local-path` is explicitly annotated `storageclass.kubernetes.io/is-default-class: "false"` so unrelated cluster workloads do not bind to GPU-node local disks.
 - **`WaitForFirstConsumer`**: Volume binding is deferred until a Pod is scheduled, ensuring the PV is created on the same GPU node where the tenant Pod runs.

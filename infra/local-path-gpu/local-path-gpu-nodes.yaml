@@ -208,7 +208,7 @@ spec:
             - name: CONFIG_MOUNT_PATH
               value: /etc/config
             - name: PROVISIONER_NAME
-              value: rancher.io/local-path
+              value: robot-infra.io/local-path
             - name: SERVICE_ACCOUNT_NAME
               value: local-path-provisioner-service-account
       volumes:
@@ -222,7 +222,7 @@ metadata:
   name: robot-local-path
   annotations:
     storageclass.kubernetes.io/is-default-class: "false"
-provisioner: rancher.io/local-path
+provisioner: robot-infra.io/local-path
 volumeBindingMode: WaitForFirstConsumer
 reclaimPolicy: Retain
 allowedTopologies:

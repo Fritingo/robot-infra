@@ -11,7 +11,7 @@
 #   2. Prometheus Operator (optional): embed the `groups:` block below under `spec:` of a PrometheusRule.
 #
 # Required Exporters (assumed pre-existing in cluster):
-#   - NVIDIA DCGM Exporter (DCGM_FI_DEV_GPU_UTIL, DCGM_FI_FB_USED, DCGM_FI_FB_FREE)
+#   - NVIDIA DCGM Exporter (DCGM_FI_DEV_GPU_UTIL, DCGM_FI_DEV_FB_USED, DCGM_FI_DEV_FB_FREE)
 #   - kubelet / cAdvisor (kubelet_volume_stats_*, container_fs_usage_bytes)
 #   - kube-state-metrics (kube_node_labels, kube_pod_container_status_*, kube_pod_container_resource_limits)
 #   - node-exporter (node_filesystem_avail_bytes, node_filesystem_size_bytes, node_uname_info)
@@ -91,7 +91,7 @@ groups:
               (
                 sum by (namespace, pod) (
                   container_fs_usage_bytes{namespace=~"robot-team-.*", container!=""}
-                ) * 0 + 78 * 1024 * 1024 * 1024
+                ) * 0 + 18 * 1024 * 1024 * 1024
               )
             )
           ) > 0.85
@@ -105,8 +105,8 @@ groups:
           description: >-
             Tenant pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is using
             {{ printf "%.1f" (mul $value 100) }}% of its local emptyDir/ephemeral storage budget
-            (/home/dev/.local/share/containers 60Gi + /home/dev/.cache 10Gi + /tmp 8Gi = 78Gi).
-            Run `podman-prune-safe` inside the tenant pod to avoid kubelet pod eviction.
+            (default PVC mode: /home/dev/.cache 10Gi + /tmp 8Gi = 18Gi; adjust fallback to 78Gi if running in --containers-mode emptyDir).
+            Clean transient caches under /home/dev/.cache or /tmp (or run `podman-prune-safe` in emptyDir mode) to avoid kubelet pod eviction.
 
       - alert: RobotGpuNodeKubeletDiskUsageHigh
         expr: |
