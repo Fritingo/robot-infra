@@ -1,0 +1,216 @@
+# Fleet-wide configuration & team Namespace definitions for robot-infra v3.0
+# Architecture: 100 tenants / 4 dedicated GPU nodes (~25-30/node) / 5 team Namespaces (20/team)
+# Pure Air-Gap | HTTP-only (No HTTPS) | B3 + NAS NFS | Zero Cluster-Scoped / Zero RBAC
+
+defaults:
+  image:
+    repository: registry.internal:5000/robot-infra/workspace
+    tag: "3.0.0"
+    pullPolicy: IfNotPresent
+
+  registry:
+    configMapName: robot-registries-conf
+    host: "registry.internal:5000"
+    insecure: true
+    shortNameMode: permissive
+    cidrs:
+      - "10.100.0.0/16"
+    namespaceSelector: {}
+    podSelector: {}
+    ports:
+      - protocol: TCP
+        port: 5000
+      - protocol: TCP
+        port: 80
+      - protocol: TCP
+        port: 443
+    mirroredRegistries:
+      - prefix: docker.io
+        subdir: ""
+      - prefix: ghcr.io
+        subdir: ""
+      - prefix: quay.io
+        subdir: ""
+      - prefix: nvcr.io
+        subdir: ""
+
+  ingress:
+    enabled: true
+    className: nginx
+    baseDomain: robot.internal
+    proxyBodySize: "4g"
+    controllerNamespaceSelector:
+      kubernetes.io/metadata.name: ingress-nginx
+    controllerPodSelector: {}
+
+  storage:
+    nasStorageClass: nas-nfs
+    keepOnDelete: true
+    isaacAssets:
+      enabled: true
+      name: isaac-assets-rox
+      size: 100Gi
+    robotSkills:
+      enabled: true
+      name: robot-skills-rox
+      size: 10Gi
+    ephemeral:
+      containersSizeLimit: 60Gi
+      cacheSizeLimit: 10Gi
+      tmpSizeLimit: 8Gi
+      shmSizeLimit: 4Gi
+      runtimeDirSizeLimit: 1Gi
+
+  network:
+    enabled: true
+    ingressClientCidrs:
+      - "10.0.0.0/8"
+    udpPortRange:
+      enabled: true
+      from: 59001
+      to: 59100
+    dnsNamespaceSelector:
+      kubernetes.io/metadata.name: kube-system
+    dnsPodSelector:
+      k8s-app: kube-dns
+    dnsCidrs: []
+    # Add internal APT / PyPI / GitLab mirror CIDRs or Namespace services here if needed
+    extraEgress: []
+
+  scheduling:
+    nodeSelector:
+      workload: robot-gpu
+    tolerations:
+      - key: workload
+        operator: Equal
+        value: robot-gpu
+        effect: NoSchedule
+    topologySpread:
+      maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+
+  selkies:
+    port: 8080
+    encoder: "h264enc,h265enc,vp9enc,av1enc,jpeg"
+    enableBasicAuth: true
+    framerate: 30
+    videoBitrate: 4000
+
+  auth:
+    # Tenant Pods reference pre-created per-user Secret `<user>-auth` (keys: username, password)
+    # so zero plaintext credentials are rendered into Git-tracked deploy/ manifests.
+    existingSecretSuffix: "-auth"
+
+  limitRange:
+    enabled: true
+    container:
+      default:
+        cpu: "4"
+        memory: "16Gi"
+      defaultRequest:
+        cpu: "2"
+        memory: "8Gi"
+      min:
+        cpu: "100m"
+        memory: "256Mi"
+      max:
+        cpu: "16"
+        memory: "64Gi"
+    pvc:
+      min:
+        storage: "1Gi"
+      max:
+        storage: "200Gi"
+
+  # Default per-team ResourceQuota sized for up to 20 tenants + 2 shared ROX PVCs
+  resourceQuota:
+    enabled: true
+    hard:
+      requests.cpu: "80"
+      limits.cpu: "160"
+      requests.memory: "320Gi"
+      limits.memory: "640Gi"
+      requests.nvidia.com/gpu: "20"
+      limits.nvidia.com/gpu: "20"
+      requests.storage: "1200Gi"
+      persistentvolumeclaims: "25"
+      pods: "25"
+
+# 5 team Namespaces x 20 tenant capacity = 100 tenants total.
+# Namespaces are pre-created by cluster admins; charts NEVER render Namespace objects.
+teams:
+  robot-team-a:
+    capacity: 20
+    description: "Robotics Team A (Perception & Navigation)"
+    resourceQuota:
+      hard:
+        requests.cpu: "80"
+        limits.cpu: "160"
+        requests.memory: "320Gi"
+        limits.memory: "640Gi"
+        requests.nvidia.com/gpu: "20"
+        limits.nvidia.com/gpu: "20"
+        requests.storage: "1200Gi"
+        persistentvolumeclaims: "25"
+        pods: "25"
+
+  robot-team-b:
+    capacity: 20
+    description: "Robotics Team B (Manipulation & Isaac Sim)"
+    resourceQuota:
+      hard:
+        requests.cpu: "80"
+        limits.cpu: "160"
+        requests.memory: "320Gi"
+        limits.memory: "640Gi"
+        requests.nvidia.com/gpu: "20"
+        limits.nvidia.com/gpu: "20"
+        requests.storage: "1200Gi"
+        persistentvolumeclaims: "25"
+        pods: "25"
+
+  robot-team-c:
+    capacity: 20
+    description: "Robotics Team C (Whole-Body Control & RL)"
+    resourceQuota:
+      hard:
+        requests.cpu: "80"
+        limits.cpu: "160"
+        requests.memory: "320Gi"
+        limits.memory: "640Gi"
+        requests.nvidia.com/gpu: "20"
+        limits.nvidia.com/gpu: "20"
+        requests.storage: "1200Gi"
+        persistentvolumeclaims: "25"
+        pods: "25"
+
+  robot-team-d:
+    capacity: 20
+    description: "Robotics Team D (Fleet Simulation & Digital Twin)"
+    resourceQuota:
+      hard:
+        requests.cpu: "80"
+        limits.cpu: "160"
+        requests.memory: "320Gi"
+        limits.memory: "640Gi"
+        requests.nvidia.com/gpu: "20"
+        limits.nvidia.com/gpu: "20"
+        requests.storage: "1200Gi"
+        persistentvolumeclaims: "25"
+        pods: "25"
+
+  robot-team-e:
+    capacity: 20
+    description: "Robotics Team E (VLA & Skill Policies)"
+    resourceQuota:
+      hard:
+        requests.cpu: "80"
+        limits.cpu: "160"
+        requests.memory: "320Gi"
+        limits.memory: "640Gi"
+        requests.nvidia.com/gpu: "20"
+        limits.nvidia.com/gpu: "20"
+        requests.storage: "1200Gi"
+        persistentvolumeclaims: "25"
+        pods: "25"

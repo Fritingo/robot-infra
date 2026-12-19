@@ -19,9 +19,9 @@ RUN chmod +x /tmp/patch-selkies-web-input.py /tmp/build-selkies-web.sh \
     && /tmp/build-selkies-web.sh "${SELKIES_VERSION}" /opt/selkies/web-patched
 
 # ==============================================================================
-# Stage 1b: Build patched docker-compose binary (latest Go stdlib + x/net + x/crypto + otel)
+# Stage 1b: Build patched docker-compose binary (pinned Go + pinned x/net, x/crypto, otel)
 # ==============================================================================
-FROM golang:latest AS compose-builder
+FROM golang:1.26.12-bookworm AS compose-builder
 
 ARG COMPOSE_VERSION=v5.8.1
 ARG TARGETARCH
@@ -29,7 +29,12 @@ ARG TARGETARCH
 RUN set -eux; \
     git clone --depth=1 --branch "${COMPOSE_VERSION}" https://github.com/docker/compose.git /src/compose; \
     cd /src/compose; \
-    go get golang.org/x/net@latest golang.org/x/crypto@latest go.opentelemetry.io/otel@latest go.opentelemetry.io/otel/sdk@latest go.opentelemetry.io/otel/trace@latest; \
+    go get \
+      golang.org/x/net@v0.65.0 \
+      golang.org/x/crypto@v0.62.0 \
+      go.opentelemetry.io/otel@v1.48.0 \
+      go.opentelemetry.io/otel/sdk@v1.48.0 \
+      go.opentelemetry.io/otel/trace@v1.48.0; \
     go mod tidy; \
     MOD="$(awk '/^module /{print $2}' go.mod)"; \
     CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" \
@@ -45,7 +50,11 @@ FROM ubuntu:24.04
 ARG ROS_DISTRO=jazzy
 ARG SELKIES_VERSION=2.3.0
 ARG WEBSOCAT_VERSION=v1.14.2
+ARG WEBSOCAT_SHA256_AMD64=cd26f92cb507f620e2d54fe6e126f4dc191f3eee90f2b53bccf07eac0645ec84
+ARG WEBSOCAT_SHA256_ARM64=cdd6b0bee24c81c537cb9ef257b433625355e0bbe002235f8df1e70acbd2c1dd
 ARG YQ_VERSION=v4.55.1
+ARG YQ_SHA256_AMD64=6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9
+ARG YQ_SHA256_ARM64=69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9
 ARG DEBIAN_FRONTEND=noninteractive
 
 USER root
@@ -92,10 +101,6 @@ RUN printf '%s\n' \
     xorgxrdp \
     xserver-xorg-core \
     openssl \
-    labwc \
-    xwayland \
-    wl-clipboard \
-    wlr-randr \
     fonts-wqy-zenhei \
     pulseaudio \
     pulseaudio-utils \
@@ -134,12 +139,22 @@ ENV LANG=en_US.UTF-8 \
     LC_ALL=en_US.UTF-8 \
     ROS_DISTRO=${ROS_DISTRO}
 
-# 確保 ubuntu (UID 1000) 具備 sudo 與 GPU/音訊群組權限
-RUN id -u ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash -u 1000 ubuntu \
-    && usermod -aG sudo,video,audio ubuntu \
-    && (getent group render >/dev/null && usermod -aG render ubuntu || true) \
-    && echo "#1000 ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu \
-    && chmod 0440 /etc/sudoers.d/ubuntu
+# 固定容器帳號 dev (UID 1000 / GID 1000 / Home /home/dev) 與最小權限 sudoers
+RUN if id -u ubuntu >/dev/null 2>&1; then \
+      usermod -l dev -d /home/dev -m ubuntu \
+      && groupmod -n dev ubuntu; \
+    elif ! id -u dev >/dev/null 2>&1; then \
+      groupadd -g 1000 dev \
+      && useradd -m -s /bin/bash -u 1000 -g 1000 -d /home/dev dev; \
+    fi \
+    && usermod -s /bin/bash -aG video,audio dev \
+    && (getent group render >/dev/null && usermod -aG render dev || true) \
+    && rm -f /etc/sudoers.d/ubuntu \
+    && printf '%s\n' \
+         'dev ALL=(root) NOPASSWD: /usr/sbin/chpasswd, /sbin/chpasswd, /usr/sbin/xrdp, /sbin/xrdp, /usr/sbin/xrdp-sesman, /sbin/xrdp-sesman, /usr/bin/mkdir, /bin/mkdir, /usr/bin/chown, /bin/chown, /usr/bin/chmod, /bin/chmod' \
+         > /etc/sudoers.d/dev \
+    && chmod 0440 /etc/sudoers.d/dev \
+    && visudo -cf /etc/sudoers.d/dev
 
 # ==============================================================================
 # 2. 安裝 ROS 2 Jazzy Desktop + 完整 MoveIt 2 + ros2_control
@@ -198,10 +213,6 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends "./${PKG}"; \
     rm -rf /tmp/selkies-pkg /var/lib/apt/lists/*; \
-    mkdir -p /usr/share/wayland-sessions; \
-    if [ ! -f /usr/share/wayland-sessions/labwc.desktop ]; then \
-      printf '[Desktop Entry]\nName=Labwc\nComment=A stacking Wayland compositor\nExec=labwc\nType=Application\n' > /usr/share/wayland-sessions/labwc.desktop; \
-    fi; \
     if [ -x /opt/selkies/libexec/selkies/Xvfb ] && [ ! -x /opt/selkies/libexec/selkies/Xvfb.real ]; then \
       mv /opt/selkies/libexec/selkies/Xvfb /opt/selkies/libexec/selkies/Xvfb.real; \
       printf '#!/bin/sh\nexec /opt/selkies/libexec/selkies/Xvfb.real "$@" -r\n' > /opt/selkies/libexec/selkies/Xvfb; \
@@ -213,15 +224,17 @@ RUN set -eux; \
 # ==============================================================================
 # 4. 安裝 websocat（支援 Ingress /ssh WebSocket 隧道）
 # ==============================================================================
-RUN ARCH="$(uname -m)" \
-    && case "${ARCH}" in \
-         x86_64)  WS_ARCH="x86_64-unknown-linux-musl" ;; \
-         aarch64) WS_ARCH="aarch64-unknown-linux-musl" ;; \
-         *) echo "Unsupported architecture: ${ARCH}" && exit 1 ;; \
-       esac \
-    && curl -fsSL "https://github.com/vi/websocat/releases/download/${WEBSOCAT_VERSION}/websocat.${WS_ARCH}" \
-       -o /usr/local/bin/websocat \
-    && chmod 0755 /usr/local/bin/websocat
+RUN set -eux; \
+    ARCH="$(uname -m)"; \
+    case "${ARCH}" in \
+      x86_64)  WS_ARCH="x86_64-unknown-linux-musl"; WS_SHA256="${WEBSOCAT_SHA256_AMD64}" ;; \
+      aarch64) WS_ARCH="aarch64-unknown-linux-musl"; WS_SHA256="${WEBSOCAT_SHA256_ARM64}" ;; \
+      *) echo "Unsupported architecture: ${ARCH}" && exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/vi/websocat/releases/download/${WEBSOCAT_VERSION}/websocat.${WS_ARCH}" \
+      -o /usr/local/bin/websocat; \
+    echo "${WS_SHA256}  /usr/local/bin/websocat" | sha256sum -c -; \
+    chmod 0755 /usr/local/bin/websocat
 
 # ==============================================================================
 # 5. Python pip 設定、pillow/msgpack 安全更新、yq 與 sudo-root
@@ -231,7 +244,13 @@ RUN set -eux; \
     chmod 0644 /etc/pip.conf; \
     pip3 install --no-cache-dir --upgrade "pillow>=13.0.0" "msgpack>=1.2.4"; \
     ARCH="$(dpkg --print-architecture)"; \
+    case "${ARCH}" in \
+      amd64) YQ_SHA256="${YQ_SHA256_AMD64}" ;; \
+      arm64) YQ_SHA256="${YQ_SHA256_ARM64}" ;; \
+      *) echo "Unsupported architecture: ${ARCH}" && exit 1 ;; \
+    esac; \
     curl -fsSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_${ARCH}" -o /usr/bin/yq; \
+    echo "${YQ_SHA256}  /usr/bin/yq" | sha256sum -c -; \
     chmod 0755 /usr/bin/yq; \
     if [ -f /usr/bin/sudo ] && [ ! -L /usr/bin/sudo ]; then \
       chmod 4755 /usr/bin/sudo; \
@@ -259,7 +278,6 @@ COPY config/nvidia_layers.json /etc/vulkan/implicit_layer.d/nvidia_layers.json
 COPY config/10_nvidia.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
 RUN chmod 0644 /etc/vulkan/icd.d/nvidia_icd.json /etc/vulkan/implicit_layer.d/nvidia_layers.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json \
     && test -s /etc/vulkan/icd.d/nvidia_icd.json \
-    && test -s /etc/vulkan/implicit_layer.d/nvidia_layers.json \
     && test -s /etc/vulkan/implicit_layer.d/nvidia_layers.json \
     && test -s /usr/share/glvnd/egl_vendor.d/10_nvidia.json
 
@@ -344,7 +362,7 @@ COPY --chmod=0755 scripts/tenant-gpu-status.sh /usr/local/bin/tenant-gpu-status
 COPY scripts/launch-isaac-sim /usr/local/bin/launch-isaac-sim
 COPY scripts/blender-mcp-launch /usr/local/bin/blender-mcp-launch
 RUN mkdir -p /run/sshd /run/user/1000 /etc/supervisor/conf.d \
-    && chown ubuntu:ubuntu /run/sshd \
+    && chown dev:dev /run/sshd \
     && chown 1000:1000 /run/user/1000 \
     && chmod 0700 /run/user/1000 \
     && chmod 0755 \
@@ -363,14 +381,12 @@ RUN chmod 0755 /usr/local/bin/docker-compose \
     && ln -snf /usr/local/bin/docker-compose /usr/libexec/docker/cli-plugins/docker-compose \
     && /usr/local/bin/docker-compose version
 
-# 建立專為非 Root (ubuntu) 設計的乾淨 supervisord.conf（pid/sock/log 全寫入 /tmp）
+# 建立專為非 Root (dev) 設計的乾淨 supervisord.conf（pid/sock/log 全寫入 /tmp）
 COPY supervisor/supervisord-nonroot.conf /etc/supervisor/supervisord.conf
-RUN mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml /etc/xdg/labwc
+RUN mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
 COPY config/xfwm4.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
 COPY config/keyboards.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/keyboards.xml
-COPY config/labwc/rc.xml config/labwc/menu.xml config/labwc/autostart /etc/xdg/labwc/
-RUN chmod 0644 /etc/xdg/labwc/* \
-    && test -s /etc/profile.d/99-robotics-env.sh && test -s /etc/supervisor/supervisord.conf \
+RUN test -s /etc/profile.d/99-robotics-env.sh && test -s /etc/supervisor/supervisord.conf \
     && ln -snf /etc/supervisor/supervisord.conf /etc/supervisord.conf \
     && rm -f /etc/ssh/sshd_config.d/*.conf || true \
     && sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/sshd \
@@ -385,7 +401,7 @@ COPY supervisor/xrdp-sesman.conf /etc/supervisor/conf.d/xrdp-sesman.conf
 COPY supervisor/xrdp.conf /etc/supervisor/conf.d/xrdp.conf
 
 # ==============================================================================
-# 7b. Air-Gapped Selkies 設定與 XRDP Server (非 Root + 離線憑證)
+# 7b. Air-Gapped Selkies 設定與 XRDP Server (非 Root + 啟動動態 TLS 金鑰)
 # ==============================================================================
 RUN mkdir -p /etc/selkies
 COPY config/rtc-config-airgap.json /etc/selkies/rtc-config.json
@@ -395,11 +411,8 @@ RUN sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_logi
     && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/xrdp-sesman \
     && printf 'allowed_users=anybody\nneeds_root_rights=no\n' > /etc/X11/Xwrapper.config \
     && rm -f /etc/xrdp/cert.pem /etc/xrdp/key.pem \
-    && openssl req -x509 -newkey rsa:2048 -nodes \
-        -keyout /etc/xrdp/key.pem -out /etc/xrdp/cert.pem \
-        -days 3650 -subj "/CN=robot-infra-xrdp" \
     && xrdp-keygen xrdp /etc/xrdp/rsakeys.ini \
-    && chmod 0644 /etc/xrdp/cert.pem /etc/xrdp/key.pem /etc/xrdp/rsakeys.ini
+    && chmod 0644 /etc/xrdp/rsakeys.ini
 
 COPY config/xrdp/xrdp.ini /etc/xrdp/xrdp.ini
 COPY config/xrdp/sesman.ini /etc/xrdp/sesman.ini
@@ -409,15 +422,14 @@ COPY --chmod=0755 scripts/start-xrdp.sh /usr/local/bin/start-xrdp.sh
 COPY supervisor/rdp-ws.conf /etc/supervisor/conf.d/rdp-ws.conf
 COPY --chmod=0755 scripts/start-rdp-ws.sh /usr/local/bin/start-rdp-ws.sh
 
-ARG ROBOT_SKILL_PRELOAD=false
-RUN mkdir -p /opt/robot-skill && chmod 0755 /opt/robot-skill
+RUN mkdir -p /opt/isaac-assets /opt/robot-skills && chmod 0755 /opt/isaac-assets /opt/robot-skills
 
 # ==============================================================================
 # 8. NVIDIA Container Toolkit、Selkies 2.3.0 與 ROS 2 預設環境變數
 # ==============================================================================
 ENV NVIDIA_VISIBLE_DEVICES=all \
     NVIDIA_DRIVER_CAPABILITIES=all \
-    SELKIES_SESSION=auto \
+    SELKIES_SESSION=xfce \
     SELKIES_PORT=8080 \
     SELKIES_MODE=websockets \
     SELKIES_ENABLE_DUAL_MODE=true \
@@ -431,6 +443,7 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     SELKIES_ENABLE_RESIZE=true \
     SELKIES_WEBRTC_ICE_LITE=false \
     SELKIES_WEBRTC_PACER=false \
+    SELKIES_WEBRTC_UDP_MUX_PORT=0 \
     SELKIES_RTC_CONFIG_JSON=/etc/selkies/rtc-config.json \
     SELKIES_APPS_CATALOG=/etc/selkies/apps-catalog.yml \
     SELKIES_UI_SIDEBAR_SHOW_APPS=false \
@@ -439,6 +452,9 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     XRDP_ENABLED=true \
     XRDP_PORT=3389 \
     XRDP_WS_PORT=3390 \
+    SSH_ENABLED=true \
+    SSH_PORT=2222 \
+    SSH_WS_PORT=2223 \
     ROS_DOMAIN_ID=0 \
     ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET \
     FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
@@ -449,7 +465,8 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     BROWSER=/usr/local/bin/browser \
     WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
     WEBKIT_DISABLE_DMABUF_RENDERER=1 \
-    ROBOT_SKILL_DIR=/opt/robot-skill \
+    ISAAC_ASSETS_RO_DIR=/opt/isaac-assets \
+    ROBOT_SKILL_DIR=/opt/robot-skills \
     BLENDER_MCP_PORT=9876 \
     ISAAC_SIM_API_PORT=8226 \
     OMNI_KIT_TELEMETRY_ENABLED=0 \
@@ -463,7 +480,7 @@ RUN rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt/* /var/log/*.log /
        fi
 
 USER 1000:1000
-WORKDIR /home/ubuntu
+WORKDIR /home/dev
 
 EXPOSE 8080 3389 3390 2222 2223
 

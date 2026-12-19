@@ -1,0 +1,123 @@
+nameOverride: ""
+fullnameOverride: ""
+
+networkPolicy:
+  enabled: true
+  ingressControllerNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+  ingressControllerPodSelector: {}
+  # Internal user networks allowed to reach XRDP (:3389), SSH (:2222), and Selkies WebRTC UDP mux range
+  ingressClientCidrs:
+    - "10.0.0.0/8"
+  ports:
+    selkies: 8080
+    rdpWs: 3390
+    sshWs: 2223
+    xrdp: 3389
+    ssh: 2222
+  udpPortRange:
+    enabled: true
+    from: 59001
+    to: 59100
+  dnsNamespaceSelector:
+    kubernetes.io/metadata.name: kube-system
+  dnsPodSelector:
+    k8s-app: kube-dns
+  # Optional explicit DNS server CIDRs in addition to kube-system/kube-dns
+  dnsCidrs: []
+  # Internal air-gap container registry egress (CIDRs and/or in-cluster Namespace)
+  registryEgress:
+    cidrs:
+      - "10.100.0.0/16"
+    namespaceSelector: {}
+    podSelector: {}
+    ports:
+      - protocol: TCP
+        port: 5000
+      - protocol: TCP
+        port: 80
+      - protocol: TCP
+        port: 443
+  # Extensible internal service egress rules (e.g., internal GitLab, APT, PyPI mirrors)
+  # Example:
+  # extraEgress:
+  #   - name: internal-apt-pypi
+  #     cidrs:
+  #       - "10.101.0.0/16"
+  #     ports:
+  #       - protocol: TCP
+  #         port: 80
+  #       - protocol: TCP
+  #         port: 443
+  #   - name: internal-gitlab-svc
+  #     namespaceSelector:
+  #       kubernetes.io/metadata.name: gitlab
+  #     podSelector:
+  #       app: gitlab-webservice
+  #     ports:
+  #       - protocol: TCP
+  #         port: 80
+  extraEgress: []
+
+resourceQuota:
+  enabled: true
+  hard:
+    requests.cpu: "80"
+    limits.cpu: "160"
+    requests.memory: "320Gi"
+    limits.memory: "640Gi"
+    requests.nvidia.com/gpu: "20"
+    limits.nvidia.com/gpu: "20"
+    requests.storage: "1200Gi"
+    persistentvolumeclaims: "25"
+    pods: "25"
+  extraHard: {}
+
+limitRange:
+  enabled: true
+  container:
+    default:
+      cpu: "4"
+      memory: "16Gi"
+    defaultRequest:
+      cpu: "2"
+      memory: "8Gi"
+    min:
+      cpu: "100m"
+      memory: "256Mi"
+    max:
+      cpu: "16"
+      memory: "64Gi"
+  pvc:
+    min:
+      storage: "1Gi"
+    max:
+      storage: "200Gi"
+
+registry:
+  configMapName: robot-registries-conf
+  host: "registry.internal:5000"
+  insecure: true
+  shortNameMode: permissive
+  # Public registries redirected to internal air-gap registry.host
+  mirroredRegistries:
+    - prefix: docker.io
+      subdir: ""
+    - prefix: ghcr.io
+      subdir: ""
+    - prefix: quay.io
+      subdir: ""
+    - prefix: nvcr.io
+      subdir: ""
+
+sharedStorage:
+  storageClassName: "nas-nfs"
+  keepOnDelete: true
+  isaacAssets:
+    enabled: true
+    name: isaac-assets-rox
+    size: 100Gi
+  robotSkills:
+    enabled: true
+    name: robot-skills-rox
+    size: 10Gi

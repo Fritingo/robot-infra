@@ -2,7 +2,7 @@
 # Report tenant GPU utilization, active sessions/processes, and idle state as JSON.
 set -euo pipefail
 
-USER_NAME="${USER:-$(id -un 2>/dev/null || echo ubuntu)}"
+USER_NAME="${USER:-$(id -un 2>/dev/null || echo dev)}"
 HOST_NAME="$(hostname 2>/dev/null || echo unknown)"
 
 gpu_util_pct=0
@@ -32,7 +32,7 @@ _count_conns() {
 }
 
 active_selkies_conns="$(_count_conns "${SELKIES_PORT:-8080}")"
-active_ssh_conns="$(_count_conns "${SSHD_PORT:-2222}")"
+active_ssh_conns="$(_count_conns "${SSH_PORT:-${SSHD_PORT:-2222}}")"
 active_xrdp_conns="$(_count_conns "${XRDP_PORT:-3389}")"
 
 active_isaac_procs="$({ pgrep -f 'isaac-sim|omni\.isaac' 2>/dev/null || true; } | wc -l)"

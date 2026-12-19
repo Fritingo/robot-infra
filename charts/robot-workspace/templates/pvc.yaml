@@ -1,0 +1,23 @@
+{{- if and .Values.storage.home.enabled (not .Values.storage.home.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "robot-workspace.homeClaimName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-workspace.labels" . | nindent 4 }}
+    app.kubernetes.io/storage-type: personal-home
+  {{- if .Values.storage.home.keepOnDelete }}
+  annotations:
+    "helm.sh/resource-policy": keep
+  {{- end }}
+spec:
+  accessModes:
+    - {{ .Values.storage.home.accessMode | default "ReadWriteOnce" }}
+  {{- if .Values.storage.home.storageClassName }}
+  storageClassName: {{ .Values.storage.home.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.home.size | default "40Gi" }}
+{{- end }}

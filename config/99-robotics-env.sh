@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Robotics & ROS 2 Jazzy environment setup
+# Robotics & ROS 2 Jazzy environment setup (v3.0 — fixed dev user, X11 only)
 
 if [ "${ROS_FASTDDS_PROFILE:-localhost}" = "shm" ] && [ -f /etc/ros/fastdds-shm.xml ]; then
     if [ -z "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" ] || [ "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" = "/etc/ros/fastdds-localhost.xml" ]; then
@@ -20,7 +20,7 @@ if [ -f /tmp/pod-robotics.env ]; then
     . /tmp/pod-robotics.env
 fi
 
-export HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
+export HOME="${HOME:-/home/dev}"
 export PATH="${HOME}/.local/bin:/opt/ros/jazzy/bin:${PATH}"
 export ROS_DISTRO=jazzy
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-0}"
@@ -49,33 +49,12 @@ if [ -n "${BASH_VERSION:-}" ] && [ -f "/opt/ros/${ROS_DISTRO}/setup.bash" ]; the
     esac
 fi
 
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-dev}"
 export DOCKER_HOST="${DOCKER_HOST:-unix:///run/user/$(id -u)/podman.sock}"
-export ROBOT_SKILL_DIR="${ROBOT_SKILL_DIR:-/opt/robot-skill}"
+export ISAAC_ASSETS_RO_DIR="${ISAAC_ASSETS_RO_DIR:-/opt/isaac-assets}"
+export ROBOT_SKILL_DIR="${ROBOT_SKILL_DIR:-/opt/robot-skills}"
 export BLENDER_MCP_PORT="${BLENDER_MCP_PORT:-9876}"
 export ISAAC_SIM_API_PORT="${ISAAC_SIM_API_PORT:-8226}"
-
-if [ "${XRDP_SESSION:-0}" != "1" ] && [ "${XDG_SESSION_TYPE:-}" != "x11" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
-    for _wsock in \
-        "${XDG_RUNTIME_DIR}"/selkies-session-*/wayland-0 \
-        "${XDG_RUNTIME_DIR}"/selkies-session-*/wayland-* \
-        "${XDG_RUNTIME_DIR}"/wayland-0 \
-        "${XDG_RUNTIME_DIR}"/wayland-*; do
-        case "$_wsock" in
-            *.lock) continue ;;
-        esac
-        if [ -S "$_wsock" ]; then
-            case "$_wsock" in
-                */selkies-session-*/*)
-                    export XDG_RUNTIME_DIR="${_wsock%/*}"
-                    ;;
-            esac
-            export WAYLAND_DISPLAY="${_wsock##*/}"
-            break
-        fi
-    done
-    unset _wsock
-fi
 
 if [ -z "${DISPLAY:-}" ]; then
     for _xsock in /tmp/.X11-unix/X*; do
@@ -91,8 +70,7 @@ if [ -z "${XAUTHORITY:-}" ]; then
     for _xauth_candidate in \
         "${XDG_RUNTIME_DIR}/Xauthority" \
         "${XDG_RUNTIME_DIR}"/selkies-*/Xauthority \
-        /tmp/runtime-ubuntu/selkies-session-*/Xauthority \
-        "${XDG_RUNTIME_DIR}"/.mutter-Xwaylandauth.* \
+        /tmp/runtime-dev/selkies-session-*/Xauthority \
         /tmp/selkies-*/Xauthority; do
         if [ -f "$_xauth_candidate" ]; then
             export XAUTHORITY="$_xauth_candidate"

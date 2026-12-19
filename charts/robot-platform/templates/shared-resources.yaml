@@ -1,0 +1,88 @@
+{{- $reg := .Values.registry }}
+{{- $host := required "registry.host is required for air-gap registries.conf" $reg.host }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $reg.configMapName | default "robot-registries-conf" }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-platform.labels" . | nindent 4 }}
+data:
+  registries.conf: |
+    unqualified-search-registries = [{{ $host | quote }}]
+    short-name-mode = {{ ($reg.shortNameMode | default "permissive") | quote }}
+
+    [[registry]]
+    location = {{ $host | quote }}
+    {{- if $reg.insecure }}
+    insecure = true
+    {{- end }}
+    {{- range $m := ($reg.mirroredRegistries | default list) }}
+    {{- $prefix := "" }}
+    {{- $subdir := "" }}
+    {{- if kindIs "map" $m }}
+    {{- $prefix = $m.prefix }}
+    {{- $subdir = $m.subdir | default "" }}
+    {{- else }}
+    {{- $prefix = $m }}
+    {{- end }}
+    {{- $target := $host }}
+    {{- if $subdir }}
+    {{- $target = printf "%s/%s" $host ($subdir | trimPrefix "/") }}
+    {{- end }}
+
+    [[registry]]
+    prefix = {{ $prefix | quote }}
+    location = {{ $target | quote }}
+    {{- if $reg.insecure }}
+    insecure = true
+    {{- end }}
+    {{- end }}
+{{- if (.Values.sharedStorage.isaacAssets).enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Values.sharedStorage.isaacAssets.name | default "isaac-assets-rox" }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/storage-type: isaac-assets-rox
+  {{- if .Values.sharedStorage.keepOnDelete }}
+  annotations:
+    "helm.sh/resource-policy": keep
+  {{- end }}
+spec:
+  accessModes:
+    - ReadOnlyMany
+  {{- if .Values.sharedStorage.storageClassName }}
+  storageClassName: {{ .Values.sharedStorage.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.sharedStorage.isaacAssets.size | default "100Gi" }}
+{{- end }}
+{{- if (.Values.sharedStorage.robotSkills).enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Values.sharedStorage.robotSkills.name | default "robot-skills-rox" }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/storage-type: robot-skills-rox
+  {{- if .Values.sharedStorage.keepOnDelete }}
+  annotations:
+    "helm.sh/resource-policy": keep
+  {{- end }}
+spec:
+  accessModes:
+    - ReadOnlyMany
+  {{- if .Values.sharedStorage.storageClassName }}
+  storageClassName: {{ .Values.sharedStorage.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.sharedStorage.robotSkills.size | default "10Gi" }}
+{{- end }}

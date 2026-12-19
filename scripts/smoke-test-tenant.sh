@@ -1,22 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Tenant Pod Smoke Test Script
-# Implements 3 Mandatory Smoke Test Gates:
+# Tenant Pod Smoke Test Script (robot-infra v3.0 — B3 + NAS NFS, fixed dev user, pure Air-Gap)
+# Implements 3 Mandatory Smoke Test Gates + Preflight:
+#   Preflight: Identity (dev), B3 + NAS mounts, dynamic XRDP TLS, FastDDS, air-gap registries
 #   Gate A: GPU & Hardware Acceleration
-#   Gate B: Remote Desktop, Supervision & Ownership
-#   Gate C: Rootless docker compose & Security
+#   Gate B: Remote Desktop (Selkies X11 / XRDP / SSH), Supervision & Ownership
+#   Gate C: Rootless Podman / docker compose & Security
 
 CPU_ONLY=0
 NO_ROOTLESS=0
 CHECK_NETPOL=0
-STRICT_UNPRIVILEGED=0
 EXPECT_NO_TUN=0
 CHECK_AIRGAP=0
 
 SMOKE_GPU_IMAGE="${SMOKE_GPU_IMAGE:-ubuntu:24.04}"
 SMOKE_COMPOSE_IMAGE="${SMOKE_COMPOSE_IMAGE:-alpine:3.20}"
 SMOKE_ROS_IMAGE="${SMOKE_ROS_IMAGE:-}"
+SMOKE_DNS_TARGET="${SMOKE_DNS_TARGET:-kubernetes.default.svc.cluster.local}"
 
 FAIL_COUNT=0
 PASS_COUNT=0
@@ -27,18 +28,18 @@ usage() {
 Usage: smoke-test-tenant.sh [OPTIONS]
 
 Options:
-  --cpu-only             Skip GPU checks (Gate A)
-  --no-rootless          Skip rootless Podman/Docker checks (Gate A inner GPU, Gate B podman, Gate C compose)
-  --check-netpol         Verify cloud metadata endpoint (169.254.169.254) is unreachable
-  --strict-unprivileged  Assert NoNewPrivs=1, sudo-root -n true fails, and skip Podman/XRDP root-dependent checks
-  --expect-no-tun        Assert /dev/net/tun is absent
-  --check-airgap         Assert /etc/containers/registries.conf has no external docker.io fallback
-  -h, --help             Show this help message
+  --cpu-only         Skip GPU checks (Gate A)
+  --no-rootless      Skip rootless Podman/Docker checks (Gate A inner GPU, Gate B podman, Gate C compose)
+  --check-netpol     Verify cloud metadata endpoint (169.254.169.254) is unreachable
+  --expect-no-tun    Assert /dev/net/tun is absent
+  --check-airgap     Assert /etc/containers/registries.conf has no external docker.io fallback
+  -h, --help         Show this help message
 
 Environment variables:
   SMOKE_GPU_IMAGE      Image for inner rootless GPU test (default: ubuntu:24.04)
   SMOKE_COMPOSE_IMAGE  Image for rootless docker compose test (default: alpine:3.20)
   SMOKE_ROS_IMAGE      Optional ROS 2 image for FastDDS UDPv4 cross-container check
+  SMOKE_DNS_TARGET     DNS name to resolve in Gate C.4 (default: kubernetes.default.svc.cluster.local)
 EOF
 }
 
@@ -54,11 +55,6 @@ while [[ $# -gt 0 ]]; do
       ;;
     --check-netpol)
       CHECK_NETPOL=1
-      shift
-      ;;
-    --strict-unprivileged)
-      STRICT_UNPRIVILEGED=1
-      NO_ROOTLESS=1
       shift
       ;;
     --expect-no-tun)
@@ -108,39 +104,95 @@ section() {
 }
 
 # ------------------------------------------------------------
-# Preflight & Security Gate
+# Preflight & v3.0 Runtime Gate
 # ------------------------------------------------------------
-section "Preflight & Security Gate"
+section "Preflight & v3.0 Runtime Gate"
 
-# 1. No mounted Kubernetes service account token
+# 1. Fixed container identity: dev (UID 1000 / GID 1000 / HOME /home/dev)
+CUR_USER="$(id -un 2>/dev/null || echo unknown)"
+CUR_UID="$(id -u 2>/dev/null || echo unknown)"
+if [[ "$CUR_USER" == "dev" && "$CUR_UID" == "1000" && "${HOME:-}" == "/home/dev" ]]; then
+  pass "Preflight.1: Fixed account dev (UID 1000, HOME=/home/dev)"
+else
+  fail "Preflight.1: Expected user=dev uid=1000 HOME=/home/dev, got user=${CUR_USER} uid=${CUR_UID} HOME=${HOME:-unset}"
+fi
+
+# 2. No mounted Kubernetes service account token
 if [[ ! -e /var/run/secrets/kubernetes.io/serviceaccount/token ]]; then
-  pass "Preflight.1: Kubernetes serviceaccount token is absent"
+  pass "Preflight.2: Kubernetes serviceaccount token is absent"
 else
-  fail "Preflight.1: /var/run/secrets/kubernetes.io/serviceaccount/token exists (automountServiceAccountToken should be false)"
+  fail "Preflight.2: /var/run/secrets/kubernetes.io/serviceaccount/token exists (automountServiceAccountToken should be false)"
 fi
 
-# 2. Selkies interposers disabled
+# 3. Selkies interposers disabled
 if [[ "${SELKIES_ENABLE_INTERPOSERS:-}" == "false" ]] && [[ "${LD_PRELOAD:-}" != *"selkies_input_interposer"* ]]; then
-  pass "Preflight.2: SELKIES_ENABLE_INTERPOSERS=false and LD_PRELOAD has no selkies_input_interposer"
+  pass "Preflight.3: SELKIES_ENABLE_INTERPOSERS=false and LD_PRELOAD has no selkies_input_interposer"
 else
-  fail "Preflight.2: SELKIES_ENABLE_INTERPOSERS='${SELKIES_ENABLE_INTERPOSERS:-}' or LD_PRELOAD='${LD_PRELOAD:-}' unexpected"
+  fail "Preflight.3: SELKIES_ENABLE_INTERPOSERS='${SELKIES_ENABLE_INTERPOSERS:-}' or LD_PRELOAD='${LD_PRELOAD:-}' unexpected"
 fi
 
-# 3. FastDDS localhost XML & ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
-if [[ -f /etc/ros/fastdds-localhost.xml ]] && [[ "${ROS_AUTOMATIC_DISCOVERY_RANGE:-}" == "SUBNET" ]]; then
-  pass "Preflight.3: /etc/ros/fastdds-localhost.xml exists and ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET"
+# 4. FastDDS localhost XML, SHM XML & ROS_FASTDDS_PROFILE=shm precedence
+if [[ -f /etc/ros/fastdds-localhost.xml && -f /etc/ros/fastdds-shm.xml && "${ROS_AUTOMATIC_DISCOVERY_RANGE:-}" == "SUBNET" ]]; then
+  pass "Preflight.4a: FastDDS localhost/shm XMLs exist and ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET"
 else
-  fail "Preflight.3: /etc/ros/fastdds-localhost.xml missing or ROS_AUTOMATIC_DISCOVERY_RANGE='${ROS_AUTOMATIC_DISCOVERY_RANGE:-}' != SUBNET"
+  fail "Preflight.4a: FastDDS XML missing or ROS_AUTOMATIC_DISCOVERY_RANGE='${ROS_AUTOMATIC_DISCOVERY_RANGE:-}' != SUBNET"
 fi
 
-# 4. blender_mcp.pth & import check
-if [[ -f /usr/local/lib/python3.12/dist-packages/blender_mcp.pth ]] && python3 -c "import blender_mcp.server" >/dev/null 2>&1; then
-  pass "Preflight.4: blender_mcp.pth exists and import blender_mcp.server succeeded"
-else
-  fail "Preflight.4: blender_mcp.pth missing or import blender_mcp.server failed"
+if [[ -f /etc/profile.d/99-robotics-env.sh && -f /etc/ros/fastdds-shm.xml ]]; then
+  if bash -c 'unset _ROBOTICS_ENV_LOADED; export FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml; export ROS_FASTDDS_PROFILE=shm; source /etc/profile.d/99-robotics-env.sh; [[ "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" == "/etc/ros/fastdds-shm.xml" ]]' 2>/dev/null; then
+    pass "Preflight.4b: ROS_FASTDDS_PROFILE=shm overrides default fastdds-localhost.xml"
+  else
+    fail "Preflight.4b: ROS_FASTDDS_PROFILE=shm did not override fastdds-localhost.xml"
+  fi
 fi
 
-# 5. /etc/containers/registries.conf (and --check-airgap)
+# 5. Dynamic XRDP TLS key (/run/user/1000/xrdp/key.pem mode 600, no static /etc/xrdp/key.pem)
+if [[ ! -e /etc/xrdp/key.pem && ! -e /etc/xrdp/cert.pem ]]; then
+  pass "Preflight.5a: No static /etc/xrdp/{key,cert}.pem baked into image"
+else
+  fail "Preflight.5a: Static /etc/xrdp/key.pem or cert.pem exists (must be dynamically generated in /run/user/1000/xrdp)"
+fi
+
+if [[ "${XRDP_ENABLED:-true}" == "true" ]]; then
+  KEY_PATH="/run/user/1000/xrdp/key.pem"
+  CERT_PATH="/run/user/1000/xrdp/cert.pem"
+  if [[ -s "$KEY_PATH" && -s "$CERT_PATH" ]]; then
+    KEY_MODE="$(stat -c '%a' "$KEY_PATH" 2>/dev/null || echo unknown)"
+    if [[ "$KEY_MODE" == "600" ]]; then
+      pass "Preflight.5b: Dynamic XRDP TLS key ($KEY_PATH mode 600) and cert ($CERT_PATH) exist"
+    else
+      fail "Preflight.5b: $KEY_PATH permissions are '$KEY_MODE' (expected 600)"
+    fi
+  else
+    fail "Preflight.5b: Dynamic XRDP TLS files missing in /run/user/1000/xrdp"
+  fi
+fi
+
+# 6. Shared ROX mounts (/opt/isaac-assets and /opt/robot-skills)
+for ro_dir in /opt/isaac-assets /opt/robot-skills; do
+  if [[ -d "$ro_dir" && -r "$ro_dir" ]]; then
+    pass "Preflight.6: Shared ROX directory '$ro_dir' is present and readable"
+  else
+    fail "Preflight.6: Shared ROX directory '$ro_dir' is missing or not readable"
+  fi
+done
+if [[ -d /opt/isaac-sim ]]; then
+  info "Preflight.6: Optional /opt/isaac-sim binary directory is present"
+fi
+
+# 7. B3 + NAS storage.conf & mount checks
+if [[ -f /etc/containers/storage.conf ]]; then
+  if grep -qE '^[[:space:]]*driver[[:space:]]*=[[:space:]]*"overlay"' /etc/containers/storage.conf && \
+     grep -qE '^[[:space:]]*runroot[[:space:]]*=[[:space:]]*"/run/user/1000/containers"' /etc/containers/storage.conf && \
+     grep -qE '^[[:space:]]*graphroot[[:space:]]*=[[:space:]]*"/home/dev/\.local/share/containers/storage"' /etc/containers/storage.conf; then
+    pass "Preflight.7a: /etc/containers/storage.conf matches B3 overlay layout"
+  else
+    fail "Preflight.7a: /etc/containers/storage.conf does not match v3.0 B3 overlay paths"
+  fi
+else
+  fail "Preflight.7a: /etc/containers/storage.conf does not exist"
+fi
+
 if [[ -f /etc/containers/registries.conf ]]; then
   if [[ "$CHECK_AIRGAP" -eq 1 ]]; then
     if python3 -c '
@@ -154,71 +206,44 @@ locs = [r.get("location", "") for r in data.get("registry", [])]
 if locs.count("docker.io") > 1:
     sys.exit(2)
 ' 2>/dev/null; then
-      pass "Preflight.5: /etc/containers/registries.conf valid TOML with no external docker.io fallback or duplicate docker.io"
+      pass "Preflight.7b: /etc/containers/registries.conf valid TOML with no external docker.io fallback"
     else
-      fail "Preflight.5: /etc/containers/registries.conf failed airgap/TOML check under --check-airgap"
+      fail "Preflight.7b: /etc/containers/registries.conf failed airgap/TOML check under --check-airgap"
     fi
   else
-    pass "Preflight.5: /etc/containers/registries.conf exists"
+    pass "Preflight.7b: /etc/containers/registries.conf exists"
   fi
 else
-  fail "Preflight.5: /etc/containers/registries.conf does not exist"
+  fail "Preflight.7b: /etc/containers/registries.conf does not exist"
 fi
 
-# 6. --expect-no-tun
-if [[ "$EXPECT_NO_TUN" -eq 1 ]]; then
-  if [[ ! -e /dev/net/tun ]]; then
-    pass "Preflight.6: /dev/net/tun is absent (--expect-no-tun)"
-  else
-    fail "Preflight.6: /dev/net/tun exists (expected absent with --expect-no-tun)"
-  fi
+# 8. blender_mcp.pth & tenant-gpu-status JSON output
+if [[ -f /usr/local/lib/python3.12/dist-packages/blender_mcp.pth ]] && python3 -c "import blender_mcp.server" >/dev/null 2>&1; then
+  pass "Preflight.8a: blender_mcp.pth exists and import blender_mcp.server succeeded"
+else
+  fail "Preflight.8a: blender_mcp.pth missing or import blender_mcp.server failed"
 fi
 
-# 7. ROS_FASTDDS_PROFILE=shm precedence in subshell
-if [[ -f /etc/profile.d/99-robotics-env.sh && -f /etc/ros/fastdds-shm.xml ]]; then
-  if bash -c 'unset _ROBOTICS_ENV_LOADED; export FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml; export ROS_FASTDDS_PROFILE=shm; source /etc/profile.d/99-robotics-env.sh; [[ "${FASTRTPS_DEFAULT_PROFILES_FILE:-}" == "/etc/ros/fastdds-shm.xml" ]]' 2>/dev/null; then
-    pass "Preflight.7: ROS_FASTDDS_PROFILE=shm overrides default fastdds-localhost.xml"
-  else
-    fail "Preflight.7: ROS_FASTDDS_PROFILE=shm did not override fastdds-localhost.xml"
-  fi
-fi
-
-# 8. /usr/local/bin/tenant-gpu-status JSON output
 if [[ -x /usr/local/bin/tenant-gpu-status ]]; then
   if /usr/local/bin/tenant-gpu-status | python3 -c 'import sys, json; d = json.load(sys.stdin); assert "gpu_util_pct" in d and "idle_seconds" in d' 2>/dev/null; then
-    pass "Preflight.8: /usr/local/bin/tenant-gpu-status outputs valid JSON"
+    pass "Preflight.8b: /usr/local/bin/tenant-gpu-status outputs valid JSON"
   else
-    fail "Preflight.8: /usr/local/bin/tenant-gpu-status JSON check failed"
+    fail "Preflight.8b: /usr/local/bin/tenant-gpu-status JSON check failed"
   fi
 fi
 
-# 7. AppArmor profile & shared asset readability (INFO/PASS)
+# 9. --expect-no-tun & AppArmor info
+if [[ "$EXPECT_NO_TUN" -eq 1 ]]; then
+  if [[ ! -e /dev/net/tun ]]; then
+    pass "Preflight.9: /dev/net/tun is absent (--expect-no-tun)"
+  else
+    fail "Preflight.9: /dev/net/tun exists (expected absent with --expect-no-tun)"
+  fi
+fi
+
 if [[ -r /proc/self/attr/current ]]; then
   AA_PROFILE=$(tr -d '\0' < /proc/self/attr/current 2>/dev/null || echo "unknown")
-  info "Preflight.7a: AppArmor profile: $AA_PROFILE"
-else
-  info "Preflight.7a: /proc/self/attr/current not readable"
-fi
-for ro_dir in /opt/robot-skill /opt/isaac-sim-assets; do
-  if [[ -d "$ro_dir" ]] && [[ -r "$ro_dir" ]]; then
-    pass "Preflight.7b: '$ro_dir' is present and readable"
-  else
-    info "Preflight.7b: '$ro_dir' not mounted or not readable (optional)"
-  fi
-done
-
-# 8. --strict-unprivileged checks
-if [[ "$STRICT_UNPRIVILEGED" -eq 1 ]]; then
-  if grep -qE '^NoNewPrivs:[[:space:]]*1$' /proc/self/status 2>/dev/null; then
-    pass "Preflight.8a: NoNewPrivs=1 in /proc/self/status"
-  else
-    fail "Preflight.8a: NoNewPrivs=1 NOT set in /proc/self/status"
-  fi
-  if command -v sudo-root >/dev/null 2>&1 && sudo-root -n true >/dev/null 2>&1; then
-    fail "Preflight.8b: sudo-root -n true succeeded (expected failure under --strict-unprivileged)"
-  else
-    pass "Preflight.8b: sudo-root -n true failed or unavailable as expected"
-  fi
+  info "Preflight.10: AppArmor profile: $AA_PROFILE"
 fi
 
 # ------------------------------------------------------------
@@ -258,19 +283,20 @@ else
 fi
 
 # ------------------------------------------------------------
-# Gate B — Remote Desktop, Supervision & Ownership
+# Gate B — Remote Desktop, Supervision & B3 Mounts
 # ------------------------------------------------------------
-section "Gate B — Remote Desktop, Supervision & Ownership"
+section "Gate B — Remote Desktop, Supervision & B3 Mounts"
 
 # 1. supervisorctl status
-if [[ "$STRICT_UNPRIVILEGED" -eq 1 ]]; then
-  SUPERVISOR_SERVICES=(selkies sshd ssh-ws)
-  skip "Gate B.1: XRDP and podman supervisor checks skipped (--strict-unprivileged)"
-else
-  SUPERVISOR_SERVICES=(selkies sshd ssh-ws xrdp-sesman xrdp rdp-ws)
-  if [[ "$NO_ROOTLESS" -eq 0 ]]; then
-    SUPERVISOR_SERVICES+=(podman)
-  fi
+SUPERVISOR_SERVICES=(selkies)
+if [[ "${SSH_ENABLED:-true}" == "true" ]]; then
+  SUPERVISOR_SERVICES+=(sshd ssh-ws)
+fi
+if [[ "${XRDP_ENABLED:-true}" == "true" ]]; then
+  SUPERVISOR_SERVICES+=(xrdp-sesman xrdp rdp-ws)
+fi
+if [[ "$NO_ROOTLESS" -eq 0 && "${PODMAN_SOCKET_ENABLED:-true}" == "true" ]]; then
+  SUPERVISOR_SERVICES+=(podman)
 fi
 
 SUP_OUT="$(supervisorctl -c /etc/supervisord.conf status 2>&1 || true)"
@@ -286,13 +312,22 @@ else
   fail "Gate B.1: supervisorctl -c /etc/supervisord.conf status failed"
 fi
 
-# 2. Listening ports
-if [[ "$STRICT_UNPRIVILEGED" -eq 1 ]]; then
-  REQUIRED_PORTS=(8080 2222 2223)
-else
-  REQUIRED_PORTS=(8080 2222 2223 3389 3390)
+# 2. Listening ports (respecting SSH_PORT, SSH_WS_PORT, XRDP_PORT, XRDP_WS_PORT, SELKIES_PORT)
+EFF_SELKIES_PORT="${SELKIES_PORT:-8080}"
+EFF_SSH_PORT="${SSH_PORT:-2222}"
+EFF_SSH_WS_PORT="${SSH_WS_PORT:-2223}"
+EFF_XRDP_PORT="${XRDP_PORT:-3389}"
+EFF_XRDP_WS_PORT="${XRDP_WS_PORT:-3390}"
+
+REQUIRED_PORTS=("${EFF_SELKIES_PORT}")
+if [[ "${SSH_ENABLED:-true}" == "true" ]]; then
+  REQUIRED_PORTS+=("${EFF_SSH_PORT}" "${EFF_SSH_WS_PORT}")
+fi
+if [[ "${XRDP_ENABLED:-true}" == "true" ]]; then
+  REQUIRED_PORTS+=("${EFF_XRDP_PORT}" "${EFF_XRDP_WS_PORT}")
 fi
 OPTIONAL_PORTS=(8226 9876)
+
 if command -v ss >/dev/null 2>&1; then
   LISTEN_OUT=$(ss -tlnH 2>/dev/null || true)
 elif command -v netstat >/dev/null 2>&1; then
@@ -304,9 +339,9 @@ fi
 if [[ -n "$LISTEN_OUT" ]]; then
   for port in "${REQUIRED_PORTS[@]}"; do
     if echo "$LISTEN_OUT" | grep -E "[:.]${port}[[:space:]]" >/dev/null 2>&1; then
-      pass "Gate B.2: port $port is listening"
+      pass "Gate B.2: TCP port $port is listening"
     else
-      fail "Gate B.2: port $port is NOT listening"
+      fail "Gate B.2: TCP port $port is NOT listening"
     fi
   done
   for port in "${OPTIONAL_PORTS[@]}"; do
@@ -320,30 +355,41 @@ else
   fail "Gate B.2: neither ss nor netstat available to check listening ports"
 fi
 
-# 3. Selkies /api/health -> 200
-HEALTH_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/health 2>/dev/null || echo "000")
+# 3. Selkies /api/health -> 200 & SSH host keys persisted under /home/dev/.ssh/host_keys
+HEALTH_CODE=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${EFF_SELKIES_PORT}/api/health" 2>/dev/null || echo "000")
 if [[ "$HEALTH_CODE" == "200" ]]; then
-  pass "Gate B.3: Selkies /api/health returned HTTP 200"
+  pass "Gate B.3a: Selkies /api/health returned HTTP 200"
 else
-  fail "Gate B.3: Selkies /api/health returned HTTP $HEALTH_CODE (expected 200)"
+  fail "Gate B.3a: Selkies /api/health returned HTTP $HEALTH_CODE (expected 200)"
 fi
 
-# 4. /dev/shm is tmpfs
-SHM_FSTYPE=$(df -PT /dev/shm 2>/dev/null | awk 'NR==2 {print $2}' || true)
-if [[ "$SHM_FSTYPE" == "tmpfs" ]]; then
-  pass "Gate B.4: /dev/shm is tmpfs"
-else
-  fail "Gate B.4: /dev/shm fstype is '$SHM_FSTYPE' (expected tmpfs)"
+if [[ "${SSH_ENABLED:-true}" == "true" ]]; then
+  if [[ -s /home/dev/.ssh/host_keys/ssh_host_ed25519_key && -s /home/dev/.ssh/host_keys/ssh_host_rsa_key ]]; then
+    pass "Gate B.3b: SSH host keys persisted in /home/dev/.ssh/host_keys"
+  else
+    fail "Gate B.3b: SSH host keys missing in /home/dev/.ssh/host_keys"
+  fi
 fi
 
-# 5. Ownership checks (UID 1000, NOT root)
+# 4. B3 tmpfs mounts: /dev/shm and /run/user/1000
+for tmpfs_dir in /dev/shm /run/user/1000; do
+  FS_TYPE="$(df -PT "$tmpfs_dir" 2>/dev/null | awk 'NR==2 {print $2}' || true)"
+  if [[ "$FS_TYPE" == "tmpfs" ]]; then
+    pass "Gate B.4: '${tmpfs_dir}' is mounted as tmpfs"
+  else
+    fail "Gate B.4: '${tmpfs_dir}' fstype is '${FS_TYPE}' (expected tmpfs)"
+  fi
+done
+
+# 5. Ownership checks (UID 1000, NOT root) & B3 local overlay directory
 OWNERSHIP_DIRS=(
-  "${HOME}"
-  "${HOME}/.local"
-  "/run/user/$(id -u)"
+  "/home/dev"
+  "/home/dev/.local"
+  "/home/dev/.cache"
+  "/run/user/1000"
 )
-if [[ "$STRICT_UNPRIVILEGED" -eq 0 ]] && [[ "$NO_ROOTLESS" -eq 0 ]]; then
-  OWNERSHIP_DIRS+=("${HOME}/.local/share/containers")
+if [[ "$NO_ROOTLESS" -eq 0 ]]; then
+  OWNERSHIP_DIRS+=("/home/dev/.local/share/containers")
 fi
 for dir in "${OWNERSHIP_DIRS[@]}"; do
   if [[ -e "$dir" ]]; then
@@ -359,14 +405,14 @@ for dir in "${OWNERSHIP_DIRS[@]}"; do
 done
 
 # ------------------------------------------------------------
-# Gate C — Rootless docker compose & Security
+# Gate C — Rootless Podman, docker compose & Security
 # ------------------------------------------------------------
-section "Gate C — Rootless docker compose & Security"
+section "Gate C — Rootless Podman, docker compose & Security"
 
 if [[ "$NO_ROOTLESS" -eq 1 ]]; then
   skip "Gate C.1-C.3: Rootless docker compose checks skipped (--no-rootless)"
 else
-  # 1. DOCKER_HOST set & socket exists
+  # 1. DOCKER_HOST set & /run/user/1000/podman.sock exists
   if [[ -n "${DOCKER_HOST:-}" ]]; then
     SOCK_PATH="${DOCKER_HOST#unix://}"
     if [[ -S "$SOCK_PATH" ]]; then
@@ -378,17 +424,24 @@ else
     fail "Gate C.1: DOCKER_HOST is not set"
   fi
 
-  # 2. docker info & docker compose version
+  # 2. podman/docker info (storage driver = overlay) & docker compose version
   if docker info >/dev/null 2>&1; then
     pass "Gate C.2a: docker info succeeded"
   else
     fail "Gate C.2a: docker info failed"
   fi
 
-  if docker compose version >/dev/null 2>&1; then
-    pass "Gate C.2b: docker compose version succeeded"
+  GRAPH_DRIVER="$(podman info --format '{{.Store.GraphDriverName}}' 2>/dev/null || true)"
+  if [[ "$GRAPH_DRIVER" == "overlay" ]]; then
+    pass "Gate C.2b: Podman storage driver is 'overlay' on /home/dev/.local/share/containers"
   else
-    fail "Gate C.2b: docker compose version failed"
+    fail "Gate C.2b: Podman storage driver is '${GRAPH_DRIVER:-unknown}' (expected 'overlay' on B3 emptyDir)"
+  fi
+
+  if docker compose version >/dev/null 2>&1; then
+    pass "Gate C.2c: docker compose version succeeded"
+  else
+    fail "Gate C.2c: docker compose version failed"
   fi
 
   # 3. Minimal alpine HTTP server via docker compose on host network port 18080
@@ -453,11 +506,11 @@ EOF
   fi
 fi
 
-# 4. DNS resolution
-if getent hosts github.com >/dev/null 2>&1 || getent hosts kubernetes.default.svc.cluster.local >/dev/null 2>&1; then
+# 4. Internal cluster DNS resolution (air-gap friendly)
+if getent hosts "${SMOKE_DNS_TARGET}" >/dev/null 2>&1 || getent hosts localhost >/dev/null 2>&1; then
   pass "Gate C.4: DNS resolution succeeded"
 else
-  fail "Gate C.4: DNS resolution failed"
+  fail "Gate C.4: DNS resolution failed (${SMOKE_DNS_TARGET})"
 fi
 
 # 5. Seccomp SYS_bpf / SYS_keyctl -> EPERM

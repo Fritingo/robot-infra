@@ -1,73 +1,94 @@
-# robot-infra
+# robot-infra v3.0
 
-單一映像檔、單一 Namespace 的 Kubernetes GPU 遙控桌面環境，專為 ROS 2、Blender 與 Isaac Sim 開發設計。
+純內網（Air-Gap）、無 HTTPS、100 位開發者規模的 Kubernetes GPU 遙控桌面平台，專為 **ROS 2 Jazzy + MoveIt 2**、**Blender 4.5 LTS + MCP** 與 **Isaac Sim 6.2** 開發設計。
 
-## 核心架構與原則
+## v3.0 核心架構與原則
 
-- **單一容器映像檔 (`docker.io/fritingo/robot-infra:minimal`)**：整合桌面串流、開發工具與容器執行環境，零 Sidecar。
-- **單一 Namespace Helm Chart (`charts/robot-infra`)**：100% Namespace-scoped（零 Cluster-scoped 資源），支援全卡 GPU、NVIDIA MIG 或純 CPU 模式。
-- **ROS 2 預設 FastDDS**：採用 `rmw_fastrtps_cpp` 搭配 `127.0.0.1` UDPv4 本機通訊，無需額外 Zenoh 代理。
-- **單一 Ingress 入口**：透過 WebSocket 同時暴露 `/`（Selkies 桌面）、`/ssh`（OpenSSH）與 `/rdp`（XRDP）。
-- **離線與安全強化**：支援 Air-gap 私有 Registry (`registries.conf`)、自訂 AppArmor `podman-rootless` Profile、`strictUnprivileged` 零提權模式，以及 `robot-skill` ROX 共享預載。
+- **100 租戶 / 4 台專用 GPU 節點 / 5 個團隊 Namespace**：透過 `robot-team-a` ～ `robot-team-e`（每組 20 人）搭配 `workload=robot-gpu` 節點標籤、Toleration 與 `topologySpreadConstraints`，將 100 個租戶 Pod 均勻分散至 4 台專用 GPU 節點（每節點約 25–30 人）。
+- **零 Cluster-Scoped 與零 RBAC**：所有部署物件皆為標準 Namespace-scoped 資源，不建立任何 `Role`、`RoleBinding`、`ClusterRole`、`ClusterRoleBinding`、`ServiceAccount`、`CRD` 或全域網路政策，且 Pod 強制 `automountServiceAccountToken: false`。
+- **零干擾 `NetworkPolicy`**：所有團隊 `NetworkPolicy` 皆將 `podSelector` 鎖死於 `app.kubernetes.io/part-of: robot-infra` 與 `app.kubernetes.io/component: tenant`（絕不使用空 `podSelector: {}`），不影響同叢集其他業務。
+- **純 Air-Gap 與無 HTTPS**：所有映像經由內部 Registry（如 `registry.internal:5000`）與共享 `robot-registries-conf` ConfigMap 鏡像拉取；Ingress 強制停用 HTTPS 重導向；Selkies X11（XFCE4）同時支援 **WebSockets**（含 `jpeg` 備援）與 **WebRTC**（每租戶獨立 `udpMuxPort` `59001–59100` + `rtc-config-airgap.json`）。
+- **B3 + NAS NFS 七重掛載架構**：固定容器帳號 `dev`（UID/GID `1000`，家目錄 `/home/dev`），持久化資料寫入個人 NAS PVC（`/home/dev`，40Gi）與共享唯讀 ROX PVC（`/opt/isaac-assets`、`/opt/robot-skills`），高速 I/O 與 Podman `overlay` 層寫入節點本機 `emptyDir`（`/home/dev/.local/share/containers` 60Gi、`/home/dev/.cache` 10Gi、`/tmp` 8Gi）與記憶體 `tmpfs`（`/dev/shm` 4Gi、`/run/user/1000` 1Gi）。
+- **雙零迴圈 Helm Charts + 離線 CI 驗證**：拆分為團隊層 `charts/robot-platform` 與單租戶層 `charts/robot-workspace`，由 `fleet/{teams.yaml,tenants.csv}` 經 `scripts/render-fleet.sh` 一次產出 `deploy/` 清單，並由 `scripts/verify-deploy.sh` 執行 7 項自動化稽核。
+- **唯讀監控與告警**：移除自動回收 CronJob 與 RBAC，改提供唯讀 `monitoring/prometheus-alerts.yaml` 與 `monitoring/grafana-gpu-fleet.json`，直接整合既有 Prometheus / DCGM Exporter / Grafana。
 
-## 核心功能一覽
+## 核心模組一覽
 
 | 模組 | 技術與預設配置 | 說明 |
 | :--- | :--- | :--- |
-| 遙控桌面 | Selkies 2.3.0 (`8080`) / XRDP (`3389`) | 支援 WebRTC / WebSockets、Wayland 與內建輕量瀏覽器 (`Epiphany / browser`) |
-| 遠端連線 | OpenSSH (`2222`) / WS Proxy (`2223`) | 支援直連與 Ingress `/ssh` WebSocket 通道 |
-| 機器人開發 | ROS 2 Jazzy + MoveIt 2 (`rmw_fastrtps_cpp`) | 預設 FastDDS `127.0.0.1` UDPv4，預裝 `moveit`、`moveit_py`、`moveit_servo`、`moveit_visual_tools` 與 Panda 設定 |
-| 3D 與模擬 | Blender 4.5 LTS + MCP、Isaac Sim 6.2 | 支援 USD 匯出、`launch-isaac-sim` 與 ROS 2 Bridge |
-| 容器執行 | Rootless Docker (`mig-podman`) | 支援 `docker compose`、GPU 穿透、無 Volume 自動 `vfs` 降級與最小權限安全強化 |
-| 多用戶與儲存 | `users.<name>`、By-User PVC | 支援 Subdomain / Subfolder 路由、獨立 / 共享 PVC 與多租戶 `ResourceQuota` + `LimitRange` + `NetworkPolicy` 隔離 |
+| 遙控桌面 | Selkies X11 / XFCE4 (`8080`)、XRDP (`3389` / `/rdp` `3390`) | 無 HTTPS 內網適用：WebSockets (`jpeg` fallback) / WebRTC (`udpMuxPort` `59001–59100`)；XRDP 啟動動態產生 `/run/user/1000/xrdp/key.pem` (`0600`) |
+| 遠端終端 | OpenSSH (`2222` / `/ssh` `2223`) | 支援 `${SSH_PORT:-2222}` 設定與 Ingress `/ssh` WebSocket 通道；Host Keys 持久化於 `/home/dev/.ssh/host_keys` |
+| 機器人開發 | ROS 2 Jazzy + MoveIt 2 (`rmw_fastrtps_cpp`) | 預設 FastDDS `127.0.0.1` UDPv4 單 Pod 隔離，可選 `ROS_FASTDDS_PROFILE=shm` 64MB Zero-Copy |
+| 3D 與模擬 | Blender 4.5 LTS + MCP (`9876`)、Isaac Sim 6.2 (`8226`) | 透過 ROX PVC 共享 `/opt/isaac-assets` 與 `/opt/robot-skills`，內建 `launch-isaac-sim` 與 `blender-mcp-launch` |
+| 容器執行 | Rootless Podman / Docker (`mig-podman`) + `docker compose` | `overlay` 驅動落盤於本機 `emptyDir`（60Gi），`runroot` 與 `podman.sock` 位於 `/run/user/1000`，自動 GPU 穿透與 `registries.conf` 鏡像 |
+| 編排與驗證 | `charts/robot-platform` + `charts/robot-workspace` | 單一真實來源 `fleet/{teams.yaml,tenants.csv}` → `scripts/render-fleet.sh` → `scripts/verify-deploy.sh` → `kubectl apply -R -f deploy/` |
+| 唯讀監控 | Prometheus Alerts + Grafana Dashboard | 24h GPU 閒置榜、VRAM 用量、NAS PVC (>85%)、`emptyDir` (>85%)、GPU 節點 `/var/lib/kubelet` (>80%)、`OOMKilled` 與 4 節點負載分佈 |
 
 ## 快速開始
 
-### 1. 本機 Docker (GPU)
+### 1. GPU 專用節點一次性初始化（僅限 4 台 `workload=robot-gpu` 節點）
+
+```bash
+# 先乾跑檢查節點狀態（切勿在非 GPU 節點執行）
+sudo bash scripts/init-gpu-node.sh --dry-run
+
+# 套用 4 項高密度核心參數（/etc/sysctl.d/99-robot-gpu-node.conf）
+sudo bash scripts/init-gpu-node.sh
+```
+
+> 同時將 `charts/robot-workspace/files/podman-rootless-seccomp.json` 複製至 `/var/lib/kubelet/seccomp/`，並於 Ubuntu 24.04+ 節點安裝 `security/apparmor/install-apparmor-profile.sh`。詳見 [Kubernetes 專用 GPU 節點設定指南](doc/k8s-node-setup.md)。
+
+### 2. 編輯 Fleet 清單並離線渲染 / 驗證
+
+```bash
+# 1. 編輯團隊配額與內部 Registry 設定：fleet/teams.yaml
+# 2. 編輯租戶清冊（最多 100 列）：fleet/tenants.csv
+
+# 3. 產出所有團隊與租戶的 Kubernetes YAML 至 deploy/
+./scripts/render-fleet.sh
+
+# 4. 執行 CI 安全與配額閘道（必須 100% 通過才可套用）
+./scripts/verify-deploy.sh
+
+# 5. 分團隊或整批套用至叢集（前提：團隊 Namespace 已由叢集管理員預先建立）
+kubectl apply -f deploy/00-robot-team-a/
+```
+
+### 3. 本機 Docker 單機驗證（固定 `dev` 帳號 / UID 1000）
 
 ```bash
 docker run -d --name robot-infra \
-  --gpus all --shm-size=8g \
-  --security-opt seccomp="$(pwd)/charts/robot-infra/files/podman-rootless-seccomp.json" \
+  --gpus all --shm-size=4g \
+  --security-opt seccomp="$(pwd)/charts/robot-workspace/files/podman-rootless-seccomp.json" \
   --security-opt apparmor=unconfined \
   --cap-drop=ALL --cap-add=SETUID --cap-add=SETGID --cap-add=CHOWN \
   --cap-add=FOWNER --cap-add=DAC_OVERRIDE --cap-add=AUDIT_WRITE \
-  -v robot-podman-storage:/home/dio/.local/share/containers \
-  -p 8080:8080 -p 3389:3389 -p 2222:2222 \
+  -v robot-podman-storage:/home/dev/.local/share/containers \
+  -p 8080:8080 -p 3389:3389 -p 2222:2222 -p 2223:2223 -p 3390:3390 \
   -e NVIDIA_DRIVER_CAPABILITIES=all \
-  -e USER_NAME=dio \
-  -e SELKIES_BASIC_AUTH_USER=dio \
+  -e SELKIES_MODE=websockets \
+  -e SELKIES_ENABLE_HTTPS=false \
+  -e SELKIES_BASIC_AUTH_USER=dev \
   -e SELKIES_BASIC_AUTH_PASSWORD=changeme \
   -e PASSWD=changeme \
-  docker.io/fritingo/robot-infra:minimal
+  registry.internal:5000/robot-infra/workspace:3.0.0
 ```
 
-> 離線 Base64 還原（`fritingo/robot-infra:minimal_00..02`，tar SHA256 `58142031e1d68e6898582f1bf3a1cd7301001d6bfaccc671f340b6b56e3b0d9a`）：`cat minimal_* | base64 -d | docker load`
+### 4. 匯入唯讀監控規則與 Grafana 儀表板
 
-### 2. Helm 單用戶部署 (GPU)
-
-```bash
-helm upgrade --install robot-infra charts/robot-infra \
-  --namespace robot-dev --create-namespace \
-  --set user.auth.password="your-secure-password"
-```
-
-### 3. Helm 多用戶部署
-
-```bash
-helm upgrade --install robot-infra charts/robot-infra \
-  --namespace robot-dev --create-namespace \
-  -f examples/users/user1.yaml -f examples/users/user2.yaml
-```
+- **Prometheus**：將 [monitoring/prometheus-alerts.yaml](monitoring/prometheus-alerts.yaml) 加入 Prometheus `rule_files:`（或將 `groups:` 內嵌至既有 `PrometheusRule`）。
+- **Grafana**：於 Grafana UI 選擇 **Dashboards → Import**，上傳 [monitoring/grafana-gpu-fleet.json](monitoring/grafana-gpu-fleet.json) 並綁定既有 Prometheus 資料來源。
 
 ## 詳細操作指南
 
+- [B3 + NAS 開發者使用規範（7 重掛載、持久化與 Air-Gap Registry）](doc/b3-nas-developer-guide.md)
+- [無 HTTPS 內網 Selkies 驗證指引（WebSockets / WebRTC / XRDP / SSH）](doc/selkies-no-https-guide.md)
 - [Selkies 桌面、XRDP 與 SSH 連線指南](doc/selkies-rdp-ssh.md)
+- [雙 Helm Charts、Fleet 清單與多租戶部署指南](doc/helm-multiuser-pvc.md)
+- [Kubernetes 專用 GPU 節點設定與 B3 + NAS 架構指南](doc/k8s-node-setup.md)
 - [ROS 2 FastDDS 與 Rootless Docker 指南](doc/ros2-rootless-docker.md)
 - [Rootless Docker 安全性稽核與強化指南](doc/rootless-docker-security.md)
 - [Blender 4.5 LTS 與 Isaac Sim 6.2 指南](doc/blender-isaac-sim.md)
-- [Helm 多用戶部署與 By-User PVC 指南](doc/helm-multiuser-pvc.md)
-- [Kubernetes Node 節點設定與 NFS PVC 指南](doc/k8s-node-setup.md)
 - [多租戶 Compose 指南與維運 Runbook](doc/tenant-compose-runbook.md)
-- [完整功能測試與驗證指南（Docker、K8s 多租戶與 PVC 災難復原）](doc/verification-guide.md)
-- [端對端真實 GPU 驗證報告（Blender 4.5 → Isaac Sim 6.2 → ROS 2 Jazzy + MoveIt 2 OMPL + RViz2）](doc/e2e-verification-report.md)
+- [完整功能測試與驗證指南（v3.0 Docker、K8s Fleet 與 PVC 災難復原）](doc/verification-guide.md)
+- [歷史報告：v2.x 端對端真實 GPU 驗證報告](doc/e2e-verification-report.md) · [v2.1 強化與修復紀錄](doc/hardening-and-bugfixes-v2.1.md)

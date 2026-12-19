@@ -1,0 +1,228 @@
+---
+# Source: robot-platform/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: robot-platform-tenant-isolation
+  namespace: robot-team-a
+  labels:
+    helm.sh/chart: robot-platform-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: platform
+    app.kubernetes.io/name: robot-platform
+    app.kubernetes.io/instance: robot-platform
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  # Hard-locked to robot-infra tenant Pods only; NEVER use empty podSelector: {}
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: robot-infra
+      app.kubernetes.io/component: tenant
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow Ingress Controller traffic to Selkies (:8080), RDP-WS (:3390), and SSH-WS (:2223)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 3390
+        - protocol: TCP
+          port: 2223
+    # Allow internal user CIDRs directly to XRDP (:3389), SSH (:2222), and Selkies WebRTC UDP range
+    - from:
+        - ipBlock:
+            cidr: "10.0.0.0/8"
+      ports:
+        - protocol: TCP
+          port: 3389
+        - protocol: TCP
+          port: 2222
+        - protocol: UDP
+          port: 59001
+          endPort: 59100
+  egress:
+    # Allow CoreDNS (kube-system/kube-dns) and optional explicit internal DNS CIDRs on UDP/TCP 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow internal air-gap Container Registry egress
+    - to:
+        - ipBlock:
+            cidr: "10.100.0.0/16"
+      ports:
+        - protocol: TCP
+          port: 5000
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 443
+---
+# Source: robot-platform/templates/resourcequota.yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: robot-platform-quota
+  namespace: robot-team-a
+  labels:
+    helm.sh/chart: robot-platform-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: platform
+    app.kubernetes.io/name: robot-platform
+    app.kubernetes.io/instance: robot-platform
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  hard:
+    limits.cpu: "160"
+    limits.memory: "640Gi"
+    limits.nvidia.com/gpu: "20"
+    persistentvolumeclaims: "25"
+    pods: "25"
+    requests.cpu: "80"
+    requests.memory: "320Gi"
+    requests.nvidia.com/gpu: "20"
+    requests.storage: "1200Gi"
+---
+# Source: robot-platform/templates/limitrange.yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: robot-platform-limits
+  namespace: robot-team-a
+  labels:
+    helm.sh/chart: robot-platform-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: platform
+    app.kubernetes.io/name: robot-platform
+    app.kubernetes.io/instance: robot-platform
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: "4"
+        memory: "16Gi"
+      defaultRequest:
+        cpu: "2"
+        memory: "8Gi"
+      min:
+        cpu: "100m"
+        memory: "256Mi"
+      max:
+        cpu: "16"
+        memory: "64Gi"
+    - type: PersistentVolumeClaim
+      min:
+        storage: "1Gi"
+      max:
+        storage: "200Gi"
+---
+# Source: robot-platform/templates/shared-resources.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: robot-registries-conf
+  namespace: robot-team-a
+  labels:
+    helm.sh/chart: robot-platform-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: platform
+    app.kubernetes.io/name: robot-platform
+    app.kubernetes.io/instance: robot-platform
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  registries.conf: |
+    unqualified-search-registries = ["registry.internal:5000"]
+    short-name-mode = "permissive"
+
+    [[registry]]
+    location = "registry.internal:5000"
+    insecure = true
+
+    [[registry]]
+    prefix = "docker.io"
+    location = "registry.internal:5000"
+    insecure = true
+
+    [[registry]]
+    prefix = "ghcr.io"
+    location = "registry.internal:5000"
+    insecure = true
+
+    [[registry]]
+    prefix = "quay.io"
+    location = "registry.internal:5000"
+    insecure = true
+
+    [[registry]]
+    prefix = "nvcr.io"
+    location = "registry.internal:5000"
+    insecure = true
+---
+# Source: robot-platform/templates/shared-resources.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: isaac-assets-rox
+  namespace: robot-team-a
+  labels:
+    helm.sh/chart: robot-platform-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: platform
+    app.kubernetes.io/name: robot-platform
+    app.kubernetes.io/instance: robot-platform
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: isaac-assets-rox
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    - ReadOnlyMany
+  storageClassName: "nas-nfs"
+  resources:
+    requests:
+      storage: 100Gi
+---
+# Source: robot-platform/templates/shared-resources.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: robot-skills-rox
+  namespace: robot-team-a
+  labels:
+    helm.sh/chart: robot-platform-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: platform
+    app.kubernetes.io/name: robot-platform
+    app.kubernetes.io/instance: robot-platform
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: robot-skills-rox
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    - ReadOnlyMany
+  storageClassName: "nas-nfs"
+  resources:
+    requests:
+      storage: 10Gi

@@ -27,7 +27,7 @@ if [[ "$_skip_unshare" -eq 0 ]] && ! unshare -U true 2>/dev/null; then
 fi
 unset _skip_unshare _a
 
-# 若 /home/ubuntu/.local/share/containers 位於 overlayfs 且無 /dev/fuse，自動改用 vfs 避免 fuse-overlayfs 失敗
+# 若 /home/dev/.local/share/containers 位於 overlayfs 且無 /dev/fuse，自動改用 vfs 避免 fuse-overlayfs 失敗
 PODMAN_GLOBAL_ARGS=()
 if [[ -z "${CONTAINERS_STORAGE_CONF:-}" ]]; then
   _has_sd=0
@@ -37,7 +37,7 @@ if [[ -z "${CONTAINERS_STORAGE_CONF:-}" ]]; then
     esac
   done
   if [[ "$_has_sd" -eq 0 ]]; then
-    _sdir="${HOME:-/home/ubuntu}/.local/share/containers"
+    _sdir="${HOME:-/home/dev}/.local/share/containers"
     mkdir -p "$_sdir" 2>/dev/null || true
     _fstype="$(stat -L -f -c '%T' "$_sdir" 2>/dev/null || true)"
     if [[ "$_fstype" == "overlayfs" && ! -c /dev/fuse ]]; then
@@ -65,13 +65,12 @@ fi
 # Resolve desktop XAUTHORITY before switching XDG_RUNTIME_DIR to /run/user/$(id -u)
 RESOLVED_XAUTH="${XAUTHORITY:-}"
 if [[ -z "$RESOLVED_XAUTH" ]]; then
-  _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+  _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-dev}"
   for _xauth_candidate in \
     "${_xdg_dir}/Xauthority" \
     "${_xdg_dir}"/selkies-*/Xauthority \
     "${_xdg_dir}"/selkies-session-*/Xauthority \
-    /tmp/runtime-ubuntu/selkies-session-*/Xauthority \
-    "${_xdg_dir}"/.mutter-Xwaylandauth.* \
+    /tmp/runtime-dev/selkies-session-*/Xauthority \
     /tmp/selkies-*/Xauthority; do
     [[ -f "$_xauth_candidate" ]] && { RESOLVED_XAUTH="$_xauth_candidate"; break; }
   done
@@ -259,13 +258,12 @@ if [[ "${MIG_PODMAN_NO_X11:-0}" != "1" ]]; then
     INJECT_ARGS+=(-e "DISPLAY=${RESOLVED_DISPLAY}")
     [[ -d /tmp/.X11-unix ]] && INJECT_ARGS+=(-v "/tmp/.X11-unix:/tmp/.X11-unix:rw")
     if [[ -z "$RESOLVED_XAUTH" ]]; then
-      _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+      _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-dev}"
       for _xauth_candidate in \
     "${_xdg_dir}/Xauthority" \
     "${_xdg_dir}"/selkies-*/Xauthority \
     "${_xdg_dir}"/selkies-session-*/Xauthority \
-    /tmp/runtime-ubuntu/selkies-session-*/Xauthority \
-    "${_xdg_dir}"/.mutter-Xwaylandauth.* \
+    /tmp/runtime-dev/selkies-session-*/Xauthority \
     /tmp/selkies-*/Xauthority; do
         [[ -f "$_xauth_candidate" ]] && { RESOLVED_XAUTH="$_xauth_candidate"; break; }
       done

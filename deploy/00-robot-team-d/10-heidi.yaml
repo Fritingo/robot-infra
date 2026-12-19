@@ -1,0 +1,386 @@
+---
+# Source: robot-workspace/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: heidi-home
+  namespace: robot-team-d
+  labels:
+    helm.sh/chart: robot-workspace-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: tenant
+    app.kubernetes.io/name: robot-workspace
+    app.kubernetes.io/instance: heidi
+    app.kubernetes.io/user: "heidi"
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: personal-home
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "nas-nfs"
+  resources:
+    requests:
+      storage: 40Gi
+---
+# Source: robot-workspace/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: heidi
+  namespace: robot-team-d
+  labels:
+    helm.sh/chart: robot-workspace-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: tenant
+    app.kubernetes.io/name: robot-workspace
+    app.kubernetes.io/instance: heidi
+    app.kubernetes.io/user: "heidi"
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: tenant
+    app.kubernetes.io/name: robot-workspace
+    app.kubernetes.io/instance: heidi
+    app.kubernetes.io/user: "heidi"
+  ports:
+    - name: selkies
+      port: 8080
+      targetPort: selkies
+      protocol: TCP
+    - name: xrdp
+      port: 3389
+      targetPort: xrdp
+      protocol: TCP
+    - name: rdp-ws
+      port: 3390
+      targetPort: rdp-ws
+      protocol: TCP
+    - name: ssh
+      port: 2222
+      targetPort: ssh
+      protocol: TCP
+    - name: ssh-ws
+      port: 2223
+      targetPort: ssh-ws
+      protocol: TCP
+    - name: isaac-api
+      port: 8226
+      targetPort: isaac-api
+      protocol: TCP
+    - name: blender-mcp
+      port: 9876
+      targetPort: blender-mcp
+      protocol: TCP
+---
+# Source: robot-workspace/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: heidi
+  namespace: robot-team-d
+  labels:
+    helm.sh/chart: robot-workspace-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: tenant
+    app.kubernetes.io/name: robot-workspace
+    app.kubernetes.io/instance: heidi
+    app.kubernetes.io/user: "heidi"
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: robot-infra
+      app.kubernetes.io/component: tenant
+      app.kubernetes.io/name: robot-workspace
+      app.kubernetes.io/instance: heidi
+      app.kubernetes.io/user: "heidi"
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: robot-infra
+        app.kubernetes.io/component: tenant
+        app.kubernetes.io/name: robot-workspace
+        app.kubernetes.io/instance: heidi
+        app.kubernetes.io/user: "heidi"
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        workload: robot-gpu
+      tolerations:
+        - effect: NoSchedule
+          key: workload
+          operator: Equal
+          value: robot-gpu
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: "kubernetes.io/hostname"
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: robot-infra
+              app.kubernetes.io/component: tenant
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          localhostProfile: podman-rootless-seccomp.json
+          type: Localhost
+        appArmorProfile:
+          type: Unconfined
+      containers:
+        - name: workspace
+          image: "registry.internal:5000/robot-infra/workspace:3.0.0"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: true
+            capabilities:
+              add:
+              - SETUID
+              - SETGID
+              - CHOWN
+              - DAC_OVERRIDE
+              - FOWNER
+              - AUDIT_WRITE
+              drop:
+              - ALL
+            privileged: false
+          env:
+            - name: TZ
+              value: "UTC"
+            - name: USER
+              value: "dev"
+            - name: HOME
+              value: "/home/dev"
+            - name: XDG_RUNTIME_DIR
+              value: "/run/user/1000"
+            - name: ROS_DOMAIN_ID
+              value: "8"
+            - name: SELKIES_BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: "heidi-auth"
+                  key: "username"
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: "heidi-auth"
+                  key: "password"
+            - name: PASSWD
+              valueFrom:
+                secretKeyRef:
+                  name: "heidi-auth"
+                  key: "password"
+            - name: SELKIES_PORT
+              value: "8080"
+            - name: SELKIES_MODE
+              value: "websockets"
+            - name: SELKIES_ENCODER
+              value: "h264enc,h265enc,vp9enc,av1enc,jpeg"
+            - name: SELKIES_ENABLE_HTTPS
+              value: "false"
+            - name: SELKIES_ENABLE_BASIC_AUTH
+              value: "true"
+            - name: SELKIES_FRAMERATE
+              value: "30"
+            - name: SELKIES_VIDEO_BITRATE
+              value: "4000"
+            - name: SELKIES_WEBRTC_UDP_MUX_PORT
+              value: "0"
+            - name: XRDP_ENABLED
+              value: "true"
+            - name: XRDP_PORT
+              value: "3389"
+            - name: XRDP_WS_PORT
+              value: "3390"
+            - name: SSH_ENABLED
+              value: "true"
+            - name: SSH_PORT
+              value: "2222"
+            - name: SSH_WS_PORT
+              value: "2223"
+            - name: PODMAN_SOCKET_ENABLED
+              value: "true"
+            - name: PODMAN_SOCKET_PATH
+              value: "/run/user/1000/podman.sock"
+            - name: DOCKER_HOST
+              value: "unix:///run/user/1000/podman.sock"
+            - name: ISAAC_ASSETS_RO_DIR
+              value: "/opt/isaac-assets"
+            - name: ROBOT_SKILL_DIR
+              value: "/opt/robot-skills"
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: ""
+            - name: SELKIES_USE_CPU
+              value: "true"
+          ports:
+            - name: selkies
+              containerPort: 8080
+              protocol: TCP
+            - name: xrdp
+              containerPort: 3389
+              protocol: TCP
+            - name: rdp-ws
+              containerPort: 3390
+              protocol: TCP
+            - name: ssh
+              containerPort: 2222
+              protocol: TCP
+            - name: ssh-ws
+              containerPort: 2223
+              protocol: TCP
+            - name: isaac-api
+              containerPort: 8226
+              protocol: TCP
+            - name: blender-mcp
+              containerPort: 9876
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "2"
+              memory: "4Gi"
+            limits:
+              cpu: "4"
+              memory: "12Gi"
+          volumeMounts:
+            # 1. Personal persistent home on NAS NFS PVC
+            - name: home-nas
+              mountPath: /home/dev
+            # 2. Shared ReadOnlyMany NAS NFS PVCs
+            - name: isaac-assets-rox
+              mountPath: /opt/isaac-assets
+              readOnly: true
+            - name: robot-skills-rox
+              mountPath: /opt/robot-skills
+              readOnly: true
+            # 3. Local high-IOPS emptyDir for rootless Podman overlay graphroot
+            - name: containers-storage
+              mountPath: /home/dev/.local/share/containers
+            # 4. Local emptyDir for build/shader/pip caches
+            - name: dev-cache
+              mountPath: /home/dev/.cache
+            # 5. Local emptyDir for /tmp
+            - name: tmp-dir
+              mountPath: /tmp
+            # 6. Memory-backed /dev/shm for ROS 2 FastDDS & Isaac Sim IPC
+            - name: dshm
+              mountPath: /dev/shm
+            # 7. Memory-backed /run/user/1000 for podman.sock, runroot & dynamic XRDP TLS key
+            - name: runtime-dir
+              mountPath: /run/user/1000
+            # 8. Shared air-gap registries.conf ConfigMap
+            - name: registries-conf
+              mountPath: /etc/containers/registries.conf
+              subPath: registries.conf
+              readOnly: true
+      volumes:
+        - name: home-nas
+          persistentVolumeClaim:
+            claimName: heidi-home
+        - name: isaac-assets-rox
+          persistentVolumeClaim:
+            claimName: isaac-assets-rox
+            readOnly: true
+        - name: robot-skills-rox
+          persistentVolumeClaim:
+            claimName: robot-skills-rox
+            readOnly: true
+        - name: containers-storage
+          emptyDir:
+            sizeLimit: 60Gi
+        - name: dev-cache
+          emptyDir:
+            sizeLimit: 10Gi
+        - name: tmp-dir
+          emptyDir:
+            sizeLimit: 8Gi
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Gi
+        - name: runtime-dir
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+        - name: registries-conf
+          configMap:
+            name: robot-registries-conf
+---
+# Source: robot-workspace/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: heidi
+  namespace: robot-team-d
+  labels:
+    helm.sh/chart: robot-workspace-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: tenant
+    app.kubernetes.io/name: robot-workspace
+    app.kubernetes.io/instance: heidi
+    app.kubernetes.io/user: "heidi"
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/proxy-body-size: 4g
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-http-version: "1.1"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/websocket-services: heidi
+spec:
+  ingressClassName: "nginx"
+  rules:
+    - host: "heidi.robot.internal"
+      http:
+        paths:
+          - path: /ssh
+            pathType: Exact
+            backend:
+              service:
+                name: heidi
+                port:
+                  name: ssh-ws
+          - path: /rdp
+            pathType: Exact
+            backend:
+              service:
+                name: heidi
+                port:
+                  name: rdp-ws
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: heidi
+                port:
+                  name: selkies

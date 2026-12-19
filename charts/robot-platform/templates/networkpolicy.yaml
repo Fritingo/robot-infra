@@ -1,0 +1,190 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+{{- $ports := $np.ports | default dict }}
+{{- $ingressNsSelector := $np.ingressControllerNamespaceSelector | default (dict "kubernetes.io/metadata.name" "ingress-nginx") }}
+{{- $ingressPodSelector := $np.ingressControllerPodSelector | default dict }}
+{{- $dnsNsSelector := $np.dnsNamespaceSelector | default (dict "kubernetes.io/metadata.name" "kube-system") }}
+{{- $dnsPodSelector := $np.dnsPodSelector | default (dict "k8s-app" "kube-dns") }}
+{{- $regEgress := $np.registryEgress | default dict }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "robot-platform.fullname" . }}-tenant-isolation
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-platform.labels" . | nindent 4 }}
+spec:
+  # Hard-locked to robot-infra tenant Pods only; NEVER use empty podSelector: {}
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: robot-infra
+      app.kubernetes.io/component: tenant
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow Ingress Controller traffic to Selkies (:8080), RDP-WS (:3390), and SSH-WS (:2223)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml $ingressNsSelector | nindent 14 }}
+          {{- if $ingressPodSelector }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressPodSelector | nindent 14 }}
+          {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $ports.selkies | default 8080 }}
+        - protocol: TCP
+          port: {{ $ports.rdpWs | default 3390 }}
+        - protocol: TCP
+          port: {{ $ports.sshWs | default 2223 }}
+    {{- if $np.ingressClientCidrs }}
+    # Allow internal user CIDRs directly to XRDP (:3389), SSH (:2222), and Selkies WebRTC UDP range
+    - from:
+        {{- range $entry := $np.ingressClientCidrs }}
+        {{- if kindIs "map" $entry }}
+        - ipBlock:
+            cidr: {{ $entry.cidr | quote }}
+            {{- if $entry.except }}
+            except:
+              {{- range $ex := $entry.except }}
+              - {{ $ex | quote }}
+              {{- end }}
+            {{- end }}
+        {{- else }}
+        - ipBlock:
+            cidr: {{ $entry | quote }}
+        {{- end }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $ports.xrdp | default 3389 }}
+        - protocol: TCP
+          port: {{ $ports.ssh | default 2222 }}
+        {{- if and ($np.udpPortRange).enabled (gt (int ($np.udpPortRange.from | default 0)) 0) }}
+        - protocol: UDP
+          port: {{ $np.udpPortRange.from }}
+          endPort: {{ $np.udpPortRange.to }}
+        {{- end }}
+    {{- end }}
+  egress:
+    # Allow CoreDNS (kube-system/kube-dns) and optional explicit internal DNS CIDRs on UDP/TCP 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml $dnsNsSelector | nindent 14 }}
+          {{- if $dnsPodSelector }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $dnsPodSelector | nindent 14 }}
+          {{- end }}
+        {{- range $dnsCidr := ($np.dnsCidrs | default list) }}
+        {{- if kindIs "map" $dnsCidr }}
+        - ipBlock:
+            cidr: {{ $dnsCidr.cidr | quote }}
+            {{- if $dnsCidr.except }}
+            except:
+              {{- range $ex := $dnsCidr.except }}
+              - {{ $ex | quote }}
+              {{- end }}
+            {{- end }}
+        {{- else }}
+        - ipBlock:
+            cidr: {{ $dnsCidr | quote }}
+        {{- end }}
+        {{- end }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- if or $regEgress.cidrs $regEgress.namespaceSelector }}
+    # Allow internal air-gap Container Registry egress
+    - to:
+        {{- range $regCidr := ($regEgress.cidrs | default list) }}
+        {{- if kindIs "map" $regCidr }}
+        - ipBlock:
+            cidr: {{ $regCidr.cidr | quote }}
+            {{- if $regCidr.except }}
+            except:
+              {{- range $ex := $regCidr.except }}
+              - {{ $ex | quote }}
+              {{- end }}
+            {{- end }}
+        {{- else }}
+        - ipBlock:
+            cidr: {{ $regCidr | quote }}
+        {{- end }}
+        {{- end }}
+        {{- if $regEgress.namespaceSelector }}
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml $regEgress.namespaceSelector | nindent 14 }}
+          {{- if $regEgress.podSelector }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $regEgress.podSelector | nindent 14 }}
+          {{- end }}
+        {{- end }}
+      {{- if $regEgress.ports }}
+      ports:
+        {{- range $rp := $regEgress.ports }}
+        {{- if kindIs "map" $rp }}
+        - protocol: {{ $rp.protocol | default "TCP" }}
+          port: {{ $rp.port }}
+        {{- else }}
+        - protocol: TCP
+          port: {{ $rp }}
+        {{- end }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- range $extra := ($np.extraEgress | default list) }}
+    {{- if or $extra.cidrs $extra.namespaceSelector }}
+    # Extra internal egress rule{{ if $extra.name }}: {{ $extra.name }}{{ end }}
+    - to:
+        {{- range $ec := ($extra.cidrs | default list) }}
+        {{- if kindIs "map" $ec }}
+        - ipBlock:
+            cidr: {{ $ec.cidr | quote }}
+            {{- if $ec.except }}
+            except:
+              {{- range $ex := $ec.except }}
+              - {{ $ex | quote }}
+              {{- end }}
+            {{- end }}
+        {{- else }}
+        - ipBlock:
+            cidr: {{ $ec | quote }}
+        {{- end }}
+        {{- end }}
+        {{- if $extra.namespaceSelector }}
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml $extra.namespaceSelector | nindent 14 }}
+          {{- if $extra.podSelector }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $extra.podSelector | nindent 14 }}
+          {{- end }}
+        {{- end }}
+      {{- if $extra.ports }}
+      ports:
+        {{- range $ep := $extra.ports }}
+        {{- if kindIs "map" $ep }}
+        - protocol: {{ $ep.protocol | default "TCP" }}
+          port: {{ $ep.port }}
+          {{- if $ep.endPort }}
+          endPort: {{ $ep.endPort }}
+          {{- end }}
+        {{- else }}
+        - protocol: TCP
+          port: {{ $ep }}
+        {{- end }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
+{{- end }}

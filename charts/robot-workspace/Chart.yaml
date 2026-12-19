@@ -1,0 +1,6 @@
+apiVersion: v2
+name: robot-workspace
+description: Single-tenant GPU robotics workspace chart (zero-loop, pure Air-Gap, no HTTPS, B3 + NAS NFS) for robot-infra v3.0
+type: application
+version: 3.0.0
+appVersion: "3.0.0"

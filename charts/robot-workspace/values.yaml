@@ -1,0 +1,132 @@
+nameOverride: ""
+fullnameOverride: ""
+
+tenant:
+  user: developer
+  timezone: UTC
+  rosDomainId: 1
+  auth:
+    # Preferred: pre-created Kubernetes Secret containing `username` and `password` keys.
+    # If empty, falls back to inline username/password env vars below.
+    existingSecret: ""
+    usernameKey: username
+    passwordKey: password
+    username: ""
+    password: "changeme"
+
+image:
+  repository: registry.internal:5000/robot-infra/workspace
+  tag: "3.0.0"
+  pullPolicy: IfNotPresent
+
+selkies:
+  port: 8080
+  mode: websockets
+  encoder: "h264enc,h265enc,vp9enc,av1enc,jpeg"
+  enableHttps: false
+  enableBasicAuth: true
+  framerate: 30
+  videoBitrate: 4000
+  udpMuxPort: 0
+  publicIpOverride: ""
+
+xrdp:
+  enabled: true
+  port: 3389
+  wsPort: 3390
+  ingressPath: /rdp
+
+ssh:
+  enabled: true
+  port: 2222
+  wsPort: 2223
+  ingressPath: /ssh
+
+podman:
+  socketEnabled: true
+  socketPath: /run/user/1000/podman.sock
+
+workspacePorts:
+  isaacApi: 8226
+  blenderMcp: 9876
+
+gpu:
+  enabled: true
+  resourceName: nvidia.com/gpu
+  count: 1
+
+resources:
+  requests:
+    cpu: "2"
+    memory: "8Gi"
+  limits:
+    cpu: "8"
+    memory: "24Gi"
+
+scheduling:
+  nodeSelector:
+    workload: robot-gpu
+  tolerations:
+    - key: workload
+      operator: Equal
+      value: robot-gpu
+      effect: NoSchedule
+  topologySpread:
+    maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: Localhost
+    localhostProfile: podman-rootless-seccomp.json
+  appArmorProfile:
+    type: Unconfined
+
+containerSecurityContext:
+  privileged: false
+  allowPrivilegeEscalation: true
+  capabilities:
+    drop:
+      - ALL
+    add:
+      - SETUID
+      - SETGID
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - AUDIT_WRITE
+
+storage:
+  home:
+    enabled: true
+    existingClaim: ""
+    storageClassName: "nas-nfs"
+    accessMode: ReadWriteOnce
+    size: 40Gi
+    keepOnDelete: true
+  sharedRox:
+    isaacAssetsClaimName: isaac-assets-rox
+    robotSkillsClaimName: robot-skills-rox
+  registriesConfigMapName: robot-registries-conf
+  ephemeral:
+    containersSizeLimit: 60Gi
+    cacheSizeLimit: 10Gi
+    tmpSizeLimit: 8Gi
+    shmSizeLimit: 4Gi
+    runtimeDirSizeLimit: 1Gi
+
+ingress:
+  enabled: true
+  className: nginx
+  baseDomain: robot.internal
+  host: ""
+  proxyBodySize: "4g"
+  annotations: {}
+
+podAnnotations: {}
+extraEnv: []

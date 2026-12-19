@@ -1,35 +1,36 @@
-# 多租戶 Compose 指南與維運 Runbook
+# 多租戶 Compose 指南與維運 Runbook（v3.0）
 
-本文件說明在 `robot-infra` 多租戶 Kubernetes GPU 環境中使用 Rootless `docker compose` 的規範、3 項強制 Smoke Test Gates 執行方式、常見故障排除，以及叢集前置條件。
+本文件說明在 `robot-infra` v3.0（100 租戶 / 4 台專用 GPU 節點 / B3 + NAS NFS / 純內網 Air-Gap）環境中使用 Rootless `docker compose` 的規範、3 項強制 Smoke Test Gates 執行方式、常見故障排除、唯讀監控告警應對與叢集前置條件。
 
 ---
 
 ## 1. 租戶 `docker compose` 使用規範
 
-在 Rootless Podman (`docker` 相容介面) 環境下執行 `docker compose` 時，請遵守以下規則：
+在固定帳號 `dev`（UID `1000`，`/home/dev`）的 Rootless Podman 環境執行 `docker compose` 時，請遵守以下規則（完整 B3 掛載說明見 [B3 + NAS 開發者使用規範](b3-nas-developer-guide.md)）：
 
-### 1.1 僅綁定高埠號 (`>= 1024`)
-- 非特權使用者無法綁定 `< 1024` 的低埠號（例如 `80`、`443`）。
-- 請將對外埠號對應至 `1024` 以上（例如 `"18080:80"`），並避開系統保留埠：`8080`（Selkies）、`2222`/`2223`（SSH / WS）、`3389`/`3390`（XRDP / WS）。
+### 1.1 僅綁定高埠號 (`>= 1024`) 並使用 `network_mode: host`
+- 非特權使用者無法綁定 `< 1024` 的低埠號（如 `80`、`443`）。
+- 因預設不掛載 `/dev/net/tun`（`mountTun: false`），請在服務中設定 `network_mode: host`。
+- 請將服務埠對應至 `1024` 以上（例如 `18080`），並避開系統保留埠：`8080`（Selkies）、`2222`/`2223`（SSH / WS）、`3389`/`3390`（XRDP / WS）、`8226`（Isaac API）、`9876`（Blender MCP）與個人 `udpMuxPort`（`59001–59100`）。
 
-### 1.2 Bind-mount 權限與 Named Volumes
-- 內層容器預設以 `ubuntu`（UID `1000`）的 User Namespace 執行。
-- **Bind-mount**：掛載宿主管線目錄（如 `./www:/www:rw`）時，確保目錄由 UID `1000` 擁有，否則容器內寫入會遇到 `Permission denied`。
-- **Named Volumes**：資料庫或持久化狀態建議使用 Named Volumes（如 `volumes: [app-data:/data]`），由 Rootless Podman 自動管理子 UID 映射。
+### 1.2 Bind-Mount（NAS 持久化）vs. Named Volumes（本機暫存）
+- 內層容器以 `dev`（UID `1000`）單一 UID User Namespace 執行。
+- **需要跨 Pod 重啟保留的資料**：請 Bind-Mount 至 `/home/dev/...`（個人 NAS NFS PVC，40Gi），並確保目錄由 `dev:dev`（`1000:1000`）擁有。
+- **高 IOPS 暫存資料 / Named Volumes**：Podman Named Volumes 存放在 `/home/dev/.local/share/containers`（`60Gi` 本機 `emptyDir`），效能極佳但 **Pod 重啟後會清空**，適合放置可重建快取或暫存資料庫。
 
 ### 1.3 安全清理映像與容器 (`podman-prune-safe`)
-- 切勿直接執行 `docker system prune -a --volumes` 以免誤刪持久化資料。
-- 建議定期執行 `podman-prune-safe`（或 `docker container prune -f && docker image prune -f`）僅清理已停止的容器與懸空映像。
+- 切勿直接執行 `docker system prune -a --volumes` 以免誤刪作用中的資料卷。
+- 建議定期執行 `podman-prune-safe` 僅清理已停止容器與懸空映像，避免觸發 `RobotTenantEmptyDirUsageHigh` (>85%) 或節點 `/var/lib/kubelet` (>80%) 告警。
 
 ### 1.4 共享 GPU 與 ROS 2 FastDDS 通訊
-- **GPU 穿透**：在 `compose.yaml` 中透過 `deploy.resources.reservations.devices`（或 `docker run --gpus all`）將外層 Pod 分配到的 GPU 傳遞給內層容器。
-- **ROS 2 FastDDS**：若內層容器需與外層桌面（如 RViz2、Isaac Sim、Blender）進行 ROS 2 節點通訊，請設定 `network_mode: host` 並維持相同的 `ROS_DOMAIN_ID` 與 `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`。
+- **GPU 穿透**：於 `compose.yaml` 透過 `deploy.resources.reservations.devices`（或 `docker run --gpus all`）傳遞外層 Pod 分配到的 GPU。
+- **ROS 2 FastDDS**：設定 `network_mode: host`，掛載 `/etc/ros/fastdds-localhost.xml:/etc/ros/fastdds-localhost.xml:ro`，維持相同 `ROS_DOMAIN_ID` 與 `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`。
 
 ---
 
 ## 2. 執行 3 項強制 Smoke Test Gates
 
-在租戶 Pod 內執行 [`scripts/smoke-test-tenant.sh`](../scripts/smoke-test-tenant.sh) 即可一次驗證所有必要項目（任一 Gate 失敗將回傳非零退出碼）：
+在租戶 Pod 內執行 [`scripts/smoke-test-tenant.sh`](../scripts/smoke-test-tenant.sh)（任一 Gate 失敗將回傳非零退出碼）：
 
 ```bash
 ./scripts/smoke-test-tenant.sh
@@ -38,50 +39,55 @@
 ### 常用參數與環境變數
 - `--cpu-only`：跳過 Gate A GPU 檢查（或當 `NVIDIA_VISIBLE_DEVICES=void` 時自動跳過）。
 - `--no-rootless`：跳過 Rootless Podman / `docker compose` 相關檢查。
-- `--check-netpol`：額外驗證 Cloud Metadata 端點 (`169.254.169.254`) 是否已被 `NetworkPolicy` 阻擋。
-- `SMOKE_GPU_IMAGE`：覆寫 Gate A 內層 GPU 測試映像（預設 `ubuntu:24.04`）。
-- `SMOKE_COMPOSE_IMAGE`：覆寫 Gate C `docker compose` 測試映像（預設 `alpine:3.20`）。
+- `--check-netpol`：額外驗證 Cloud Metadata 端點 (`169.254.169.254`) 與公網 Egress 是否已被 `NetworkPolicy` 阻擋。
+- `--check-airgap`：驗證 `/etc/containers/registries.conf` 語法與內部 Registry 轉導設定。
+- `SMOKE_GPU_IMAGE`：覆寫 Gate A 內層 GPU 測試映像（Air-Gap 請指定內部 Registry 映像，例如 `registry.internal:5000/library/ubuntu:24.04`）。
+- `SMOKE_COMPOSE_IMAGE`：覆寫 Gate C `docker compose` 測試映像（例如 `registry.internal:5000/library/alpine:3.20`）。
 
 ### 三項 Gate 檢查內容摘要
 1. **Gate A — GPU & Hardware Acceleration**：外層 `nvidia-smi`、Vulkan/NVIDIA ICD 偵測、內層 `docker run --rm --gpus all <image> nvidia-smi`。
-2. **Gate B — Remote Desktop, Supervision & Ownership**：`supervisorctl` 各服務（`selkies`、`sshd`、`ssh-ws`、`xrdp-sesman`、`xrdp`、`rdp-ws`、`podman`）為 `RUNNING`；監聽埠 `8080/2222/2223/3389/3390`；Selkies `/api/health` 回傳 `200`；`/dev/shm` 為 `tmpfs`；`${HOME}`、`/home/ubuntu/.local`、`/home/ubuntu/.local/share/containers`、`/run/user/$(id -u)` 皆為 UID `1000`。
-3. **Gate C — Rootless `docker compose` & Security**：`DOCKER_HOST` 與 socket 存在、`docker info` 與 `docker compose version` 正常、`alpine` HTTP 服務於 `18080`（`network_mode: host`）啟動並驗證 bind-mount 讀寫、DNS 解析、Seccomp 阻擋 `SYS_bpf` / `SYS_keyctl`（回傳 `EPERM`）。
+2. **Gate B — Remote Desktop, Dynamic TLS Key, B3 Mounts & Ownership**：`supervisorctl` 各服務（`selkies`、`sshd`、`ssh-ws`、`xrdp-sesman`、`xrdp`、`rdp-ws`、`podman`）為 `RUNNING`；監聽埠 `8080`/`${SSH_PORT:-2222}`/`2223`/`3389`/`3390`；Selkies `/api/health` 回傳 `200`；動態產生的 `/run/user/1000/xrdp/key.pem` 權限為 `0600`；B3 掛載（`/dev/shm` tmpfs、`/run/user/1000` tmpfs、`/home/dev/.local/share/containers` overlay）與 ROX 掛載（`/opt/isaac-assets`、`/opt/robot-skills`）正常；`${HOME}`（`/home/dev`）與運行目錄屬 `dev`（UID `1000`）。
+3. **Gate C — Rootless `docker compose`, FastDDS & Security**：`DOCKER_HOST` 與 `podman.sock` 存在、`docker info`（`overlay`）與 `docker compose version` 正常、`alpine` 服務於 `network_mode: host` 驗證 bind-mount 讀寫、FastDDS localhost/SHM 檢查、Seccomp 阻擋 `SYS_bpf` / `SYS_keyctl`（`EPERM`）、無 ServiceAccount Token。
 
 ---
 
-## 3. 故障排除 Runbook
+## 3. 故障排除與唯讀告警應對 Runbook
 
 ### 3.1 `podman.sock` / `DOCKER_HOST` / `unshare -U` 失敗
-- **現象**：`Cannot connect to the Docker daemon at unix:///run/user/1000/podman/podman.sock` 或 `unshare: operation not permitted`。
+- **現象**：`Cannot connect to the Docker daemon at unix:///run/user/1000/podman.sock` 或 `unshare: operation not permitted`。
 - **排查**：
-  1. 確認 `echo $DOCKER_HOST` 指向 `/run/user/1000/podman/podman.sock` 且該 socket 存在。
+  1. 確認 `echo $DOCKER_HOST` 指向 `/run/user/1000/podman.sock` 且該 socket 存在。
   2. 檢查 `supervisorctl -c /etc/supervisord.conf status podman` 是否為 `RUNNING`。
-  3. 確認 Pod 的 Seccomp / AppArmor 設定允許 `unshare(CLONE_NEWUSER)` 與 Rootless 所需權限。
+  3. 確認 4 台 GPU 節點已安裝 `/var/lib/kubelet/seccomp/podman-rootless-seccomp.json` 與（Ubuntu 24.04+）`podman-rootless` AppArmor Profile。
 
 ### 3.2 GPU / MIG / EGL Context Loss
-- **現象**：`nvidia-smi` 失敗、Vulkan/EGL 初始化錯誤或容器重啟後 GPU 遺失。
+- **現象**：`nvidia-smi` 失敗、Vulkan/EGL 初始化錯誤或重啟後遺失 GPU。
 - **排查**：
-  1. 確認 Pod `resources.requests/limits` 正確配置 `nvidia.com/gpu`（或 MIG 資源名稱）。
-  2. 確認 `NVIDIA_DRIVER_CAPABILITIES=all` 已設定，且 `/usr/share/vulkan/icd.d/nvidia_icd.json` 存在。
-  3. 若使用 MIG，確認外層與內層映像皆相容於該 MIG slice。
+  1. 確認 Pod `resources.requests/limits` 正確配置 `nvidia.com/gpu`（或 `+gfx` MIG 資源名稱）。
+  2. 確認 `NVIDIA_DRIVER_CAPABILITIES=all` 與 `/usr/share/vulkan/icd.d/nvidia_icd.json` 存在。
 
-### 3.3 遙控桌面黑畫面 / `~/.local` `root:root` 陷阱
-- **現象**：Selkies 或 XRDP 連線後黑畫面，或 `podman` / 桌面服務無法寫入 `~/.local`。
-- **原因**：PVC 首次掛載時可能由 `root:root` 擁有，導致 UID `1000` 無法寫入 `/home/ubuntu/.local` 或 `/home/ubuntu/.local/share/containers`。
-- **解法**：啟用 Helm chart 的 `rootlessDocker.ownershipInitContainer.enabled=true`，確保 Pod 啟動前將掛載目錄權限修正為 `1000:1000`。
+### 3.3 遙控桌面黑畫面 / 動態 XRDP 金鑰異常
+- **現象**：Selkies WebSockets 純 HTTP 連線黑畫面，或 XRDP 無法建立連線。
+- **排查**：
+  1. 純 HTTP Selkies 瀏覽器阻擋 WebCodecs 時，於側邊欄切換編碼器至 `JPEG`（詳見 [無 HTTPS 內網 Selkies 驗證指引](selkies-no-https-guide.md)）。
+  2. 檢查 `/run/user/1000/xrdp/key.pem` 是否存在且權限為 `0600`（若缺失檢查 `/run/user/1000` tmpfs 空間與 `entrypoint.sh` 日誌）。
+  3. 確認個人 NAS PVC `/home/dev` 掛載權限為 `1000:1000`（`fsGroupChangePolicy: OnRootMismatch`）。
 
-### 3.4 `exceeded quota` 與單卡 GPU `RollingUpdate` 死鎖
-- **現象**：Namespace 設有 `ResourceQuota`（例如限制 `requests.nvidia.com/gpu: 1`），執行 `helm upgrade` 時新 Pod 卡在 `Pending` 並報 `exceeded quota`。
-- **原因**：預設 `RollingUpdate` 策略會先建立新 Pod 再刪除舊 Pod，導致短時間內需要 2 顆 GPU 而觸發 Quota 死鎖。
-- **解法**：對單卡 GPU 租戶 Deployment 使用 `strategy.type: Recreate`，確保先終止舊 Pod 釋放 GPU 與 Quota 後再啟動新 Pod。
+### 3.4 唯讀 Prometheus 告警應對 (`monitoring/prometheus-alerts.yaml`)
+v3.0 不再執行任何自動縮容 CronJob，改由告警觸發人工維運決策：
+- **`RobotTenantGpuLongTermIdle`**（24h 平均 GPU 利用率 < 5%）：於 Grafana **GPU Fleet Dashboard** 檢視 24h 閒置榜（`namespace` / `pod` / `label_app_kubernetes_io_user`），確認開發者狀態後再決定是否手動 `kubectl scale --replicas=0`。
+- **`RobotTenantNasPvcUsageHigh`**（個人 NAS PVC > 85%）：通知開發者清理 `/home/dev` 大型產物，或在 `fleet/tenants.csv` 調高 `nas_gi` 後重新執行 `render-fleet.sh` / `verify-deploy.sh`。
+- **`RobotTenantEmptyDirUsageHigh`**（本機 `emptyDir` > 85%）與 **`RobotGpuNodeKubeletDiskUsageHigh`**（GPU 節點 `/var/lib/kubelet` > 80%）：立即於高佔用租戶 Pod 執行 `podman-prune-safe` 或清理 `/home/dev/.cache`、`/tmp`，避免 kubelet 觸發 DiskPressure Eviction。
+- **`RobotTenantPodOOMKilled`**：檢查 `/dev/shm`（4Gi）或 `/run/user/1000`（1Gi）是否被寫滿，或於 `fleet/tenants.csv` 調升該租戶 `mem_lim`。
+
+### 3.5 `exceeded quota` 與 GPU `RollingUpdate` 死鎖
+- 所有租戶 Deployment 強制設定 `strategy.type: Recreate`（由 `scripts/verify-deploy.sh` 強制檢核），避免更新時短暫需要 2 倍 GPU 而卡在 `Pending`。
 
 ---
 
 ## 4. 叢集前置條件 (Cluster Prerequisites)
 
-部署強化多租戶 GPU 環境前，Kubernetes 叢集需滿足以下條件：
-
-1. **NVIDIA GPU Operator / Container Toolkit**：節點需安裝 NVIDIA 驅動與 Container Toolkit，並暴露 `nvidia.com/gpu`（或 MIG）資源。
-2. **支援 `NetworkPolicy` 的 CNI**：需使用支援標準 Kubernetes `NetworkPolicy` 的 CNI（例如 Calico、Cilium），否則 egress/metadata 隔離規則不會生效。
-3. **`/dev/net/tun` 裝置支援**：Rootless Podman 網路（slirp4netns / pasta）預設使用 `/dev/net/tun`；若節點環境不允許掛載，請在 Helm values 設定 `mountTun: false`。
-4. **PodSecurity 與 Seccomp/AppArmor 節點設定**：Namespace 需配置適當的 `PodSecurity` 標籤，且節點需支援套用自訂 Seccomp profile（如 `podman-rootless-seccomp.json`）。
+1. **4 台專用 GPU 節點 (`workload=robot-gpu`)**：完成標籤、Taint、`scripts/init-gpu-node.sh` 一次性調優、NVIDIA GPU Operator / Container Toolkit 與足夠容量的 `/var/lib/kubelet` NVMe 磁碟。
+2. **支援標準 `NetworkPolicy` 的 CNI**（Calico / Cilium 等）：確保零干擾團隊隔離規則生效。
+3. **NAS NFS StorageClass（如 `nas-nfs`）**：支援個人 RWO PVC（`<user>-home`）與團隊共享 ROX PVC（`isaac-assets-rox`、`robot-skills-rox`）。
+4. **內部 Air-Gap Registry 與既有監控堆疊**：內部 Registry（如 `registry.internal:5000`）已同步基礎映像；叢集既有 Prometheus + DCGM Exporter + kube-state-metrics + node-exporter + Grafana 可直接匯入 `monitoring/prometheus-alerts.yaml` 與 `monitoring/grafana-gpu-fleet.json`。

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+export HOME="${HOME:-/home/dev}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-dev}"
 mkdir -p "${XDG_RUNTIME_DIR}"
 chmod 0700 "${XDG_RUNTIME_DIR}"
 
@@ -11,19 +11,18 @@ if [ -z "${SELKIES_BASIC_AUTH_PASSWORD:-}" ] && [ -n "${PASSWD:-}" ]; then
   export SELKIES_BASIC_AUTH_PASSWORD="${PASSWD}"
 fi
 
-# 根據 SELKIES_WAYLAND 自動選擇預設桌面（labwc 或 xfce）
-X11_SESSION="xfce"
-WAYLAND_SESSION="labwc"
-if [ -n "${SELKIES_SESSION:-}" ] && [ "${SELKIES_SESSION}" != "auto" ]; then
-  if [ "${SELKIES_WAYLAND:-false}" = "true" ]; then
-    if [ "${SELKIES_SESSION}" != "xfce" ]; then
-      WAYLAND_SESSION="${SELKIES_SESSION}"
-    fi
-  else
-    if [ "${SELKIES_SESSION}" != "labwc" ]; then
-      X11_SESSION="${SELKIES_SESSION}"
-    fi
-  fi
+# 預設 X11 桌面為 XFCE4（v3.0 純 X11，不啟用 Wayland）
+X11_SESSION="${SELKIES_SESSION:-xfce}"
+if [ -z "${X11_SESSION}" ] || [ "${X11_SESSION}" = "auto" ]; then
+  X11_SESSION="xfce"
+fi
+
+# 確保非 HTTPS 內網下 WebSockets 模式保有 jpeg 軟體回退編碼器
+export SELKIES_ENCODER="${SELKIES_ENCODER:-h264enc,h265enc,vp9enc,av1enc,jpeg}"
+
+# 標準化 WebRTC UDP Mux 埠號（空字串回退 0，非 0 時由 Selkies 2.3.0 綁定單一固定 UDP 埠）
+if [ -z "${SELKIES_WEBRTC_UDP_MUX_PORT:-}" ]; then
+  export SELKIES_WEBRTC_UDP_MUX_PORT=0
 fi
 
 # 預設停用 Selkies LD_PRELOAD interposers（selkies_input_interposer.so 等會攔截 __xstat，
@@ -35,12 +34,12 @@ if [ "${SELKIES_ENABLE_INTERPOSERS:-false}" != "true" ]; then
   export FAKE_UDEV_LIB="${FAKE_UDEV_LIB:-none}"
 fi
 
-# selkies session 自動拉起 Xvfb（或 --wayland=true 無頭 Wayland）、PulseAudio 與桌面環境
+# selkies session 自動拉起 Xvfb、PulseAudio 與 X11 XFCE4 桌面環境
+# 同時支援 SELKIES_MODE=websockets（預設，無 HTTPS 內網即開即用）與 SELKIES_MODE=webrtc（搭配 udpMuxPort）
 ARGS=(
   "session"
   "--mode=${SELKIES_MODE:-websockets}"
   "--session=${X11_SESSION}"
-  "--wayland-session=${WAYLAND_SESSION}"
   "--port=${SELKIES_PORT:-8080}"
   "--quarantine-xdg=${SELKIES_QUARANTINE_XDG:-off}"
 )
@@ -61,10 +60,6 @@ fi
 
 if [ "${SELKIES_USE_CPU:-false}" = "true" ] || [ "${NVIDIA_VISIBLE_DEVICES:-}" = "void" ]; then
   ARGS+=("--use-cpu=true")
-fi
-
-if [ "${SELKIES_WAYLAND:-false}" = "true" ]; then
-  ARGS+=("--wayland=true")
 fi
 
 exec /usr/bin/selkies "${ARGS[@]}"

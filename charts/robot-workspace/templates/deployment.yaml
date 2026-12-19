@@ -1,0 +1,279 @@
+{{- $fullName := include "robot-workspace.fullname" . }}
+{{- $user := required "tenant.user is required" .Values.tenant.user }}
+{{- $muxPort := int (.Values.selkies.udpMuxPort | default 0) }}
+{{- $gpuEnabled := and .Values.gpu.enabled (gt (int (.Values.gpu.count | default 0)) 0) }}
+{{- $podmanSockPath := .Values.podman.socketPath | default "/run/user/1000/podman.sock" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-workspace.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "robot-workspace.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "robot-workspace.selectorLabels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.scheduling.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.scheduling.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      topologySpreadConstraints:
+        - maxSkew: {{ .Values.scheduling.topologySpread.maxSkew | default 1 }}
+          topologyKey: {{ .Values.scheduling.topologySpread.topologyKey | default "kubernetes.io/hostname" | quote }}
+          whenUnsatisfiable: {{ .Values.scheduling.topologySpread.whenUnsatisfiable | default "ScheduleAnyway" }}
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/part-of: robot-infra
+              app.kubernetes.io/component: tenant
+      securityContext:
+        runAsUser: {{ .Values.podSecurityContext.runAsUser | default 1000 }}
+        runAsGroup: {{ .Values.podSecurityContext.runAsGroup | default 1000 }}
+        fsGroup: {{ .Values.podSecurityContext.fsGroup | default 1000 }}
+        fsGroupChangePolicy: {{ .Values.podSecurityContext.fsGroupChangePolicy | default "OnRootMismatch" }}
+        {{- with .Values.podSecurityContext.seccompProfile }}
+        seccompProfile:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.podSecurityContext.appArmorProfile }}
+        appArmorProfile:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      containers:
+        - name: workspace
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy | default "IfNotPresent" }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          env:
+            - name: TZ
+              value: {{ .Values.tenant.timezone | default "UTC" | quote }}
+            - name: USER
+              value: "dev"
+            - name: HOME
+              value: "/home/dev"
+            - name: XDG_RUNTIME_DIR
+              value: "/run/user/1000"
+            - name: ROS_DOMAIN_ID
+              value: {{ .Values.tenant.rosDomainId | default 1 | quote }}
+            {{- if .Values.tenant.auth.existingSecret }}
+            - name: SELKIES_BASIC_AUTH_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.tenant.auth.existingSecret | quote }}
+                  key: {{ .Values.tenant.auth.usernameKey | default "username" | quote }}
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.tenant.auth.existingSecret | quote }}
+                  key: {{ .Values.tenant.auth.passwordKey | default "password" | quote }}
+            - name: PASSWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.tenant.auth.existingSecret | quote }}
+                  key: {{ .Values.tenant.auth.passwordKey | default "password" | quote }}
+            {{- else }}
+            - name: SELKIES_BASIC_AUTH_USER
+              value: {{ .Values.tenant.auth.username | default $user | quote }}
+            - name: SELKIES_BASIC_AUTH_PASSWORD
+              value: {{ .Values.tenant.auth.password | default "changeme" | quote }}
+            - name: PASSWD
+              value: {{ .Values.tenant.auth.password | default "changeme" | quote }}
+            {{- end }}
+            - name: SELKIES_PORT
+              value: {{ .Values.selkies.port | default 8080 | quote }}
+            - name: SELKIES_MODE
+              value: {{ .Values.selkies.mode | default "websockets" | quote }}
+            - name: SELKIES_ENCODER
+              value: {{ .Values.selkies.encoder | default "h264enc,h265enc,vp9enc,av1enc,jpeg" | quote }}
+            - name: SELKIES_ENABLE_HTTPS
+              value: "false"
+            - name: SELKIES_ENABLE_BASIC_AUTH
+              value: {{ ternary "true" "false" .Values.selkies.enableBasicAuth | quote }}
+            - name: SELKIES_FRAMERATE
+              value: {{ .Values.selkies.framerate | default 30 | quote }}
+            - name: SELKIES_VIDEO_BITRATE
+              value: {{ .Values.selkies.videoBitrate | default 4000 | quote }}
+            - name: SELKIES_WEBRTC_UDP_MUX_PORT
+              value: {{ $muxPort | quote }}
+            {{- if gt $muxPort 0 }}
+            - name: SELKIES_WEBRTC_ICE_LITE
+              value: "true"
+            {{- end }}
+            {{- if .Values.selkies.publicIpOverride }}
+            - name: SELKIES_WEBRTC_PUBLIC_IP
+              value: {{ .Values.selkies.publicIpOverride | quote }}
+            {{- end }}
+            - name: XRDP_ENABLED
+              value: {{ ternary "true" "false" .Values.xrdp.enabled | quote }}
+            - name: XRDP_PORT
+              value: {{ .Values.xrdp.port | default 3389 | quote }}
+            - name: XRDP_WS_PORT
+              value: {{ .Values.xrdp.wsPort | default 3390 | quote }}
+            - name: SSH_ENABLED
+              value: {{ ternary "true" "false" .Values.ssh.enabled | quote }}
+            - name: SSH_PORT
+              value: {{ .Values.ssh.port | default 2222 | quote }}
+            - name: SSH_WS_PORT
+              value: {{ .Values.ssh.wsPort | default 2223 | quote }}
+            - name: PODMAN_SOCKET_ENABLED
+              value: {{ ternary "true" "false" .Values.podman.socketEnabled | quote }}
+            - name: PODMAN_SOCKET_PATH
+              value: {{ $podmanSockPath | quote }}
+            - name: DOCKER_HOST
+              value: {{ printf "unix://%s" $podmanSockPath | quote }}
+            - name: ISAAC_ASSETS_RO_DIR
+              value: "/opt/isaac-assets"
+            - name: ROBOT_SKILL_DIR
+              value: "/opt/robot-skills"
+            {{- if $gpuEnabled }}
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: "all"
+            {{- else }}
+            - name: NVIDIA_VISIBLE_DEVICES
+              value: "void"
+            - name: NVIDIA_DRIVER_CAPABILITIES
+              value: ""
+            - name: SELKIES_USE_CPU
+              value: "true"
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: selkies
+              containerPort: {{ .Values.selkies.port | default 8080 }}
+              protocol: TCP
+            {{- if .Values.xrdp.enabled }}
+            - name: xrdp
+              containerPort: {{ .Values.xrdp.port | default 3389 }}
+              protocol: TCP
+            - name: rdp-ws
+              containerPort: {{ .Values.xrdp.wsPort | default 3390 }}
+              protocol: TCP
+            {{- end }}
+            {{- if .Values.ssh.enabled }}
+            - name: ssh
+              containerPort: {{ .Values.ssh.port | default 2222 }}
+              protocol: TCP
+            - name: ssh-ws
+              containerPort: {{ .Values.ssh.wsPort | default 2223 }}
+              protocol: TCP
+            {{- end }}
+            {{- if gt $muxPort 0 }}
+            - name: udp-mux
+              containerPort: {{ $muxPort }}
+              hostPort: {{ $muxPort }}
+              protocol: UDP
+            {{- end }}
+            - name: isaac-api
+              containerPort: {{ .Values.workspacePorts.isaacApi | default 8226 }}
+              protocol: TCP
+            - name: blender-mcp
+              containerPort: {{ .Values.workspacePorts.blenderMcp | default 9876 }}
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ .Values.resources.requests.memory | quote }}
+              {{- if $gpuEnabled }}
+              {{ .Values.gpu.resourceName | default "nvidia.com/gpu" }}: {{ int .Values.gpu.count }}
+              {{- end }}
+            limits:
+              cpu: {{ .Values.resources.limits.cpu | quote }}
+              memory: {{ .Values.resources.limits.memory | quote }}
+              {{- if $gpuEnabled }}
+              {{ .Values.gpu.resourceName | default "nvidia.com/gpu" }}: {{ int .Values.gpu.count }}
+              {{- end }}
+          volumeMounts:
+            # 1. Personal persistent home on NAS NFS PVC
+            - name: home-nas
+              mountPath: /home/dev
+            # 2. Shared ReadOnlyMany NAS NFS PVCs
+            - name: isaac-assets-rox
+              mountPath: /opt/isaac-assets
+              readOnly: true
+            - name: robot-skills-rox
+              mountPath: /opt/robot-skills
+              readOnly: true
+            # 3. Local high-IOPS emptyDir for rootless Podman overlay graphroot
+            - name: containers-storage
+              mountPath: /home/dev/.local/share/containers
+            # 4. Local emptyDir for build/shader/pip caches
+            - name: dev-cache
+              mountPath: /home/dev/.cache
+            # 5. Local emptyDir for /tmp
+            - name: tmp-dir
+              mountPath: /tmp
+            # 6. Memory-backed /dev/shm for ROS 2 FastDDS & Isaac Sim IPC
+            - name: dshm
+              mountPath: /dev/shm
+            # 7. Memory-backed /run/user/1000 for podman.sock, runroot & dynamic XRDP TLS key
+            - name: runtime-dir
+              mountPath: /run/user/1000
+            # 8. Shared air-gap registries.conf ConfigMap
+            - name: registries-conf
+              mountPath: /etc/containers/registries.conf
+              subPath: registries.conf
+              readOnly: true
+      volumes:
+        - name: home-nas
+          persistentVolumeClaim:
+            claimName: {{ include "robot-workspace.homeClaimName" . }}
+        - name: isaac-assets-rox
+          persistentVolumeClaim:
+            claimName: {{ .Values.storage.sharedRox.isaacAssetsClaimName | default "isaac-assets-rox" }}
+            readOnly: true
+        - name: robot-skills-rox
+          persistentVolumeClaim:
+            claimName: {{ .Values.storage.sharedRox.robotSkillsClaimName | default "robot-skills-rox" }}
+            readOnly: true
+        - name: containers-storage
+          emptyDir:
+            sizeLimit: {{ .Values.storage.ephemeral.containersSizeLimit | default "60Gi" }}
+        - name: dev-cache
+          emptyDir:
+            sizeLimit: {{ .Values.storage.ephemeral.cacheSizeLimit | default "10Gi" }}
+        - name: tmp-dir
+          emptyDir:
+            sizeLimit: {{ .Values.storage.ephemeral.tmpSizeLimit | default "8Gi" }}
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.storage.ephemeral.shmSizeLimit | default "4Gi" }}
+        - name: runtime-dir
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.storage.ephemeral.runtimeDirSizeLimit | default "1Gi" }}
+        - name: registries-conf
+          configMap:
+            name: {{ .Values.storage.registriesConfigMapName | default "robot-registries-conf" }}

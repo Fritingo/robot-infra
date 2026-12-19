@@ -6,24 +6,19 @@ if [ "${PODMAN_SOCKET_ENABLED:-true}" != "true" ]; then
   exit 0
 fi
 
-if [ "${STRICT_UNPRIVILEGED:-false}" = "true" ]; then
-  echo "[start-podman-service] STRICT_UNPRIVILEGED=true; skipping podman system service." >&2
-  exit 0
-fi
-
 if ! unshare -U true 2>/dev/null; then
   echo "[start-podman-service] User namespaces unavailable (unshare -U failed); skipping podman system service." >&2
   exit 0
 fi
 
 PODMAN_RUN_DIR="/run/user/1000"
-if [ ! -d "${PODMAN_RUN_DIR}" ]; then
-  mkdir -p "${PODMAN_RUN_DIR}" 2>/dev/null || sudo-root mkdir -p "${PODMAN_RUN_DIR}"
+if [ ! -d "${PODMAN_RUN_DIR}/containers" ]; then
+  mkdir -p "${PODMAN_RUN_DIR}/containers" 2>/dev/null || sudo-root /usr/bin/mkdir -p "${PODMAN_RUN_DIR}/containers"
 fi
 if [ "$(stat -c '%u' "${PODMAN_RUN_DIR}" 2>/dev/null || echo 0)" != "1000" ]; then
-  sudo-root chown 1000:1000 "${PODMAN_RUN_DIR}"
+  sudo-root /usr/bin/chown -R 1000:1000 "${PODMAN_RUN_DIR}"
 fi
-chmod 0700 "${PODMAN_RUN_DIR}" 2>/dev/null || sudo-root chmod 0700 "${PODMAN_RUN_DIR}"
+chmod 0700 "${PODMAN_RUN_DIR}" 2>/dev/null || sudo-root /usr/bin/chmod 0700 "${PODMAN_RUN_DIR}"
 
 SOCK_PATH="${PODMAN_SOCKET_PATH:-${PODMAN_RUN_DIR}/podman.sock}"
 rm -f "${SOCK_PATH}"
@@ -33,8 +28,8 @@ fi
 
 PODMAN_GLOBAL_ARGS=()
 if [ -z "${CONTAINERS_STORAGE_CONF:-}" ]; then
-  _sdir="${HOME:-/home/ubuntu}/.local/share/containers"
-  mkdir -p "${_sdir}" 2>/dev/null || true
+  _sdir="${HOME:-/home/dev}/.local/share/containers"
+  mkdir -p "${_sdir}/storage" 2>/dev/null || true
   _fstype="$(stat -L -f -c '%T' "${_sdir}" 2>/dev/null || true)"
   if [ "${_fstype}" = "overlayfs" ] && [ ! -c /dev/fuse ]; then
     PODMAN_GLOBAL_ARGS+=(--storage-driver=vfs --storage-opt vfs.ignore_chown_errors=true)

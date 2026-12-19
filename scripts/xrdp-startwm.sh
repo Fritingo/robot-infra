@@ -3,8 +3,8 @@ set -e
 
 export XRDP_SESSION=1
 export XDG_SESSION_TYPE=x11
-unset WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
-HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
+unset DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER
+HOME="${HOME:-/home/dev}"
 export HOME
 if [ -f "${HOME}/.Xauthority" ]; then
     export XAUTHORITY="${HOME}/.Xauthority"

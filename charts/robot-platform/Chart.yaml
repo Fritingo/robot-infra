@@ -1,0 +1,6 @@
+apiVersion: v2
+name: robot-platform
+description: Team-Namespace platform chart (NetworkPolicy, ResourceQuota, LimitRange, shared Registry ConfigMap and NAS ROX PVCs) for robot-infra v3.0
+type: application
+version: 3.0.0
+appVersion: "3.0.0"

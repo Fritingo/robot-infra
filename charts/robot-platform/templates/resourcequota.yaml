@@ -1,0 +1,15 @@
+{{- if .Values.resourceQuota.enabled }}
+{{- $hard := mergeOverwrite (deepCopy (.Values.resourceQuota.hard | default dict)) (deepCopy (.Values.resourceQuota.extraHard | default dict)) }}
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ include "robot-platform.fullname" . }}-quota
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-platform.labels" . | nindent 4 }}
+spec:
+  hard:
+    {{- range $k := keys $hard | sortAlpha }}
+    {{ $k }}: {{ index $hard $k | quote }}
+    {{- end }}
+{{- end }}

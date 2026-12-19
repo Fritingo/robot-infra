@@ -1,5 +1,7 @@
 # End-to-End Real Runtime Verification Report (`robot-infra` + `robot-skill` v3.1.0)
 
+> **Historical Report Note (v2.x):** This document is preserved as the historical v2.x end-to-end GPU verification record. In `robot-infra` v3.0, Helm deployment moved to dual zero-loop charts (`charts/robot-platform` + `charts/robot-workspace`), fleet verification moved to `scripts/render-fleet.sh` + `scripts/verify-deploy.sh`, container user is fixed to `dev` (`/home/dev`), and shared ROX mounts use `/opt/isaac-assets` & `/opt/robot-skills`. See [README.md](../README.md) and [verification-guide.md](verification-guide.md) for v3.0 commands.
+
 **Date:** 2026-12-13  
 **Target Repository:** `Fritingo/robot-infra` (`main`)  
 **Skill Framework:** `robot-skill` v3.1.0 (`plugins/robot-infra`)  

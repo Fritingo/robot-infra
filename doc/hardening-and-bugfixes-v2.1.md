@@ -1,5 +1,7 @@
 # Hardening and Bugfixes v2.1
 
+> **Historical Changelog Note (v2.1):** This document is preserved as the historical v2.1 changelog. In `robot-infra` v3.0, automatic idle GPU reclamation (`idleReclaim` CronJob / `idle-gpu-reclaimer.py`) was replaced by read-only Prometheus alerts (`monitoring/prometheus-alerts.yaml`) and Grafana dashboard (`monitoring/grafana-gpu-fleet.json`), dynamic user renaming was replaced by fixed user `dev` (`/home/dev`), and the single multi-user chart was replaced by `charts/robot-platform` + `charts/robot-workspace`. See [SPEC.md](../SPEC.md) for the v3.0 specification.
+
 This document summarizes the 14 hardening and bugfix items addressed in `robot-infra` v2.1:
 
 1. **Helm `user.auth.username` default**: Changed default from hardcoded personal username to `""`.

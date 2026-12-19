@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
+if [[ "${SSH_ENABLED:-true}" != "true" ]]; then
+  echo "SSH is disabled (SSH_ENABLED=${SSH_ENABLED:-}); exiting."
+  exit 0
+fi
+
+export HOME="${HOME:-/home/dev}"
 SSH_DIR="${HOME}/.ssh"
 HOST_KEY_DIR="${SSH_DIR}/host_keys"
 SSHD_CFG="${SSH_DIR}/sshd_config"
@@ -17,15 +22,7 @@ done
 mkdir -p "$SSH_DIR" "$HOST_KEY_DIR"
 chmod 700 "$SSH_DIR" "$HOST_KEY_DIR"
 
-if [[ -s /etc/ssh/ssh_host_keys/ssh_host_ed25519_key ]]; then
-  cp /etc/ssh/ssh_host_keys/ssh_host_ed25519_key "${HOST_KEY_DIR}/ssh_host_ed25519_key"
-  [[ -s /etc/ssh/ssh_host_keys/ssh_host_ed25519_key.pub ]] && cp /etc/ssh/ssh_host_keys/ssh_host_ed25519_key.pub "${HOST_KEY_DIR}/ssh_host_ed25519_key.pub"
-fi
-if [[ -s /etc/ssh/ssh_host_keys/ssh_host_rsa_key ]]; then
-  cp /etc/ssh/ssh_host_keys/ssh_host_rsa_key "${HOST_KEY_DIR}/ssh_host_rsa_key"
-  [[ -s /etc/ssh/ssh_host_keys/ssh_host_rsa_key.pub ]] && cp /etc/ssh/ssh_host_keys/ssh_host_rsa_key.pub "${HOST_KEY_DIR}/ssh_host_rsa_key.pub"
-fi
-
+# 直接在個人 NAS PVC (/home/dev/.ssh/host_keys) 持久化每租戶獨立 SSH Host Keys
 if [[ ! -s "${HOST_KEY_DIR}/ssh_host_ed25519_key" ]]; then
   rm -f "${HOST_KEY_DIR}/ssh_host_ed25519_key" "${HOST_KEY_DIR}/ssh_host_ed25519_key.pub"
   ssh-keygen -q -t ed25519 -N "" -f "${HOST_KEY_DIR}/ssh_host_ed25519_key"
@@ -55,12 +52,9 @@ if [[ -n "${EXTRA_KEYS}" ]]; then
 fi
 
 # 刷新非機密 Pod 環境變數至 /tmp/pod-robotics.env（防止 sshd 單獨重啟時環境遺失）
-ACTIVE_USER="$(getent passwd 1000 | cut -d: -f1)"
-ACTIVE_HOME="$(getent passwd 1000 | cut -d: -f6)"
-if [[ "${STRICT_UNPRIVILEGED:-false}" == "true" && -n "${HOME:-}" && -d "${HOME}" ]]; then
-  ACTIVE_HOME="${HOME}"
-fi
-ACTIVE_RUNTIME="${XDG_RUNTIME_DIR:-/tmp/runtime-${ACTIVE_USER}}"
+ACTIVE_USER="dev"
+ACTIVE_HOME="/home/dev"
+ACTIVE_RUNTIME="${XDG_RUNTIME_DIR:-/tmp/runtime-dev}"
 ENV_FILE="/tmp/pod-robotics.env"
 : > "$ENV_FILE"
 printf 'export USER=%q\n' "$ACTIVE_USER" >> "$ENV_FILE"
@@ -71,7 +65,9 @@ printf 'export DOCKER_HOST=%q\n' "${DOCKER_HOST:-unix:///run/user/1000/podman.so
 for var in \
   TZ ROS_DISTRO ROS_DOMAIN_ID ROS_AUTOMATIC_DISCOVERY_RANGE ROS_FASTDDS_PROFILE \
   FASTRTPS_DEFAULT_PROFILES_FILE FASTDDS_DEFAULT_PROFILES_FILE \
-  SELKIES_BASIC_AUTH_USER BASIC_AUTH_USER SELKIES_FLAVOR SELKIES_ENCODER SELKIES_SESSION \
+  SELKIES_BASIC_AUTH_USER BASIC_AUTH_USER SELKIES_MODE SELKIES_ENCODER SELKIES_SESSION \
+  SELKIES_WEBRTC_UDP_MUX_PORT \
+  SSH_ENABLED SSH_PORT SSH_WS_PORT XRDP_ENABLED XRDP_PORT XRDP_WS_PORT \
   NVIDIA_DRIVER_CAPABILITIES LIBGL_ALWAYS_SOFTWARE \
   VGL_DISPLAY ISAAC_SIM_RO_DIR ISAAC_ASSETS_RO_DIR \
   PODMAN_SOCKET_ENABLED ROBOT_SKILL_DIR BLENDER_MCP_PORT ISAAC_SIM_API_PORT BROWSER; do
@@ -82,12 +78,12 @@ done
 chmod 0644 "$ENV_FILE" || true
 
 PASS_AUTH="yes"
-if [[ "${SSH_DISABLE_PASSWORD_AUTH:-false}" == "true" || "${STRICT_UNPRIVILEGED:-false}" == "true" ]]; then
+if [[ "${SSH_DISABLE_PASSWORD_AUTH:-false}" == "true" ]]; then
   PASS_AUTH="no"
 fi
 
 cat <<EOF > "$SSHD_CFG"
-Port 2222
+Port ${SSH_PORT:-2222}
 ListenAddress 0.0.0.0
 PidFile ${PID_FILE}
 

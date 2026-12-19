@@ -1,0 +1,140 @@
+# Prometheus Alerting Rules for robot-infra v3.0 (Read-Only Monitoring)
+#
+# Architecture:
+#   - 100 tenants across 4 dedicated GPU nodes (workload=robot-gpu, ~25-30/node)
+#   - 5 team Namespaces: robot-team-a .. robot-team-e (20 tenants/team)
+#   - Pure Air-Gap, B3 + NAS NFS 7-mount storage layout
+#   - Zero RBAC / zero automated scale-down: read-only alerting only
+#
+# Usage:
+#   1. Standalone Prometheus: add this file path to `rule_files:` in prometheus.yml.
+#   2. Prometheus Operator (optional): embed the `groups:` block below under `spec:` of a PrometheusRule.
+#
+# Required Exporters (assumed pre-existing in cluster):
+#   - NVIDIA DCGM Exporter (DCGM_FI_DEV_GPU_UTIL, DCGM_FI_FB_USED, DCGM_FI_FB_FREE)
+#   - kubelet / cAdvisor (kubelet_volume_stats_*, container_fs_usage_bytes)
+#   - kube-state-metrics (kube_node_labels, kube_pod_container_status_*, kube_pod_container_resource_limits)
+#   - node-exporter (node_filesystem_avail_bytes, node_filesystem_size_bytes, node_uname_info)
+
+groups:
+  - name: robot-infra-gpu-fleet
+    interval: 60s
+    rules:
+      - alert: RobotTenantGpuLongTermIdle
+        expr: |
+          avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
+        for: 30m
+        labels:
+          severity: warning
+          component: robot-infra
+          category: gpu-utilization
+        annotations:
+          summary: "Tenant GPU idle (<5% avg over 24h) in {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: >-
+            Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} (node {{ $labels.Hostname | default $labels.instance }},
+            GPU {{ $labels.gpu | default $labels.UUID }}) has averaged {{ printf "%.1f" $value }}% GPU utilization over the past 24 hours.
+            Review the Grafana GPU Fleet idle leaderboard and contact the tenant owner before manually releasing the GPU.
+
+  - name: robot-infra-storage-watermarks
+    interval: 60s
+    rules:
+      - alert: RobotTenantNasPvcUsageHigh
+        expr: |
+          (
+            kubelet_volume_stats_used_bytes{namespace=~"robot-team-.*"}
+            /
+            kubelet_volume_stats_capacity_bytes{namespace=~"robot-team-.*"}
+          ) > 0.85
+        for: 15m
+        labels:
+          severity: warning
+          component: robot-infra
+          category: nas-pvc
+        annotations:
+          summary: "Tenant NAS PVC >85% full: {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}"
+          description: >-
+            Personal NAS PVC {{ $labels.persistentvolumeclaim }} in namespace {{ $labels.namespace }} is at
+            {{ printf "%.1f" (mul $value 100) }}% capacity (threshold: 85%). Ask the developer to clean up build artifacts
+            or move transient caches out of /home/dev, or increase `nas_gi` in fleet/tenants.csv.
+
+      - alert: RobotTenantEmptyDirUsageHigh
+        expr: |
+          (
+            sum by (namespace, pod) (
+              container_fs_usage_bytes{namespace=~"robot-team-.*", container!=""}
+            )
+            /
+            (
+              sum by (namespace, pod) (
+                kube_pod_container_resource_limits{namespace=~"robot-team-.*", resource="ephemeral_storage"}
+              )
+              or
+              (
+                sum by (namespace, pod) (
+                  container_fs_usage_bytes{namespace=~"robot-team-.*", container!=""}
+                ) * 0 + 78 * 1024 * 1024 * 1024
+              )
+            )
+          ) > 0.85
+        for: 10m
+        labels:
+          severity: warning
+          component: robot-infra
+          category: emptydir
+        annotations:
+          summary: "Tenant local emptyDir/ephemeral storage >85% in {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: >-
+            Tenant pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is using
+            {{ printf "%.1f" (mul $value 100) }}% of its local emptyDir/ephemeral storage budget
+            (/home/dev/.local/share/containers 60Gi + /home/dev/.cache 10Gi + /tmp 8Gi = 78Gi).
+            Run `podman-prune-safe` inside the tenant pod to avoid kubelet pod eviction.
+
+      - alert: RobotGpuNodeKubeletDiskUsageHigh
+        expr: |
+          (
+            (
+              1 - (
+                node_filesystem_avail_bytes{mountpoint=~"/|/var/lib/kubelet", fstype!~"tmpfs|overlay|squashfs|nsfs"}
+                /
+                node_filesystem_size_bytes{mountpoint=~"/|/var/lib/kubelet", fstype!~"tmpfs|overlay|squashfs|nsfs"}
+              )
+            )
+            * on (instance) group_left(nodename)
+            node_uname_info
+          )
+          * on (nodename) group_left(label_workload)
+          label_replace(
+            kube_node_labels{label_workload="robot-gpu"},
+            "nodename", "$1", "node", "(.*)"
+          )
+          > 0.80
+        for: 10m
+        labels:
+          severity: critical
+          component: robot-infra
+          category: node-disk
+        annotations:
+          summary: "Dedicated GPU node {{ $labels.nodename }} {{ $labels.mountpoint }} disk >80% full"
+          description: >-
+            Dedicated GPU node {{ $labels.nodename }} (workload=robot-gpu) filesystem {{ $labels.mountpoint }}
+            is at {{ printf "%.1f" (mul $value 100) }}% usage (threshold: 80%). Up to 30 tenant emptyDir volumes
+            share /var/lib/kubelet on this node; check high-usage tenant pods and run `podman-prune-safe` before
+            kubelet DiskPressure eviction triggers.
+
+  - name: robot-infra-pod-health
+    interval: 30s
+    rules:
+      - alert: RobotTenantPodOOMKilled
+        expr: |
+          kube_pod_container_status_last_terminated_reason{namespace=~"robot-team-.*", reason="OOMKilled"} > 0
+        for: 1m
+        labels:
+          severity: critical
+          component: robot-infra
+          category: pod-oom
+        annotations:
+          summary: "Tenant container OOMKilled: {{ $labels.namespace }}/{{ $labels.pod }} ({{ $labels.container }})"
+          description: >-
+            Container {{ $labels.container }} in tenant pod {{ $labels.pod }} (namespace {{ $labels.namespace }})
+            last terminated with reason OOMKilled. Verify /dev/shm (4Gi Memory emptyDir), /run/user/1000 (1Gi Memory emptyDir),
+            and tenant memory limit (`mem_lim` in fleet/tenants.csv).

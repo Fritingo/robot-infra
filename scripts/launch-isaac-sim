@@ -11,8 +11,8 @@ set -euo pipefail
 #
 # 環境變數控制開關：
 #   ISAAC_SIM_RO_DIR=/opt/isaac-sim                共用唯讀 PVC 掛載路徑
-#   ISAAC_ASSETS_RO_DIR=/opt/isaac-sim-assets      共用離線資產 PVC（純內網無外網必備）
-#   ISAAC_USER_ROOT=/home/ubuntu/.isaac-sim-6.2    個人 PVC 持久化快取/資料/日誌根目錄
+#   ISAAC_ASSETS_RO_DIR=/opt/isaac-assets          共用離線資產 PVC（純內網無外網必備）
+#   ISAAC_USER_ROOT=/home/dev/.isaac-sim-6.2       個人 PVC 持久化快取/資料/日誌根目錄
 #   ISAAC_ENABLE_ROS2_BRIDGE=1                     啟動時自動啟用 isaacsim.ros2.bridge
 #   ISAAC_SKIP_PREFLIGHT=1                         跳過 Vulkan / MIG 前置檢查
 #   ISAAC_DRY_RUN=1                                僅印出組裝後的環境與指令，不實際啟動
@@ -32,6 +32,8 @@ fi
 
 if [[ -n "${ISAAC_ASSETS_RO_DIR:-}" ]]; then
   ISAAC_ASSETS_RO_DIR="${ISAAC_ASSETS_RO_DIR}"
+elif [[ -d /opt/isaac-assets ]]; then
+  ISAAC_ASSETS_RO_DIR="/opt/isaac-assets"
 elif [[ -d /opt/isaac-sim-assets ]]; then
   ISAAC_ASSETS_RO_DIR="/opt/isaac-sim-assets"
 elif [[ -d "${ISAAC_SIM_ASSETS_PATH:-/mnt/shared/isaac-sim-assets}" ]]; then
@@ -40,12 +42,12 @@ else
   ISAAC_ASSETS_RO_DIR=""
 fi
 
-USER_HOME="${HOME:-$(getent passwd 1000 | cut -d: -f6 || echo /home/ubuntu)}"
+USER_HOME="${HOME:-/home/dev}"
 ISAAC_USER_ROOT="${ISAAC_USER_ROOT:-${USER_HOME}/.isaac-sim-6.2}"
 ISAAC_KIT_PORTABLE_ROOT="${ISAAC_KIT_PORTABLE_ROOT:-${ISAAC_USER_ROOT}/kit}"
 export ISAAC_CACHE_ROOT="${ISAAC_CACHE_ROOT:-${ISAAC_USER_ROOT}/cache}"
 export ISAAC_XDG_ROOT="${ISAAC_XDG_ROOT:-${ISAAC_USER_ROOT}/xdg}"
-ISAAC_TMP_DIR="${ISAAC_TMP_DIR:-/tmp/isaac-sim-${USER:-ubuntu}}"
+ISAAC_TMP_DIR="${ISAAC_TMP_DIR:-/tmp/isaac-sim-${USER:-dev}}"
 
 MODE="gui"
 USER_ARGS=()
@@ -159,10 +161,11 @@ fi
 
 # 自動偵測 XAUTHORITY
 if [[ -z "${XAUTHORITY:-}" ]]; then
-  _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-ubuntu}"
+  _xdg_dir="${XDG_RUNTIME_DIR:-/tmp/runtime-dev}"
   for _xauth_candidate in \
     "${_xdg_dir}/Xauthority" \
     "${_xdg_dir}"/selkies-*/Xauthority \
+    /tmp/runtime-dev/selkies-session-*/Xauthority \
     /tmp/selkies-*/Xauthority; do
     if [[ -f "$_xauth_candidate" ]]; then
       export XAUTHORITY="$_xauth_candidate"

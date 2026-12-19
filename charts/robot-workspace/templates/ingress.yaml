@@ -1,0 +1,60 @@
+{{- if .Values.ingress.enabled }}
+{{- $fullName := include "robot-workspace.fullname" . }}
+{{- $user := required "tenant.user is required" .Values.tenant.user }}
+{{- $host := .Values.ingress.host | default (printf "%s.%s" $user (.Values.ingress.baseDomain | default "robot.internal")) }}
+{{- $defaultAnnotations := dict
+  "nginx.ingress.kubernetes.io/ssl-redirect" "false"
+  "nginx.ingress.kubernetes.io/force-ssl-redirect" "false"
+  "nginx.ingress.kubernetes.io/proxy-connect-timeout" "30"
+  "nginx.ingress.kubernetes.io/proxy-read-timeout" "3600"
+  "nginx.ingress.kubernetes.io/proxy-send-timeout" "3600"
+  "nginx.ingress.kubernetes.io/proxy-http-version" "1.1"
+  "nginx.ingress.kubernetes.io/proxy-buffering" "off"
+  "nginx.ingress.kubernetes.io/proxy-request-buffering" "off"
+  "nginx.ingress.kubernetes.io/proxy-body-size" (.Values.ingress.proxyBodySize | default "4g")
+  "nginx.ingress.kubernetes.io/websocket-services" $fullName
+}}
+{{- $annotations := mergeOverwrite $defaultAnnotations (deepCopy (.Values.ingress.annotations | default dict)) }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-workspace.labels" . | nindent 4 }}
+  annotations:
+    {{- toYaml $annotations | nindent 4 }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          {{- if .Values.ssh.enabled }}
+          - path: {{ .Values.ssh.ingressPath | default "/ssh" }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  name: ssh-ws
+          {{- end }}
+          {{- if .Values.xrdp.enabled }}
+          - path: {{ .Values.xrdp.ingressPath | default "/rdp" }}
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  name: rdp-ws
+          {{- end }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  name: selkies
+{{- end }}

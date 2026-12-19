@@ -3,17 +3,24 @@ set -euo pipefail
 
 /usr/local/bin/init-perms.sh
 
-CUR_USER="$(getent passwd 1000 | cut -d: -f1)"
-CUR_HOME="$(getent passwd 1000 | cut -d: -f6)"
+export USER="dev"
+export LOGNAME="dev"
+export HOME="/home/dev"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-dev}"
 
-export USER="${CUR_USER}"
-export LOGNAME="${CUR_USER}"
-if [[ "${STRICT_UNPRIVILEGED:-false}" == "true" && -n "${HOME:-}" && -d "${HOME}" ]]; then
-  export HOME
-else
-  export HOME="${CUR_HOME}"
+# Dynamically generate per-Pod XRDP TLS certificate and private key in tmpfs (/run/user/1000/xrdp)
+XRDP_TLS_DIR="/run/user/1000/xrdp"
+mkdir -p "${XRDP_TLS_DIR}"
+chmod 0700 "${XRDP_TLS_DIR}"
+if [[ ! -s "${XRDP_TLS_DIR}/key.pem" || ! -s "${XRDP_TLS_DIR}/cert.pem" ]]; then
+  openssl req -x509 -newkey rsa:2048 -nodes \
+    -keyout "${XRDP_TLS_DIR}/key.pem" \
+    -out "${XRDP_TLS_DIR}/cert.pem" \
+    -days 365 \
+    -subj "/CN=robot-infra-xrdp-$(hostname 2>/dev/null || echo dev)" >/dev/null 2>&1
 fi
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-${CUR_USER}}"
+chmod 0600 "${XRDP_TLS_DIR}/key.pem"
+chmod 0644 "${XRDP_TLS_DIR}/cert.pem"
 
 cd "${HOME}" 2>/dev/null || true
 

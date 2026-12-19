@@ -22,7 +22,7 @@ done
 
 PODMAN_GLOBAL_ARGS=()
 if [ -z "${CONTAINERS_STORAGE_CONF:-}" ]; then
-  _sdir="${HOME:-/home/ubuntu}/.local/share/containers"
+  _sdir="${HOME:-/home/dev}/.local/share/containers"
   _fstype="$(stat -L -f -c '%T' "${_sdir}" 2>/dev/null || true)"
   if [ "${_fstype}" = "overlayfs" ] && [ ! -c /dev/fuse ]; then
     PODMAN_GLOBAL_ARGS+=(--storage-driver=vfs --storage-opt vfs.ignore_chown_errors=true)
