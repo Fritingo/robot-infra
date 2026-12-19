@@ -15,6 +15,9 @@ git clone --depth=1 --branch "${SELKIES_VERSION}" https://github.com/selkies-pro
 
 python3 /tmp/patch-selkies-web-input.py "${SRC_DIR}/web/selkies-web-core/lib/input.ts"
 
+# Newer TypeScript lib.dom types reject the string-typed keyboardLock getter (TS2322); widen it.
+sed -i 's/get keyboardLock(): string {/get keyboardLock(): any {/' "${SRC_DIR}/web/selkies-web-core/lib/input.ts"
+
 pushd "${SRC_DIR}/web/selkies-web-core"
 npm install --no-audit --no-fund
 npm run build
