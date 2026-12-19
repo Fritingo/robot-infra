@@ -11,17 +11,20 @@ NS=""
 DEPLOYMENT=""
 USER_NAME="dev"
 TIMEOUT="300s"
+CONTAINERS_MODE="auto"
 
 usage() {
   cat <<'EOF'
 Usage: test-pvc-recovery.sh --namespace <ns> --deployment <name> [OPTIONS]
 
 Options:
-  --namespace <ns>       Kubernetes namespace (required)
-  --deployment <name>    Deployment name (required)
-  --user <username>      Container account name (default: dev)
-  --timeout <duration>   kubectl wait timeout (default: 300s)
-  -h, --help             Show this help message
+  --namespace <ns>                  Kubernetes namespace (required)
+  --deployment <name>               Deployment name (required)
+  --user <username>                 Container account name (default: dev)
+  --timeout <duration>              kubectl wait timeout (default: 300s)
+  --containers-mode auto|pvc|emptyDir
+                                    Expected persistence mode for /home/dev/.local/share/containers (default: auto)
+  -h, --help                        Show this help message
 EOF
 }
 
@@ -43,6 +46,10 @@ while [[ $# -gt 0 ]]; do
       TIMEOUT="$2"
       shift 2
       ;;
+    --containers-mode)
+      CONTAINERS_MODE="$2"
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -60,6 +67,34 @@ if [[ -z "$NS" ]] || [[ -z "$DEPLOYMENT" ]]; then
   usage >&2
   exit 2
 fi
+
+if [[ "$CONTAINERS_MODE" != "auto" && "$CONTAINERS_MODE" != "pvc" && "$CONTAINERS_MODE" != "emptyDir" ]]; then
+  echo "Error: --containers-mode must be one of: auto, pvc, emptyDir (got '$CONTAINERS_MODE')" >&2
+  exit 2
+fi
+
+if [[ "$CONTAINERS_MODE" == "auto" ]]; then
+  CONTAINERS_MODE=$(kubectl -n "$NS" get deployment "$DEPLOYMENT" -o json \
+    | python3 -c "
+import json, sys
+dep = json.load(sys.stdin)
+vols = ((dep.get('spec') or {}).get('template') or {}).get('spec', {}).get('volumes') or []
+for v in vols:
+    if v.get('name') == 'containers-storage':
+        if 'persistentVolumeClaim' in v:
+            print('pvc')
+            sys.exit(0)
+        if 'emptyDir' in v:
+            print('emptyDir')
+            sys.exit(0)
+print('unknown')
+")
+  if [[ "$CONTAINERS_MODE" != "pvc" && "$CONTAINERS_MODE" != "emptyDir" ]]; then
+    echo "FAIL: Could not auto-detect containers-storage volume mode for deployment/$DEPLOYMENT in $NS (got '$CONTAINERS_MODE')" >&2
+    exit 1
+  fi
+fi
+echo "[INFO] containers-storage persistence mode: $CONTAINERS_MODE"
 
 get_pod() {
   local selector
@@ -127,15 +162,33 @@ kubectl -n "$NS" exec "$NEW_POD" -- bash -c "
     FAIL=1
   fi
 
-  # 2. Ephemeral B3 emptyDir markers must be cleared after Pod recreation
-  for ephem in '${HOME_DIR}/.cache/ov/.chaos-marker' '${HOME_DIR}/.local/share/containers/.chaos-marker'; do
-    if [[ ! -e \"\$ephem\" ]]; then
-      echo \"[PASS] Ephemeral B3 emptyDir cleared on restart: \$ephem\"
+  # 2a. Ephemeral cache emptyDir marker must be cleared after Pod recreation
+  CACHE_MARKER='${HOME_DIR}/.cache/ov/.chaos-marker'
+  if [[ ! -e \"\$CACHE_MARKER\" ]]; then
+    echo \"[PASS] Ephemeral B3 emptyDir cleared on restart: \$CACHE_MARKER\"
+  else
+    echo \"[FAIL] Ephemeral B3 marker unexpectedly persisted: \$CACHE_MARKER\" >&2
+    FAIL=1
+  fi
+
+  # 2b. /home/dev/.local/share/containers marker check based on containers_mode
+  CT_MARKER='${HOME_DIR}/.local/share/containers/.chaos-marker'
+  if [[ '${CONTAINERS_MODE}' == 'pvc' ]]; then
+    if [[ -f \"\$CT_MARKER\" ]] && [[ \"\$(cat \"\$CT_MARKER\")\" == \"${MARKER_TOKEN}\" ]]; then
+      echo \"[PASS] Local containers PVC marker survived: \$CT_MARKER\"
+      rm -f \"\$CT_MARKER\"
     else
-      echo \"[FAIL] Ephemeral B3 marker unexpectedly persisted: \$ephem\" >&2
+      echo \"[FAIL] Local containers PVC marker missing or mismatched: \$CT_MARKER\" >&2
       FAIL=1
     fi
-  done
+  else
+    if [[ ! -e \"\$CT_MARKER\" ]]; then
+      echo \"[PASS] Ephemeral B3 containers emptyDir cleared on restart: \$CT_MARKER\"
+    else
+      echo \"[FAIL] Ephemeral B3 containers marker unexpectedly persisted: \$CT_MARKER\" >&2
+      FAIL=1
+    fi
+  fi
 
   # 3. SSH host key persisted under /home/dev/.ssh/host_keys
   SSH_FP_AFTER=\"\"

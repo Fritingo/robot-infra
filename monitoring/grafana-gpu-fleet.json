@@ -486,7 +486,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Personal NAS NFS PVC usage percentage (alert threshold: 85%).",
+      "description": "Personal NAS NFS (-home) and local containers (-containers) PVC usage percentage (alert threshold: 85%).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -548,7 +548,7 @@
           "refId": "A"
         }
       ],
-      "title": "Top 25 Per-User NAS PVC Usage % (Warn >85%)",
+      "title": "Top 25 Per-User PVC Usage % (-home & -containers, Warn >85%)",
       "type": "bargauge"
     },
     {
@@ -556,7 +556,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Dedicated GPU nodes (workload=robot-gpu) /var/lib/kubelet (and rootfs) disk usage watermark (alert threshold: 80%).",
+      "description": "Dedicated GPU nodes (workload=robot-gpu) /var/lib/kubelet, /var/lib/robot-local-path, and rootfs disk usage watermark (alert threshold: 80%).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -611,12 +611,12 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "100 * ((1 - (node_filesystem_avail_bytes{mountpoint=~\"/|/var/lib/kubelet\", fstype!~\"tmpfs|overlay|squashfs|nsfs\"} / node_filesystem_size_bytes{mountpoint=~\"/|/var/lib/kubelet\", fstype!~\"tmpfs|overlay|squashfs|nsfs\"})) * on (instance) group_left(nodename) node_uname_info) * on (nodename) group_left(label_workload) label_replace(kube_node_labels{label_workload=\"robot-gpu\", node=~\"$node\"}, \"nodename\", \"$1\", \"node\", \"(.*)\")",
+          "expr": "100 * ((1 - (node_filesystem_avail_bytes{mountpoint=~\"/|/var/lib/kubelet|/var/lib/robot-local-path\", fstype!~\"tmpfs|overlay|squashfs|nsfs\"} / node_filesystem_size_bytes{mountpoint=~\"/|/var/lib/kubelet|/var/lib/robot-local-path\", fstype!~\"tmpfs|overlay|squashfs|nsfs\"})) * on (instance) group_left(nodename) node_uname_info) * on (nodename) group_left(label_workload) label_replace(kube_node_labels{label_workload=\"robot-gpu\", node=~\"$node\"}, \"nodename\", \"$1\", \"node\", \"(.*)\")",
           "legendFormat": "{{nodename}} ({{mountpoint}})",
           "refId": "A"
         }
       ],
-      "title": "GPU Nodes /var/lib/kubelet Disk Watermark % (Crit >80%)",
+      "title": "GPU Nodes /var/lib/kubelet & /var/lib/robot-local-path Disk Watermark % (Crit >80%)",
       "type": "gauge"
     },
     {

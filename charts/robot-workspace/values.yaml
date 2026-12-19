@@ -109,6 +109,13 @@ storage:
     accessMode: ReadWriteOnce
     size: 40Gi
     keepOnDelete: true
+  containers:
+    type: pvc                 # pvc (本機 ext4 持久化，Pod 重建保留 images) | emptyDir (原 B3 暫存)
+    existingClaim: ""
+    storageClassName: "robot-local-path"
+    accessMode: ReadWriteOnce
+    size: 60Gi
+    keepOnDelete: true
   sharedRox:
     isaacAssetsClaimName: isaac-assets-rox
     robotSkillsClaimName: robot-skills-rox

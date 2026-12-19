@@ -217,6 +217,17 @@ else
   fail "Preflight.7b: /etc/containers/registries.conf does not exist"
 fi
 
+if [[ "$NO_ROOTLESS" -eq 0 ]]; then
+  CT_FS_TYPE="$(df -PT /home/dev/.local/share/containers 2>/dev/null | awk 'NR==2 {print $2}' || true)"
+  if [[ "$CT_FS_TYPE" == "nfs" || "$CT_FS_TYPE" == "nfs4" ]]; then
+    fail "Preflight.7c: /home/dev/.local/share/containers is mounted on NFS (fstype='${CT_FS_TYPE}') — must use local PVC or emptyDir"
+  elif [[ -n "$CT_FS_TYPE" ]]; then
+    pass "Preflight.7c: /home/dev/.local/share/containers fstype is '${CT_FS_TYPE}' (non-NFS)"
+  else
+    fail "Preflight.7c: Could not determine fstype of /home/dev/.local/share/containers"
+  fi
+fi
+
 # 8. blender_mcp.pth & tenant-gpu-status JSON output
 if [[ -f /usr/local/lib/python3.12/dist-packages/blender_mcp.pth ]] && python3 -c "import blender_mcp.server" >/dev/null 2>&1; then
   pass "Preflight.8a: blender_mcp.pth exists and import blender_mcp.server succeeded"
@@ -435,7 +446,7 @@ else
   if [[ "$GRAPH_DRIVER" == "overlay" ]]; then
     pass "Gate C.2b: Podman storage driver is 'overlay' on /home/dev/.local/share/containers"
   else
-    fail "Gate C.2b: Podman storage driver is '${GRAPH_DRIVER:-unknown}' (expected 'overlay' on B3 emptyDir)"
+    fail "Gate C.2b: Podman storage driver is '${GRAPH_DRIVER:-unknown}' (expected 'overlay' on local ext4/xfs PVC or B3 emptyDir)"
   fi
 
   if docker compose version >/dev/null 2>&1; then

@@ -25,6 +25,32 @@ spec:
     requests:
       storage: 40Gi
 ---
+# Source: robot-workspace/templates/pvc.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alice-containers
+  namespace: robot-team-a
+  labels:
+    helm.sh/chart: robot-workspace-3.0.0
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: tenant
+    app.kubernetes.io/name: robot-workspace
+    app.kubernetes.io/instance: alice
+    app.kubernetes.io/user: "alice"
+    app.kubernetes.io/version: "3.0.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/storage-type: local-containers
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "robot-local-path"
+  resources:
+    requests:
+      storage: 60Gi
+---
 # Source: robot-workspace/templates/service.yaml
 apiVersion: v1
 kind: Service
@@ -286,7 +312,7 @@ spec:
             - name: robot-skills-rox
               mountPath: /opt/robot-skills
               readOnly: true
-            # 3. Local high-IOPS emptyDir for rootless Podman overlay graphroot
+            # 3. Local ext4 PVC (default) or emptyDir for rootless Podman overlay graphroot
             - name: containers-storage
               mountPath: /home/dev/.local/share/containers
             # 4. Local emptyDir for build/shader/pip caches
@@ -319,8 +345,8 @@ spec:
             claimName: robot-skills-rox
             readOnly: true
         - name: containers-storage
-          emptyDir:
-            sizeLimit: 60Gi
+          persistentVolumeClaim:
+            claimName: alice-containers
         - name: dev-cache
           emptyDir:
             sizeLimit: 10Gi

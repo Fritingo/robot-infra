@@ -68,8 +68,8 @@ resourceQuota:
     limits.memory: "640Gi"
     requests.nvidia.com/gpu: "20"
     limits.nvidia.com/gpu: "20"
-    requests.storage: "1200Gi"
-    persistentvolumeclaims: "25"
+    requests.storage: "2600Gi"
+    persistentvolumeclaims: "45"
     pods: "25"
   extraHard: {}
 

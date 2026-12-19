@@ -49,7 +49,7 @@ Podman `overlay` storage and high-IOPS caches must never run on NFS. Every tenan
 | :---: | :--- | :--- | :---: | :---: | :--- |
 | 1 | `/home/dev` | Personal NAS NFS PVC (`<user>-home`) | `40Gi` (RWO) | **Persistent** | Developer code, `ros2_ws`, Blender/USD projects, `~/.ssh/host_keys` |
 | 2 | `/opt/isaac-assets`<br>`/opt/robot-skills`<br>`/opt/isaac-sim` *(optional)* | Shared NAS NFS ROX PVCs (`isaac-assets-rox`, `robot-skills-rox`, optional `isaac-sim-rox`) | Shared (ROX, `readOnly: true`) | **Persistent (RO)** | Shared offline Isaac Sim assets, `robot-skill` bundles, and optional shared Isaac Sim 6.2 binary PVC |
-| 3 | `/home/dev/.local/share/containers` | Node local `emptyDir` | `60Gi` | Ephemeral | Rootless Podman `overlay` `graphroot` (`/home/dev/.local/share/containers/storage`) |
+| 3 | `/home/dev/.local/share/containers` | **Default**: Node-local PVC (`<user>-containers`, `StorageClass: robot-local-path`, `WaitForFirstConsumer` + `Retain`, `helm.sh/resource-policy: keep`)<br>**Legacy B3**: Node-local `emptyDir` (`--containers-mode emptyDir`) | `60Gi` | **Persistent (node-local)** in `pvc` mode / Ephemeral in `emptyDir` mode | Rootless Podman `overlay` `graphroot` (`/home/dev/.local/share/containers/storage`). **Strictly forbidden on `nas-nfs` or any NFS StorageClass.** |
 | 4 | `/home/dev/.cache` | Node local `emptyDir` | `10Gi` | Ephemeral | Shader / Warp / pip / Blender / Isaac Sim caches |
 | 5 | `/tmp` | Node local `emptyDir` | `8Gi` | Ephemeral | Temporary scratch space, X11 sockets, transient builds |
 | 6 | `/dev/shm` | Memory `emptyDir` (`medium: Memory`) | `4Gi` | Ephemeral (RAM) | Shared memory for Selkies, Isaac Sim, FastDDS SHM |
@@ -100,7 +100,7 @@ Multi-user Helm template range loops are eliminated in favor of two clean, zero-
 | `templates/deployment.yaml` | `Deployment` | Single-container tenant Pod (`Recreate`, `automountServiceAccountToken: false`, `OnRootMismatch`, `workload=robot-gpu` scheduling + `topologySpreadConstraints`, 7 B3+NAS mounts + `registries.conf`, fixed `dev` user) |
 | `templates/service.yaml` | `Service` | Exposes `selkies` (`8080`), `xrdp` (`3389`), `rdp-ws` (`3390`), `ssh` (`2222`), `ssh-ws` (`2223`), and optional UDP `udp-mux` (`udpMuxPort`) |
 | `templates/ingress.yaml` | `Ingress` | HTTP-only (`ssl-redirect: "false"`, WebSocket 3600s timeouts), routes `/`, `/rdp` (`rdp-ws`), `/ssh` (`ssh-ws`) |
-| `templates/pvc.yaml` | `PersistentVolumeClaim` | Personal NAS NFS PVC (`<user>-home`, default `40Gi`, `helm.sh/resource-policy: keep`) |
+| `templates/pvc.yaml` | `PersistentVolumeClaim` | Personal NAS NFS PVC (`<user>-home`, default `40Gi`, `helm.sh/resource-policy: keep`) and optional node-local containers PVC (`<user>-containers`, default `60Gi`, `robot-local-path`, `helm.sh/resource-policy: keep`) when `storage.containers.type: pvc` |
 
 Required Pod & Deployment labels on every tenant:
 - `app.kubernetes.io/part-of: robot-infra`
@@ -120,9 +120,10 @@ Workspace exposed container ports:
 | :--- | :--- |
 | `fleet/teams.yaml` | Defines `robot-team-a`..`robot-team-e`, internal Registry (`registry.internal:5000`), ingress domain (`robot.internal`), NAS StorageClass (`nas-nfs`), client CIDRs, and team `ResourceQuota` limits |
 | `fleet/tenants.csv` | Flat tenant table: `user,team,gpu_count,cpu_req,cpu_lim,mem_req,mem_lim,nas_gi,udp_port,selkies_mode` |
-| `scripts/render-fleet.sh` | Parses `fleet/{teams.yaml,tenants.csv}` and runs `helm template` to generate `deploy/00-<team>/00-platform.yaml` and `deploy/00-<team>/10-<user>.yaml` |
-| `scripts/verify-deploy.sh` | Offline CI gate checking: (1) `helm lint`, (2) zero Cluster-Scoped & zero RBAC, (3) zero `podSelector: {}` and strict `part-of`/`component` labels on all `NetworkPolicy`, (4) zero Global/Cluster NetworkPolicies, (5) unique `udpMuxPort` & Ingress `host+path`, (6) team `ResourceQuota >= sum(tenants + shared PVCs)`, (7) internal air-gap image registry enforcement, (8) `Recreate`, `OnRootMismatch`, `automountServiceAccountToken: false`, `workload=robot-gpu`, `topologySpreadConstraints`, 7 B3+NAS mounts + `registries.conf`, and `rdp-ws` Service port |
-| `scripts/init-gpu-node.sh` | One-time manual sysctl & host readiness script **strictly for the 4 dedicated GPU nodes** (`fs.inotify.max_user_instances=8192`, `fs.inotify.max_user_watches=2097152`, `fs.aio-max-nr=1048576`, `kernel.pid_max=4194304`) |
+| `infra/local-path-gpu/local-path-gpu-nodes.yaml` | One-time cluster-admin manifest (Namespace `robot-local-path`, outside `deploy/` & `charts/`) deploying the node-local `robot-local-path` `StorageClass` (`WaitForFirstConsumer`, `Retain`) and Provisioner strictly isolated to the 4 `workload=robot-gpu` nodes |
+| `scripts/render-fleet.sh` | Parses `fleet/{teams.yaml,tenants.csv}` and runs `helm template` to generate `deploy/00-<team>/00-platform.yaml` and `deploy/00-<team>/10-<user>.yaml` (supports `--containers-mode pvc|emptyDir`, default `pvc`) |
+| `scripts/verify-deploy.sh` | Offline CI gate checking: (1) `helm lint`, (2) zero Cluster-Scoped, zero RBAC, and zero `DaemonSet`, (3) zero `podSelector: {}` and strict `part-of`/`component` labels on all `NetworkPolicy`, (4) zero Global/Cluster NetworkPolicies, (5) unique `udpMuxPort` & Ingress `host+path`, (6) team `ResourceQuota >= sum(tenants + shared PVCs)` (default `persistentvolumeclaims: "45"`, `requests.storage: "2600Gi"`), (7) internal air-gap image registry enforcement, (8) **rejecting any NFS StorageClass on `/home/dev/.local/share/containers`**, and (9) `Recreate`, `OnRootMismatch`, `automountServiceAccountToken: false`, `workload=robot-gpu`, `topologySpreadConstraints`, 7 B3+NAS mounts + `registries.conf`, and `rdp-ws` Service port |
+| `scripts/init-gpu-node.sh` | One-time manual sysctl & host readiness script **strictly for the 4 dedicated GPU nodes** (`fs.inotify.max_user_instances=8192`, `fs.inotify.max_user_watches=2097152`, `fs.aio-max-nr=1048576`, `kernel.pid_max=4194304`), plus creates & validates `/var/lib/robot-local-path` as local `ext4`/`xfs` (rejects `nfs`/`nfs4`, reminds `30 × 60Gi ≈ 1.8TB+` dedicated NVMe) |
 | `scripts/smoke-test-tenant.sh` | In-Pod 3-Gate runtime smoke test verifying GPU/Vulkan, X11 Selkies/XRDP/SSH services, dynamic `/run/user/1000/xrdp/key.pem` (`0600`), B3 mounts, Rootless Podman/`docker compose`, FastDDS, and Seccomp |
 
 ---

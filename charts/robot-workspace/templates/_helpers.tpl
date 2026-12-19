@@ -32,3 +32,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- printf "%s-home" (required "tenant.user is required" .Values.tenant.user) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "robot-workspace.containersClaimName" -}}
+{{- if .Values.storage.containers.existingClaim -}}
+{{- .Values.storage.containers.existingClaim -}}
+{{- else -}}
+{{- printf "%s-containers" (required "tenant.user is required" .Values.tenant.user) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}

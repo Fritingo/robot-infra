@@ -5,10 +5,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEAMS_FILE="${ROOT_DIR}/fleet/teams.yaml"
 TENANTS_FILE="${ROOT_DIR}/fleet/tenants.csv"
 DEPLOY_DIR="${ROOT_DIR}/deploy"
+CONTAINERS_MODE=""
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") [--teams-file PATH] [--tenants-file PATH] [--deploy-dir PATH]
+Usage: $(basename "$0") [--teams-file PATH] [--tenants-file PATH] [--deploy-dir PATH] [--containers-mode pvc|emptyDir]
 
 Renders team platform manifests (charts/robot-platform) and single-tenant workspace
 manifests (charts/robot-workspace) from fleet/teams.yaml and fleet/tenants.csv into
@@ -30,6 +31,14 @@ while [[ $# -gt 0 ]]; do
       DEPLOY_DIR="$2"
       shift 2
       ;;
+    --containers-mode)
+      CONTAINERS_MODE="$2"
+      if [[ "${CONTAINERS_MODE}" != "pvc" && "${CONTAINERS_MODE}" != "emptyDir" ]]; then
+        echo "ERROR: Invalid --containers-mode '${CONTAINERS_MODE}' (must be pvc or emptyDir)" >&2
+        exit 1
+      fi
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -49,7 +58,7 @@ for cmd in helm python3; do
   fi
 done
 
-python3 - "${ROOT_DIR}" "${TEAMS_FILE}" "${TENANTS_FILE}" "${DEPLOY_DIR}" <<'PYEOF'
+python3 - "${ROOT_DIR}" "${TEAMS_FILE}" "${TENANTS_FILE}" "${DEPLOY_DIR}" "${CONTAINERS_MODE}" <<'PYEOF'
 import copy
 import csv
 import io
@@ -61,7 +70,7 @@ import sys
 import tempfile
 import yaml
 
-root_dir, teams_file, tenants_file, deploy_dir = sys.argv[1:5]
+root_dir, teams_file, tenants_file, deploy_dir, containers_mode_override = sys.argv[1:6]
 platform_chart = os.path.join(root_dir, "charts", "robot-platform")
 workspace_chart = os.path.join(root_dir, "charts", "robot-workspace")
 
@@ -309,6 +318,10 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
         secret_suffix = auth.get("existingSecretSuffix", "-auth")
         existing_secret = f"{user}{secret_suffix}" if secret_suffix else ""
 
+        stor_containers = copy.deepcopy(stor.get("containers") or {})
+        if containers_mode_override:
+            stor_containers["type"] = containers_mode_override
+
         workspace_values = {
             "tenant": {
                 "user": user,
@@ -358,6 +371,14 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
                     "accessMode": "ReadWriteOnce",
                     "size": f"{t['nas_gi']}Gi",
                     "keepOnDelete": stor.get("keepOnDelete", True),
+                },
+                "containers": {
+                    "type": stor_containers.get("type", "pvc"),
+                    "existingClaim": stor_containers.get("existingClaim", ""),
+                    "storageClassName": stor_containers.get("storageClassName", "robot-local-path"),
+                    "accessMode": stor_containers.get("accessMode", "ReadWriteOnce"),
+                    "size": stor_containers.get("size", "60Gi"),
+                    "keepOnDelete": stor_containers.get("keepOnDelete", True),
                 },
                 "sharedRox": {
                     "isaacAssetsClaimName": (stor.get("isaacAssets") or {}).get("name", "isaac-assets-rox"),

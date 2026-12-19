@@ -41,9 +41,9 @@ groups:
       - alert: RobotTenantNasPvcUsageHigh
         expr: |
           (
-            kubelet_volume_stats_used_bytes{namespace=~"robot-team-.*"}
+            kubelet_volume_stats_used_bytes{namespace=~"robot-team-.*", persistentvolumeclaim=~".*-home"}
             /
-            kubelet_volume_stats_capacity_bytes{namespace=~"robot-team-.*"}
+            kubelet_volume_stats_capacity_bytes{namespace=~"robot-team-.*", persistentvolumeclaim=~".*-home"}
           ) > 0.85
         for: 15m
         labels:
@@ -56,6 +56,25 @@ groups:
             Personal NAS PVC {{ $labels.persistentvolumeclaim }} in namespace {{ $labels.namespace }} is at
             {{ printf "%.1f" (mul $value 100) }}% capacity (threshold: 85%). Ask the developer to clean up build artifacts
             or move transient caches out of /home/dev, or increase `nas_gi` in fleet/tenants.csv.
+
+      - alert: RobotTenantContainersPvcUsageHigh
+        expr: |
+          (
+            kubelet_volume_stats_used_bytes{namespace=~"robot-team-.*", persistentvolumeclaim=~".*-containers"}
+            /
+            kubelet_volume_stats_capacity_bytes{namespace=~"robot-team-.*", persistentvolumeclaim=~".*-containers"}
+          ) > 0.85
+        for: 15m
+        labels:
+          severity: warning
+          component: robot-infra
+          category: containers-pvc
+        annotations:
+          summary: "Tenant local containers PVC >85% full: {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}"
+          description: >-
+            Local containers PVC {{ $labels.persistentvolumeclaim }} in namespace {{ $labels.namespace }} is at
+            {{ printf "%.1f" (mul $value 100) }}% capacity (threshold: 85%). Run `podman-prune-safe` inside the tenant pod
+            to reclaim unused images/layers before /home/dev/.local/share/containers fills up.
 
       - alert: RobotTenantEmptyDirUsageHigh
         expr: |
@@ -94,9 +113,9 @@ groups:
           (
             (
               1 - (
-                node_filesystem_avail_bytes{mountpoint=~"/|/var/lib/kubelet", fstype!~"tmpfs|overlay|squashfs|nsfs"}
+                node_filesystem_avail_bytes{mountpoint=~"/|/var/lib/kubelet|/var/lib/robot-local-path", fstype!~"tmpfs|overlay|squashfs|nsfs"}
                 /
-                node_filesystem_size_bytes{mountpoint=~"/|/var/lib/kubelet", fstype!~"tmpfs|overlay|squashfs|nsfs"}
+                node_filesystem_size_bytes{mountpoint=~"/|/var/lib/kubelet|/var/lib/robot-local-path", fstype!~"tmpfs|overlay|squashfs|nsfs"}
               )
             )
             * on (instance) group_left(nodename)

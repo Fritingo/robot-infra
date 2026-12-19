@@ -46,6 +46,12 @@ defaults:
   storage:
     nasStorageClass: nas-nfs
     keepOnDelete: true
+    containers:
+      type: pvc
+      storageClassName: robot-local-path
+      accessMode: ReadWriteOnce
+      size: 60Gi
+      keepOnDelete: true
     isaacAssets:
       enabled: true
       name: isaac-assets-rox
@@ -133,8 +139,8 @@ defaults:
       limits.memory: "640Gi"
       requests.nvidia.com/gpu: "20"
       limits.nvidia.com/gpu: "20"
-      requests.storage: "1200Gi"
-      persistentvolumeclaims: "25"
+      requests.storage: "2600Gi"
+      persistentvolumeclaims: "45"
       pods: "25"
 
 # 5 team Namespaces x 20 tenant capacity = 100 tenants total.
@@ -151,8 +157,8 @@ teams:
         limits.memory: "640Gi"
         requests.nvidia.com/gpu: "20"
         limits.nvidia.com/gpu: "20"
-        requests.storage: "1200Gi"
-        persistentvolumeclaims: "25"
+        requests.storage: "2600Gi"
+        persistentvolumeclaims: "45"
         pods: "25"
 
   robot-team-b:
@@ -166,8 +172,8 @@ teams:
         limits.memory: "640Gi"
         requests.nvidia.com/gpu: "20"
         limits.nvidia.com/gpu: "20"
-        requests.storage: "1200Gi"
-        persistentvolumeclaims: "25"
+        requests.storage: "2600Gi"
+        persistentvolumeclaims: "45"
         pods: "25"
 
   robot-team-c:
@@ -181,8 +187,8 @@ teams:
         limits.memory: "640Gi"
         requests.nvidia.com/gpu: "20"
         limits.nvidia.com/gpu: "20"
-        requests.storage: "1200Gi"
-        persistentvolumeclaims: "25"
+        requests.storage: "2600Gi"
+        persistentvolumeclaims: "45"
         pods: "25"
 
   robot-team-d:
@@ -196,8 +202,8 @@ teams:
         limits.memory: "640Gi"
         requests.nvidia.com/gpu: "20"
         limits.nvidia.com/gpu: "20"
-        requests.storage: "1200Gi"
-        persistentvolumeclaims: "25"
+        requests.storage: "2600Gi"
+        persistentvolumeclaims: "45"
         pods: "25"
 
   robot-team-e:
@@ -211,6 +217,6 @@ teams:
         limits.memory: "640Gi"
         requests.nvidia.com/gpu: "20"
         limits.nvidia.com/gpu: "20"
-        requests.storage: "1200Gi"
-        persistentvolumeclaims: "25"
+        requests.storage: "2600Gi"
+        persistentvolumeclaims: "45"
         pods: "25"

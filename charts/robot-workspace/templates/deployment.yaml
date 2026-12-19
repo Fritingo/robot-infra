@@ -3,6 +3,14 @@
 {{- $muxPort := int (.Values.selkies.udpMuxPort | default 0) }}
 {{- $gpuEnabled := and .Values.gpu.enabled (gt (int (.Values.gpu.count | default 0)) 0) }}
 {{- $podmanSockPath := .Values.podman.socketPath | default "/run/user/1000/podman.sock" }}
+{{- $containers := .Values.storage.containers | default dict }}
+{{- $containersType := $containers.type | default "pvc" }}
+{{- if not (or (eq $containersType "pvc") (eq $containersType "emptyDir")) }}
+{{- fail (printf "storage.containers.type must be 'pvc' or 'emptyDir', got %q" $containersType) }}
+{{- end }}
+{{- if and (eq $containersType "pvc") ($containers.storageClassName) (contains "nfs" (lower $containers.storageClassName)) }}
+{{- fail (printf "storage.containers.storageClassName (%q) must not use NFS for /home/dev/.local/share/containers; use a local ext4 StorageClass such as 'robot-local-path'" $containers.storageClassName) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -225,7 +233,7 @@ spec:
             - name: robot-skills-rox
               mountPath: /opt/robot-skills
               readOnly: true
-            # 3. Local high-IOPS emptyDir for rootless Podman overlay graphroot
+            # 3. Local ext4 PVC (default) or emptyDir for rootless Podman overlay graphroot
             - name: containers-storage
               mountPath: /home/dev/.local/share/containers
             # 4. Local emptyDir for build/shader/pip caches
@@ -258,8 +266,13 @@ spec:
             claimName: {{ .Values.storage.sharedRox.robotSkillsClaimName | default "robot-skills-rox" }}
             readOnly: true
         - name: containers-storage
+          {{- if eq $containersType "pvc" }}
+          persistentVolumeClaim:
+            claimName: {{ include "robot-workspace.containersClaimName" . }}
+          {{- else }}
           emptyDir:
-            sizeLimit: {{ .Values.storage.ephemeral.containersSizeLimit | default "60Gi" }}
+            sizeLimit: {{ .Values.storage.ephemeral.containersSizeLimit | default ($containers.size | default "60Gi") }}
+          {{- end }}
         - name: dev-cache
           emptyDir:
             sizeLimit: {{ .Values.storage.ephemeral.cacheSizeLimit | default "10Gi" }}

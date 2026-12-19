@@ -177,12 +177,12 @@ kubectl -n robot-team-a exec -it "${ALICE_POD}" -- timeout 3 bash -c "cat < /dev
 # 2. 確認 automountServiceAccountToken: false（容器內無 Token）
 kubectl -n robot-team-a exec -it "${ALICE_POD}" -- ls /var/run/secrets/kubernetes.io/serviceaccount/token 2>&1 || echo "NO_SA_TOKEN_OK"
 
-# 3. 驗證 B3 持久化邊界：/home/dev (NAS PVC) 留存、/home/dev/.local/share/containers (emptyDir) 重啟重建
+# 3. 驗證持久化邊界：/home/dev (NAS PVC) 永遠留存；/home/dev/.local/share/containers 在 pvc 模式下留存、在 emptyDir 模式下重建
 kubectl -n robot-team-a exec "${ALICE_POD}" -- bash -lc 'echo "PERSIST_OK" > /home/dev/pvc-check.txt'
 kubectl -n robot-team-a rollout restart deploy/alice
 kubectl -n robot-team-a rollout status deploy/alice --timeout=120s
 kubectl -n robot-team-a exec deploy/alice -- cat /home/dev/pvc-check.txt
 
-# 4. 執行自動化 Pod-kill PVC 災難復原測試
-bash scripts/test-pvc-recovery.sh --namespace robot-team-a --deployment alice --user dev
+# 4. 執行自動化 Pod-kill PVC 災難復原測試（支援 --containers-mode auto|pvc|emptyDir，預設 auto）
+bash scripts/test-pvc-recovery.sh --namespace robot-team-a --deployment alice --user dev --containers-mode auto
 ```

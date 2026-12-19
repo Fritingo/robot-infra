@@ -14,7 +14,7 @@ v3.0 取消動態帳號改名，所有租戶容器內部統一使用固定帳號
 | :---: | :--- | :--- | :---: | :---: | :--- |
 | 1 | `/home/dev` | 個人 NAS NFS PVC (`<user>-home`) | `40Gi` (RWO) | **永久保留** | 程式碼、`ros2_ws`、Blender/USD 專案、設定檔、`/home/dev/.ssh/host_keys` 與 Git 倉庫。 |
 | 2 | `/opt/isaac-assets`<br>`/opt/robot-skills`<br>`/opt/isaac-sim` *(選用)* | 共享 NAS NFS ROX PVC (`isaac-assets-rox`, `robot-skills-rox`, 選用 `isaac-sim-rox`) | 團隊共享 (ROX, 唯讀) | **永久保留（唯讀）** | 團隊共用的離線 Isaac Sim 資產庫、`robot-skill` 套件與選用的共享 Isaac Sim 6.2 主程式；容器內不可寫入。 |
-| 3 | `/home/dev/.local/share/containers` | 節點本機 `emptyDir` | `60Gi` | **重啟清空（暫存）** | Rootless Podman `overlay` 驅動的 `graphroot`（`/home/dev/.local/share/containers/storage`），存放拉取/建置的容器映像與容器層。 |
+| 3 | `/home/dev/.local/share/containers` | **預設 `pvc` 模式**：節點本機 NVMe PVC (`<user>-containers`, `robot-local-path`, `WaitForFirstConsumer` + `Retain`)<br>**舊版 `emptyDir` 模式**：節點本機 `emptyDir` | `60Gi` | **`pvc` 模式：重啟保留（本機節點）**<br>`emptyDir` 模式：重啟清空 | Rootless Podman `overlay` 驅動的 `graphroot`（`/home/dev/.local/share/containers/storage`），存放拉取/建置的容器映像與容器層；**嚴禁掛載於 `nas-nfs` 或任何 NFS StorageClass**。 |
 | 4 | `/home/dev/.cache` | 節點本機 `emptyDir` | `10Gi` | **重啟清空（暫存）** | Vulkan/NVIDIA Shader、Warp/CUDA JIT、`pip`/`uv`、Blender 與 Isaac Sim 執行期快取。 |
 | 5 | `/tmp` | 節點本機 `emptyDir` | `8Gi` | **重啟清空（暫存）** | X11 socket (`/tmp/.X11-unix`)、暫存編譯產物與臨時測試檔案。 |
 | 6 | `/dev/shm` | 記憶體 `emptyDir` (`medium: Memory`) | `4Gi` | **重啟清空（RAM）** | Selkies 影像緩衝、Isaac Sim 與 FastDDS SHM（`ROS_FASTDDS_PROFILE=shm`）共享記憶體；計入 Pod 記憶體配額。 |
@@ -22,21 +22,22 @@ v3.0 取消動態帳號改名，所有租戶容器內部統一使用固定帳號
 | + | `/etc/containers/registries.conf` | 團隊 ConfigMap (`robot-registries-conf`) | `subPath` 唯讀 | **由平台統一管理** | 將 `docker.io`、`ghcr.io`、`quay.io`、`nvcr.io` 自動導向內部 Air-Gap Registry。 |
 
 > **為什麼不把 `/home/dev/.local/share/containers` 放在 NAS NFS？**
-> Podman `overlay` 驅動高度依賴 Linux `xattr`、檔案鎖與大量小檔 metadata IOPS；在 NFS 上直接作為 `graphroot` 會導致 `overlay` 失敗或效能極度低落。將 `.local/share/containers` 與 `.cache` 覆蓋掛載於節點本機 NVMe/SSD `emptyDir`，同時保留 `/home/dev` 落於 NAS PVC，即可兼顧**程式碼跨節點持久化**與**本機 `overlay` 高速執行**。
+> Podman `overlay` 驅動高度依賴 Linux `xattr`、檔案鎖與大量小檔 metadata IOPS；在 NFS 上直接作為 `graphroot` 會導致 `overlay` 失敗或效能極度低落。將 `.local/share/containers` 與 `.cache` 覆蓋掛載於節點本機 NVMe/SSD（預設 `robot-local-path` 本機 PVC 或舊版 `emptyDir`），同時保留 `/home/dev` 落於 NAS PVC，即可兼顧**程式碼跨節點持久化**與**本機 `overlay` 高速執行**。
 
 ---
 
 ## 2. 什麼資料會跨 Pod 重啟保留 vs. 什麼會消失？
 
-### 會保留（安全存放於 NAS PVC `/home/dev`）
-- `/home/dev/workspace/`、`/home/dev/ros2_ws/`、`/home/dev/projects/` 等個人專案與原始碼
+### 會保留
+- `/home/dev/workspace/`、`/home/dev/ros2_ws/`、`/home/dev/projects/` 等個人專案與原始碼（NAS PVC，跨節點保留）
 - `/home/dev/compose/` 中的 `compose.yaml`、`Dockerfile`、設定檔與需要持久化的資料庫/模型資料目錄
 - `/home/dev/.ssh/`（含 `authorized_keys` 與系統自動持久化於 `/home/dev/.ssh/host_keys` 的 SSH Host Keys）
 - `/home/dev/.bashrc`、`/home/dev/.gitconfig`、IDE 個人設定
 - `/home/dev/.local/curobo_cache/{warp,curobo}`（選用：若將 cuRobo / Warp JIT 快取導向持久化 NAS 路徑）
+- `/home/dev/.local/share/containers`（**僅預設 `pvc` 模式**，落於原節點 `robot-local-path` 本機 NVMe PVC：Pod 刪除/重建後保留已拉取/建置的 Podman/Docker 映像與 Named Volumes；`helm.sh/resource-policy: keep`）
 
 ### 會清空（位於本機 `emptyDir` 或記憶體 `tmpfs`，Pod 重建 / 排程至他節點後歸零）
-- `/home/dev/.local/share/containers`：所有已 `docker pull` / `docker build` 的映像檔、已建立的容器、以及 **Podman Named Volumes**（預設儲存於 `graphroot/volumes/` 下）！
+- `/home/dev/.local/share/containers`（僅舊版 **`emptyDir` 模式**，以 `storage.containers.type: emptyDir` 或 `--containers-mode emptyDir` 啟用時）：所有已 `docker pull` / `docker build` 的映像檔、已建立的容器、以及 **Podman Named Volumes**！
 - `/home/dev/.cache`：Shader、Warp、`pip`、`npm` 等快取（重建後會自動重新生成或自內網快取拉取）。
 - `/tmp`、`/dev/shm`、`/run/user/1000`：所有臨時檔案、IPC 記憶體與執行期 socket。
 
@@ -48,7 +49,7 @@ v3.0 取消動態帳號改名，所有租戶容器內部統一使用固定帳號
 
 ## 3. `docker compose` Bind-Mount 最佳實踐
 
-由於 Podman **Named Volumes** 位於 `/home/dev/.local/share/containers/storage/volumes`（本機 `emptyDir`，Pod 重啟即清空），在 B3 + NAS 架構下撰寫 `compose.yaml` 請遵循以下原則：
+由於 Podman **Named Volumes** 位於 `/home/dev/.local/share/containers/storage/volumes`（預設 `pvc` 模式下於原節點保留，舊版 `emptyDir` 模式下 Pod 重啟即清空；跨節點持久化資料仍須放 NAS `/home/dev`），在 B3 + NAS 架構下撰寫 `compose.yaml` 請遵循以下原則：
 
 1. **需要持久化的狀態 → Bind-Mount 至 `/home/dev/...`（NAS PVC）**：
    - 例如原始碼、訓練權重輸出、設定檔、輕量 SQLite / 匯出資料。
@@ -83,7 +84,7 @@ services:
 ```
 
 4. **自建映像請推送回內部 Registry**：
-   - 因 `/home/dev/.local/share/containers` 於 Pod 重建後會清空，若使用 `docker build` 建置了需要長期保留的專案映像，請在建置完成後執行 `docker push registry.internal:5000/<team>/<image>:<tag>`。
+   - 在舊版 `emptyDir` 模式（或需跨節點遷移）下，`/home/dev/.local/share/containers` 於 Pod 重建/換節點後會清空；若使用 `docker build` 建置了需要長期保留的專案映像，請在建置完成後執行 `docker push registry.internal:5000/<team>/<image>:<tag>`。
 
 ---
 

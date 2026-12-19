@@ -1,4 +1,20 @@
-{{- if and .Values.storage.home.enabled (not .Values.storage.home.existingClaim) }}
+{{- $containers := .Values.storage.containers | default dict }}
+{{- $containersType := $containers.type | default "pvc" }}
+{{- if not (or (eq $containersType "pvc") (eq $containersType "emptyDir")) }}
+{{- fail (printf "storage.containers.type must be 'pvc' or 'emptyDir', got %q" $containersType) }}
+{{- end }}
+{{- $renderHome := and .Values.storage.home.enabled (not .Values.storage.home.existingClaim) }}
+{{- $renderContainers := and (eq $containersType "pvc") (not $containers.existingClaim) }}
+{{- if $renderContainers }}
+{{- $sc := $containers.storageClassName | default "" }}
+{{- if not $sc }}
+{{- fail "storage.containers.storageClassName must be non-empty when storage.containers.type is 'pvc' and existingClaim is not set" }}
+{{- end }}
+{{- if contains "nfs" (lower $sc) }}
+{{- fail (printf "storage.containers.storageClassName (%q) must not use NFS for /home/dev/.local/share/containers; use a local ext4 StorageClass such as 'robot-local-path'" $sc) }}
+{{- end }}
+{{- end }}
+{{- if $renderHome }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -20,4 +36,28 @@ spec:
   resources:
     requests:
       storage: {{ .Values.storage.home.size | default "40Gi" }}
+{{- end }}
+{{- if $renderContainers }}
+{{- if $renderHome }}
+---
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "robot-workspace.containersClaimName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-workspace.labels" . | nindent 4 }}
+    app.kubernetes.io/storage-type: local-containers
+  {{- if $containers.keepOnDelete }}
+  annotations:
+    "helm.sh/resource-policy": keep
+  {{- end }}
+spec:
+  accessModes:
+    - {{ $containers.accessMode | default "ReadWriteOnce" }}
+  storageClassName: {{ $containers.storageClassName | quote }}
+  resources:
+    requests:
+      storage: {{ $containers.size | default "60Gi" }}
 {{- end }}

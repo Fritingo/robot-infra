@@ -11,6 +11,7 @@ set -euo pipefail
 # ==============================================================================
 
 SYSCTL_FILE="/etc/sysctl.d/99-robot-gpu-node.conf"
+LOCAL_PATH_DIR="${LOCAL_PATH_DIR:-/var/lib/robot-local-path}"
 DRY_RUN=0
 CHECK_ONLY=0
 
@@ -37,7 +38,7 @@ One-time manual host tuning and readiness check for the 4 dedicated GPU nodes
 
 Options:
   --dry-run    Print planned sysctl changes and run read-only node checks without modifying the host
-  --check      Verify sysctl values, containerd, unprivileged userns, and NVIDIA runtime/GPU status (read-only)
+  --check      Verify sysctl values, containerd, unprivileged userns, NVIDIA runtime/GPU status, and /var/lib/robot-local-path storage (read-only)
   -h, --help   Show this help message
 EOF
 }
@@ -216,6 +217,77 @@ check_nvidia() {
   fi
 }
 
+apply_local_path_dir() {
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    info "DRY-RUN: would create ${LOCAL_PATH_DIR} (mode 0755)"
+    return 0
+  fi
+
+  if [[ "$(id -u)" -ne 0 ]]; then
+    echo "[ERROR] Creating ${LOCAL_PATH_DIR} requires root privileges (use sudo, or run with --check / --dry-run)." >&2
+    exit 1
+  fi
+
+  info "Ensuring local-path storage directory ${LOCAL_PATH_DIR} exists (mode 0755)..."
+  mkdir -p "${LOCAL_PATH_DIR}"
+  chmod 0755 "${LOCAL_PATH_DIR}"
+}
+
+check_local_path_storage() {
+  echo ""
+  echo "=== 5. Local-Path Persistent Container Storage (/var/lib/robot-local-path) ==="
+  local probe_dir="${LOCAL_PATH_DIR}"
+  if [[ ! -d "$probe_dir" ]]; then
+    if [[ "$DRY_RUN" -eq 1 || "$CHECK_ONLY" -eq 1 ]]; then
+      warn "${LOCAL_PATH_DIR} does not exist yet; probing nearest existing parent directory"
+    else
+      fail "${LOCAL_PATH_DIR} does not exist"
+    fi
+    while [[ ! -d "$probe_dir" && "$probe_dir" != "/" ]]; do
+      probe_dir="$(dirname "$probe_dir")"
+    done
+  else
+    ok "Directory ${LOCAL_PATH_DIR} exists"
+  fi
+
+  local fstype=""
+  if command -v findmnt >/dev/null 2>&1; then
+    fstype="$(findmnt -n -o FSTYPE --target "$probe_dir" 2>/dev/null || echo "")"
+  fi
+  if [[ -z "$fstype" ]]; then
+    fstype="$(df -PT "$probe_dir" 2>/dev/null | awk 'NR==2 {print $2}' || echo "")"
+  fi
+
+  if [[ "$fstype" =~ ^nfs ]]; then
+    fail "${LOCAL_PATH_DIR} (via ${probe_dir}) is backed by NFS (${fstype}) — refusing to proceed!"
+    echo "[ERROR] NFS is strictly forbidden for ${LOCAL_PATH_DIR}. Mount a local ext4/xfs NVMe volume instead." >&2
+    exit 1
+  elif [[ "$fstype" == "ext4" || "$fstype" == "xfs" ]]; then
+    ok "Filesystem for ${probe_dir} is ${fstype}"
+  else
+    fail "Unsupported or undetected filesystem '${fstype:-unknown}' for ${probe_dir} (require ext4 or xfs)"
+  fi
+
+  local mount_info=""
+  local total_gb=""
+  local mountpoint=""
+  if command -v df >/dev/null 2>&1; then
+    mount_info="$(df -BG "$probe_dir" 2>/dev/null | awk 'NR==2 {print $2, $4, $6}' || echo "")"
+    if [[ -n "$mount_info" ]]; then
+      total_gb="$(awk '{gsub(/G/, "", $1); print $1}' <<< "$mount_info")"
+      local avail_gb
+      avail_gb="$(awk '{print $2}' <<< "$mount_info")"
+      mountpoint="$(awk '{print $3}' <<< "$mount_info")"
+      info "Mountpoint: ${mountpoint} | Total: ${total_gb}G | Available: ${avail_gb}"
+    fi
+  fi
+
+  info "Capacity planning: 30 tenants x 60Gi ≈ 1.8TB+, recommend dedicated >= 2TB-4TB NVMe RAID/LVM for /var/lib/robot-local-path"
+  if [[ "$total_gb" =~ ^[0-9]+$ ]] && (( total_gb < 1800 )); then
+    warn "Detected total capacity ${total_gb}G on ${mountpoint:-$probe_dir} is below recommended 1800Gi minimum"
+  fi
+}
+
 echo "=============================================================================="
 echo " robot-infra v3.0 — Dedicated GPU Node Tuning (workload=robot-gpu ONLY)"
 echo " Hostname: $(hostname 2>/dev/null || echo unknown)"
@@ -224,12 +296,14 @@ echo "==========================================================================
 
 if [[ "$CHECK_ONLY" -eq 0 ]]; then
   apply_sysctl
+  apply_local_path_dir
 fi
 
 check_sysctl_values
 check_containerd
 check_userns
 check_nvidia
+check_local_path_storage
 
 echo ""
 echo "=============================================================================="

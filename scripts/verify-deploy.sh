@@ -14,13 +14,13 @@ Usage: $(basename "$0") [--deploy-dir PATH] [--teams-file PATH] [--skip-airgap] 
 Automated CI gate for robot-infra v3.0 rendered manifests and Helm charts.
 Validates:
   1. helm lint on charts/robot-platform and charts/robot-workspace
-  2. Zero Cluster-Scoped resources and zero RBAC across deploy/
+  2. Zero Cluster-Scoped resources, zero RBAC, and zero DaemonSet across deploy/
   3. Zero empty podSelector: {} in NetworkPolicies; strict tenant label lock
   4. Zero GlobalNetworkPolicy / CiliumClusterwideNetworkPolicy / ClusterNetworkPolicy
   5. Zero duplicate udpMuxPort / hostPort or duplicate Ingress host+path
   6. Team ResourceQuota >= sum of tenant requests/limits + PVCs + Pods (incl. ROX PVCs)
   7. Pure Air-Gap internal registry images + valid registries.conf TOML (unless --skip-airgap)
-  8. v3.0 Deployment/Service/Ingress hardening & exact 7 B3+NAS mounts + registries.conf
+  8. v3.0 Deployment/Service/Ingress hardening, B3+NAS/local-containers mounts (0 NFS violations) + registries.conf
 EOF
 }
 
@@ -96,6 +96,7 @@ FORBIDDEN_KINDS = {
     "CSINode",
     "VolumeAttachment",
     "PodSecurityPolicy",
+    "DaemonSet",
     # Global / Cluster NetworkPolicies
     "GlobalNetworkPolicy",
     "CiliumClusterwideNetworkPolicy",
@@ -152,13 +153,17 @@ errors = []
 if not os.path.isdir(deploy_dir):
     fail_list([f"Deploy directory does not exist: {deploy_dir}"])
 
-# Load expected internal registry host from fleet/teams.yaml
+# Load expected internal registry host & NAS StorageClass from fleet/teams.yaml
 registry_host = None
+nas_sc = "nas-nfs"
+tcfg = {}
+if os.path.isfile(teams_file):
+    with open(teams_file, "r", encoding="utf-8") as tf:
+        tcfg = yaml.safe_load(tf) or {}
+    nas_sc = ((tcfg.get("defaults") or {}).get("storage") or {}).get("nasStorageClass", "nas-nfs")
 if not skip_airgap:
     if not os.path.isfile(teams_file):
         fail_list([f"Teams file not found for air-gap validation: {teams_file}"])
-    with open(teams_file, "r", encoding="utf-8") as tf:
-        tcfg = yaml.safe_load(tf) or {}
     registry_host = ((tcfg.get("defaults") or {}).get("registry") or {}).get("host")
     if not registry_host:
         fail_list([f"defaults.registry.host missing in {teams_file}"])
@@ -181,6 +186,11 @@ ns_usage = defaultdict(lambda: defaultdict(Decimal))
 ns_has_netpol = set()
 ns_has_reg_cm = set()
 ns_list = set()
+ns_pvcs = {}                # (ns, name) -> (loc, doc)
+containers_pvc_refs = []    # (loc, ns, claim, user_lbl)
+containers_pvc_count = 0
+containers_emptydir_count = 0
+containers_nfs_violations = 0
 total_docs = 0
 total_deployments = 0
 total_services = 0
@@ -300,15 +310,32 @@ for path in yaml_files:
                     errors.append(f"{loc}: Invalid ResourceQuota value {rk}={rv}: {exc}")
             ns_quotas[ns] = parsed_hard
 
-        # Check 5b: PersistentVolumeClaim usage tracking
+        # Check 5b: PersistentVolumeClaim usage tracking & local-containers non-NFS validation
         elif kind == "PersistentVolumeClaim":
+            ns_pvcs[(ns, name)] = (loc, doc)
             ns_usage[ns]["persistentvolumeclaims"] += Decimal(1)
-            storage_req = (((doc.get("spec") or {}).get("resources") or {}).get("requests") or {}).get("storage")
+            pvc_spec = doc.get("spec") or {}
+            storage_req = ((pvc_spec.get("resources") or {}).get("requests") or {}).get("storage")
             if storage_req:
                 try:
                     ns_usage[ns]["requests.storage"] += parse_quantity(storage_req)
                 except ValueError as exc:
                     errors.append(f"{loc}: Invalid PVC storage quantity {storage_req}: {exc}")
+            pvc_labels = meta.get("labels") or {}
+            if pvc_labels.get("app.kubernetes.io/storage-type") == "local-containers" or name.endswith("-containers"):
+                sc_name = str(pvc_spec.get("storageClassName") or "").strip()
+                if not sc_name or sc_name.lower() == str(nas_sc).lower() or "nfs" in sc_name.lower():
+                    containers_nfs_violations += 1
+                    errors.append(
+                        f"{loc}: local-containers PVC must use a non-empty, non-NFS StorageClass "
+                        f"(got {sc_name!r}, nasStorageClass={nas_sc!r})"
+                    )
+                access_modes = pvc_spec.get("accessModes") or []
+                if "ReadWriteMany" in access_modes:
+                    containers_nfs_violations += 1
+                    errors.append(
+                        f"{loc}: local-containers PVC must NOT use ReadWriteMany accessMode (got {access_modes})"
+                    )
 
         # Check 6b: ConfigMap robot-registries-conf TOML check
         elif kind == "ConfigMap" and name == "robot-registries-conf":
@@ -483,8 +510,42 @@ for path in yaml_files:
                         if claim != expected_claim:
                             errors.append(f"{loc}: {mpath} must mount PVC '{expected_claim}' (got {claim!r})")
 
-                # 3, 4, 5. Disk emptyDirs with sizeLimit
-                for mpath in ("/home/dev/.local/share/containers", "/home/dev/.cache", "/tmp"):
+                # 3. /home/dev/.local/share/containers -> local non-NFS PVC or B3 emptyDir with sizeLimit
+                m_ct = mounts.get("/home/dev/.local/share/containers")
+                if not m_ct:
+                    errors.append(f"{loc}: Missing mount /home/dev/.local/share/containers")
+                else:
+                    v = volumes.get(m_ct["name"], {})
+                    if "nfs" in v or "hostPath" in v:
+                        containers_nfs_violations += 1
+                        errors.append(f"{loc}: /home/dev/.local/share/containers must NOT use nfs or hostPath (got {v})")
+                    elif "persistentVolumeClaim" in v:
+                        claim = (v.get("persistentVolumeClaim") or {}).get("claimName")
+                        if not claim:
+                            errors.append(f"{loc}: /home/dev/.local/share/containers PVC claimName is empty (got {v})")
+                        elif user_lbl and claim == f"{user_lbl}-home":
+                            containers_nfs_violations += 1
+                            errors.append(
+                                f"{loc}: /home/dev/.local/share/containers must NOT reuse home PVC '{user_lbl}-home'"
+                            )
+                        else:
+                            containers_pvc_refs.append((loc, ns, claim, user_lbl))
+                            containers_pvc_count += 1
+                    elif "emptyDir" in v:
+                        ed = v.get("emptyDir")
+                        if not isinstance(ed, dict) or not ed.get("sizeLimit"):
+                            errors.append(
+                                f"{loc}: /home/dev/.local/share/containers emptyDir must specify sizeLimit (got {v})"
+                            )
+                        else:
+                            containers_emptydir_count += 1
+                    else:
+                        errors.append(
+                            f"{loc}: /home/dev/.local/share/containers must be backed by local PVC or emptyDir with sizeLimit (got {v})"
+                        )
+
+                # 4, 5. Disk emptyDirs with sizeLimit
+                for mpath in ("/home/dev/.cache", "/tmp"):
                     mm = mounts.get(mpath)
                     if not mm:
                         errors.append(f"{loc}: Missing B3 emptyDir mount {mpath}")
@@ -565,6 +626,27 @@ for path in yaml_files:
                 if req_path not in paths_seen_here:
                     errors.append(f"{loc}: Ingress missing required path '{req_path}'")
 
+# Cross-validate containers PVC references against rendered PVCs
+for loc, ns, claim, user_lbl in containers_pvc_refs:
+    if (ns, claim) in ns_pvcs:
+        _, pvc_doc = ns_pvcs[(ns, claim)]
+        pvc_spec = pvc_doc.get("spec") or {}
+        sc_name = str(pvc_spec.get("storageClassName") or "").strip()
+        if not sc_name or sc_name.lower() == str(nas_sc).lower() or "nfs" in sc_name.lower():
+            containers_nfs_violations += 1
+            errors.append(
+                f"{loc}: containers PVC '{claim}' in namespace '{ns}' must use a non-empty, non-NFS StorageClass "
+                f"(got {sc_name!r}, nasStorageClass={nas_sc!r})"
+            )
+        access_modes = pvc_spec.get("accessModes") or []
+        if "ReadWriteMany" in access_modes:
+            containers_nfs_violations += 1
+            errors.append(
+                f"{loc}: containers PVC '{claim}' in namespace '{ns}' must NOT use ReadWriteMany (got {access_modes})"
+            )
+    elif user_lbl and claim == f"{user_lbl}-containers":
+        errors.append(f"{loc}: Referenced containers PVC '{claim}' not found in rendered manifests for namespace '{ns}'")
+
 # Check 5d: ResourceQuota sufficiency per team Namespace
 QUOTA_KEYS = (
     "requests.cpu",
@@ -605,9 +687,10 @@ print(
     f"({total_deployments} Deployments, {total_services} Services, {total_ingresses} Ingresses, {total_netpols} NetworkPolicies)."
 )
 print(
-    f"      0 Cluster-Scoped/RBAC/GlobalNetPol | 0 empty podSelectors | "
+    f"      0 Cluster-Scoped/RBAC/GlobalNetPol/DaemonSet | 0 empty podSelectors | "
     f"0 duplicate udpMuxPorts ({len(seen_udp_ports)} allocated) | "
     f"0 duplicate Ingress routes ({len(seen_ingress_routes)} routes) | "
+    f"containers_storage (pvc={containers_pvc_count}, emptyDir={containers_emptydir_count}, {containers_nfs_violations} NFS violations) | "
     f"All ResourceQuotas sufficient | Air-Gap={'SKIPPED' if skip_airgap else f'OK ({registry_host})'}"
 )
 PYEOF

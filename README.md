@@ -8,7 +8,7 @@
 - **零 Cluster-Scoped 與零 RBAC**：所有部署物件皆為標準 Namespace-scoped 資源，不建立任何 `Role`、`RoleBinding`、`ClusterRole`、`ClusterRoleBinding`、`ServiceAccount`、`CRD` 或全域網路政策，且 Pod 強制 `automountServiceAccountToken: false`。
 - **零干擾 `NetworkPolicy`**：所有團隊 `NetworkPolicy` 皆將 `podSelector` 鎖死於 `app.kubernetes.io/part-of: robot-infra` 與 `app.kubernetes.io/component: tenant`（絕不使用空 `podSelector: {}`），不影響同叢集其他業務。
 - **純 Air-Gap 與無 HTTPS**：所有映像經由內部 Registry（如 `registry.internal:5000`）與共享 `robot-registries-conf` ConfigMap 鏡像拉取；Ingress 強制停用 HTTPS 重導向；Selkies X11（XFCE4）同時支援 **WebSockets**（含 `jpeg` 備援）與 **WebRTC**（每租戶獨立 `udpMuxPort` `59001–59100` + `rtc-config-airgap.json`）。
-- **B3 + NAS NFS 七重掛載架構**：固定容器帳號 `dev`（UID/GID `1000`，家目錄 `/home/dev`），持久化資料寫入個人 NAS PVC（`/home/dev`，40Gi）與共享唯讀 ROX PVC（`/opt/isaac-assets`、`/opt/robot-skills`，可選掛載共享主程式 `/opt/isaac-sim`），高速 I/O 與 Podman `overlay` 層寫入節點本機 `emptyDir`（`/home/dev/.local/share/containers` 60Gi、`/home/dev/.cache` 10Gi、`/tmp` 8Gi）與記憶體 `tmpfs`（`/dev/shm` 4Gi、`/run/user/1000` 1Gi）。cuRobo / Warp JIT 快取可在持久化 NAS（`/home/dev/.local/curobo_cache/{warp,curobo}`）與本機暫存（`/home/dev/.cache`）間透過環境變數切換。
+- **B3 + NAS 七重掛載架構（容器儲存雙模式）**：固定容器帳號 `dev`（UID/GID `1000`，家目錄 `/home/dev`），持久化資料寫入個人 NAS PVC（`/home/dev`，40Gi）與共享唯讀 ROX PVC（`/opt/isaac-assets`、`/opt/robot-skills`，可選掛載共享主程式 `/opt/isaac-sim`）；Podman `overlay` 層（`/home/dev/.local/share/containers`，60Gi）**預設採節點本機 PVC 模式**（`storage.containers.type: pvc`、`StorageClass: robot-local-path`、本機 `ext4`/`xfs` NVMe、`WaitForFirstConsumer` + `Retain` + `helm.sh/resource-policy: keep`，Pod 刪除重建後仍保留已拉取/建置的映像），亦可於 `fleet/teams.yaml` 或 `scripts/render-fleet.sh --containers-mode emptyDir` 切換回傳統 B3 `emptyDir`（60Gi 暫存）模式；**嚴禁**掛載於 `nas-nfs` 或任何 NFS StorageClass。其餘高速暫存寫入本機 `emptyDir`（`/home/dev/.cache` 10Gi、`/tmp` 8Gi）與記憶體 `tmpfs`（`/dev/shm` 4Gi、`/run/user/1000` 1Gi）。cuRobo / Warp JIT 快取可在持久化 NAS（`/home/dev/.local/curobo_cache/{warp,curobo}`）與本機暫存（`/home/dev/.cache`）間透過環境變數切換。
 - **雙零迴圈 Helm Charts + 離線 CI 驗證**：拆分為團隊層 `charts/robot-platform` 與單租戶層 `charts/robot-workspace`，由 `fleet/{teams.yaml,tenants.csv}` 經 `scripts/render-fleet.sh` 一次產出 `deploy/` 清單，並由 `scripts/verify-deploy.sh` 執行 7 項自動化稽核。
 - **唯讀監控與告警**：移除自動回收 CronJob 與 RBAC，改提供唯讀 `monitoring/prometheus-alerts.yaml` 與 `monitoring/grafana-gpu-fleet.json`，直接整合既有 Prometheus / DCGM Exporter / Grafana。
 
@@ -20,7 +20,7 @@
 | 遠端終端 | OpenSSH (`2222` / `/ssh` `2223`) | 支援 `${SSH_PORT:-2222}` 設定與 Ingress `/ssh` WebSocket 通道；Host Keys 持久化於 `/home/dev/.ssh/host_keys` |
 | 機器人開發 | ROS 2 Jazzy + MoveIt 2 (`rmw_fastrtps_cpp`) | 預設 FastDDS `127.0.0.1` UDPv4 單 Pod 隔離，可選 `ROS_FASTDDS_PROFILE=shm` 64MB Zero-Copy |
 | 3D 與模擬 | Blender 4.5 LTS + MCP (`9876`)、Isaac Sim 6.2 (`8226`) | 透過 ROX PVC 共享 `/opt/isaac-assets` 與 `/opt/robot-skills`，內建 `launch-isaac-sim` 與 `blender-mcp-launch` |
-| 容器執行 | Rootless Podman / Docker (`mig-podman`) + `docker compose` | `overlay` 驅動落盤於本機 `emptyDir`（60Gi），`runroot` 與 `podman.sock` 位於 `/run/user/1000`，自動 GPU 穿透與 `registries.conf` 鏡像 |
+| 容器執行 | Rootless Podman / Docker (`mig-podman`) + `docker compose` | `overlay` 驅動落盤於本機 NVMe PVC（`robot-local-path`，60Gi，預設）或 `emptyDir`（60Gi 暫存），嚴禁 NFS；`runroot` 與 `podman.sock` 位於 `/run/user/1000` |
 | 編排與驗證 | `charts/robot-platform` + `charts/robot-workspace` | 單一真實來源 `fleet/{teams.yaml,tenants.csv}` → `scripts/render-fleet.sh` → `scripts/verify-deploy.sh` → `kubectl apply -R -f deploy/` |
 | 唯讀監控 | Prometheus Alerts + Grafana Dashboard | 24h GPU 閒置榜、VRAM 用量、NAS PVC (>85%)、`emptyDir` (>85%)、GPU 節點 `/var/lib/kubelet` (>80%)、`OOMKilled` 與 4 節點負載分佈 |
 
@@ -44,8 +44,11 @@
 # 先乾跑檢查節點狀態（切勿在非 GPU 節點執行）
 sudo bash scripts/init-gpu-node.sh --dry-run
 
-# 套用 4 項高密度核心參數（/etc/sysctl.d/99-robot-gpu-node.conf）
+# 套用 4 項高密度核心參數（/etc/sysctl.d/99-robot-gpu-node.conf）並建立/驗證 /var/lib/robot-local-path（本機 ext4/xfs）
 sudo bash scripts/init-gpu-node.sh
+
+# 叢集管理員一次性安裝 node-local StorageClass 與 Provisioner（獨立於 deploy/ 與 charts/ 之外）
+kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml
 ```
 
 > 同時將 `charts/robot-workspace/files/podman-rootless-seccomp.json` 複製至 `/var/lib/kubelet/seccomp/`，並於 Ubuntu 24.04+ 節點安裝 `security/apparmor/install-apparmor-profile.sh`。詳見 [Kubernetes 專用 GPU 節點設定指南](doc/k8s-node-setup.md)。

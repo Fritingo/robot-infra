@@ -28,12 +28,17 @@ done
 請**僅在 4 台專用 GPU 節點**執行 `scripts/init-gpu-node.sh`：
 
 ```bash
-# 先以乾跑模式檢查目前 sysctl、containerd、userns 與 NVIDIA Runtime 狀態
+# 先以乾跑模式檢查目前 sysctl、containerd、userns、/var/lib/robot-local-path 與 NVIDIA Runtime 狀態
 sudo bash scripts/init-gpu-node.sh --dry-run
 
-# 確認目標為專用 GPU 節點後套用並持久化至 /etc/sysctl.d/99-robot-gpu-node.conf
+# 確認目標為專用 GPU 節點後套用並持久化至 /etc/sysctl.d/99-robot-gpu-node.conf，同時建立並驗證 /var/lib/robot-local-path
 sudo bash scripts/init-gpu-node.sh
+
+# 叢集管理員一次性安裝 node-local StorageClass（robot-local-path，Namespace robot-local-path，嚴格隔離於 4 台 workload=robot-gpu 節點，位於 deploy/ 與 charts/ 之外）
+kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml
 ```
+
+> **`/var/lib/robot-local-path` 驗證規則**：`scripts/init-gpu-node.sh` 會自動建立 `/var/lib/robot-local-path` 並驗證其為節點本機 `ext4`/`xfs` 檔案系統（若偵測到 `nfs`/`nfs4` 立即中止），同時提醒預留至少 `30 × 60Gi ≈ 1.8TB+` 專用高速 NVMe 空間。
 
 `scripts/init-gpu-node.sh` 會持久化下列 **4 項關鍵 `sysctl` 參數**：
 
@@ -85,7 +90,7 @@ sudo bash scripts/init-gpu-node.sh
 | `/home/dev` (`<user>-home`, 40Gi) | **NAS NFS PVC (RWO)** | 存放程式碼、`ros2_ws`、Blender 專案、`/home/dev/.ssh/host_keys`。建議 NFSv4.1 (`rsize=1048576,wsize=1048576,noatime,actimeo=60`)；Deployment 預設 `fsGroupChangePolicy: OnRootMismatch` 避免大型家目錄啟動遞迴 `chown` 卡死。 |
 | `/opt/isaac-assets` (`isaac-assets-rox`) | **NAS NFS PVC (ROX)** | 團隊共享唯讀離線 Isaac Sim 資產庫（每團隊 Namespace 1 份）。 |
 | `/opt/robot-skills` (`robot-skills-rox`) | **NAS NFS PVC (ROX)** | 團隊共享唯讀 `robot-skill` 套件（每團隊 Namespace 1 份）。 |
-| `/home/dev/.local/share/containers` (60Gi) | **節點本機 `emptyDir`** | **禁止放 NAS NFS**。供 Podman `overlay` 作為 `graphroot`，須落於 GPU 節點高速本機 NVMe。 |
+| `/home/dev/.local/share/containers` (60Gi) | **預設：`robot-local-path` 本機 NVMe PVC**<br>**舊版：節點本機 `emptyDir`** | **嚴禁掛載 `nas-nfs` 或任何 NFS StorageClass**（Chart、`scripts/verify-deploy.sh` 與 `scripts/init-gpu-node.sh` 三重攔截）。供 Podman `overlay` 作為 `graphroot`，須落於 GPU 節點本機 `ext4`/`xfs` NVMe（`/var/lib/robot-local-path`，30 人約需 `1.8TB+`）。 |
 | `/home/dev/.cache` (10Gi) & `/tmp` (8Gi) | **節點本機 `emptyDir`** | 吸收 Shader、Warp、pip 與臨時編譯 IOPS，保護共用 NAS 頻寬。 |
 | `/dev/shm` (4Gi) & `/run/user/1000` (1Gi) | **記憶體 `emptyDir` (`tmpfs`)** | 存放共享記憶體、Podman `runroot`、`podman.sock` 與動態 XRDP TLS 金鑰（`0600`）。 |
 
