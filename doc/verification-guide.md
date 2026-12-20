@@ -94,7 +94,7 @@ ros2 pkg list | grep moveit
 python3 -c "import moveit; from moveit.planning import MoveItPy; print('MOVEIT_PY_OK')"
 ldd /opt/ros/jazzy/lib/moveit_ros_move_group/move_group | grep "not found" || echo "LDD_OK"
 
-# Isaac Sim 6.2 (5 秒 headless 煙霧測試，快取隔離於 /home/dev/.cache)
+# Isaac Sim 6.2 (5 秒 headless 冒煙測試，快取隔離於 /home/dev/.cache)
 ISAAC_ENABLE_ROS2_BRIDGE=1 launch-isaac-sim --headless --/app/quitAfter=5
 
 # Blender 4.5 USD 匯出與 MCP

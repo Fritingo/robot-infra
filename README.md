@@ -16,7 +16,7 @@
 
 | 模組 | 技術與預設配置 | 說明 |
 | :--- | :--- | :--- |
-| 遙控桌面 | Selkies X11 / XFCE4 (`8080`)、XRDP (`3389` / `/rdp` `3390`) | 無 HTTPS 內網適用：WebSockets (`jpeg` fallback) / WebRTC (`udpMuxPort` `59001–59100`)；XRDP 啟動動態產生 `/run/user/1000/xrdp/key.pem` (`0600`) |
+| 遙控桌面 | Selkies X11 / XFCE4 (`8080`)、XRDP (`3389` / `/rdp` `3390` · 選配 `rdp-router`) | 無 HTTPS 內網適用：WebSockets (`jpeg` fallback) / WebRTC (`udpMuxPort` `59001–59100`)；XRDP 啟動動態產生 `/run/user/1000/xrdp/key.pem` (`0600`)，可搭 `infra/rdp-router` 共享單一 TCP `:3389` |
 | 遠端終端 | OpenSSH (`2222` / `/ssh` `2223`) | 支援 `${SSH_PORT:-2222}` 設定與 Ingress `/ssh` WebSocket 通道；Host Keys 持久化於 `/home/dev/.ssh/host_keys` |
 | 機器人開發 | ROS 2 Jazzy + MoveIt 2 (`rmw_fastrtps_cpp`) | 預設 FastDDS `127.0.0.1` UDPv4 單 Pod 隔離，可選 `ROS_FASTDDS_PROFILE=shm` 64MB Zero-Copy |
 | 3D 與模擬 | Blender 4.5 LTS + MCP (`9876`)、Isaac Sim 6.2 (`8226`) | 透過 ROX PVC 共享 `/opt/isaac-assets` 與 `/opt/robot-skills`，內建 `launch-isaac-sim` 與 `blender-mcp-launch` |

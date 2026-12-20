@@ -77,6 +77,6 @@ OpenSSH 監聽 `${SSH_PORT:-2222}` 埠，WebSocket SSH 代理 `ssh-ws` 監聽 `2
 
 ## 4. 內建輕量瀏覽器 (`browser` / `epiphany`)
 
-桌面環境內建 **Epiphany (GNOME Web)**，XFCE4 面板預設的 Web Browser 圖示會透過 `/usr/local/bin/browser` 啟動 Epiphany，亦可於終端機執行 `browser` 或 `epiphany` 啟動，用於檢視本地文件、Web UI 或除錯工具。
+桌面環境內建 **Epiphany (GNOME Web)**，XFCE4 面板預設的 Web Browser 圖示會透過 `/usr/local/bin/browser` 啟動 Epiphany，亦可於終端機執行 `browser` 或 `epiphany` 啟動，用於檢視本機檔案、Web UI 或除錯工具。
 
 - 在無特權 Kubernetes 容器與 Seccomp 限制下，啟動腳本會自動降級 WebKitGTK 沙盒（`WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`），確保瀏覽器穩定運作。

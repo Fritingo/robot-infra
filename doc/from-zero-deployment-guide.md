@@ -23,7 +23,7 @@
 | **內網 Container Registry** | `registry.internal:5000`（Air-Gap 必備） | 存放工作區主映像、Local-Path Provisioner & BusyBox Helper（僅預設 `robot-local-path` PVC 模式需要）、選配租戶子容器映像（如 `robot-curobo:v2-jazzy` / `ubuntu:24.04` / `busybox:1.38-musl` / `ros:jazzy-ros-base`） |
 | **Ingress Controller** | 既有 `ingress-nginx`（Namespace `ingress-nginx`） | 提供 Selkies WebRTC（`:8080`）、WS-RDP（`:3390`）、WS-SSH（`:2223`）HTTP/WS 轉發（內網支援無 HTTPS 模式） |
 
-## 部署模式對照：生產環境（100 人 / 4 節點）vs 個人單機實測
+### 0.1.1 部署模式對照：生產環境（100 人 / 4 節點）vs 個人單機實測
 
 | 項目 | 生產環境（100 人 / 4 台 GPU 節點） | 個人單機實測（Ubuntu 24.04 + 1 GPU） |
 | :--- | :--- | :--- |
@@ -45,6 +45,7 @@
 | **工作區映像** | `registry.internal:5000/robot-infra/workspace:3.0.0` | 由本專案 `Dockerfile` 建置 | Ubuntu 24.04 + Selkies 2.3.0 + XRDP + ROS 2 Jazzy + Blender 4.5 LTS + Rootless Podman |
 | **Provisioner 映像** | `registry.internal:5000/rancher/local-path-provisioner:v0.0.39` | 鏡像自 `docker.io/rancher/local-path-provisioner:v0.0.39` | **僅預設 `robot-local-path` PVC 模式需要**（`emptyDir` 模式免用）；`robot-local-path` 控制器使用 |
 | **Helper 映像** | `registry.internal:5000/library/busybox:1.38-musl` | 鏡像自 `docker.io/library/busybox:1.38-musl` | **僅預設 `robot-local-path` PVC 模式需要**（`emptyDir` 模式免用）；`robot-local-path` 建立/回收本機 ext4 目錄並 `chown 1000:1000`（亦為 `SMOKE_COMPOSE_IMAGE` 預設映像） |
+| **單一入口 RDP 路由（選配）** | `registry.internal:5000/robot-infra/rdp-router:3.0.0` | `infra/rdp-router/Dockerfile`（Docker Hub：`fritingo/robot-infra:rdp-router-3.0.0`） | 選配（免 `websocat` 原生 Remmina / `xfreerdp3`）；全叢集共用單一 TCP `:3389` 依 `Load balance info` 分流 |
 | **選配子容器 / 冒煙映像** | `registry.internal:5000/robot-curobo:v2-jazzy`、`library/ubuntu:24.04`、`library/busybox:1.38-musl`、`library/ros:jazzy-ros-base` | `robot-curobo/docker/Dockerfile.curobo` 與官方基礎映像 | 租戶在容器內透過 `mig-podman` / `docker compose` 執行 cuRobo v2 或 3-Gate 冒煙測試（`SMOKE_*_IMAGE`；`busybox:1.38-musl` 取代 `alpine:3.20` 免額外鏡像） |
 | **Isaac Sim 6.2** | Isaac Sim 6.2 Standalone Linux 發行版（解壓後含 `isaac-sim.sh`） | NVIDIA Isaac Sim 6.2 離線包 | 放上 NAS 唯讀共享目錄 → 掛載至 `/opt/isaac-sim`（ROX）或 `/opt/isaac-assets/isaac-sim-6.2` |
 | **Isaac Assets** | NVIDIA Isaac Sim 6.2 Offline Asset Packs（`Assets/Isaac/6.2/...`） | NVIDIA 離線資產壓縮檔 | 放上 NAS 唯讀共享目錄 → 掛載至 `/opt/isaac-assets`（ROX） |
@@ -70,6 +71,7 @@
 | **A1. 核心工作區** | `registry.internal:5000/robot-infra/workspace:3.0.0`（Docker Hub：`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`） | `robot-infra/Dockerfile` | **一律必備** | 租戶 GPU 桌面主 Pod（Ubuntu 24.04 + Selkies 2.3.0 X11/XFCE4 + XRDP + SSH + ROS 2 Jazzy + MoveIt 2 + Blender 4.5 MCP + Rootless Podman + `docker-compose` v5.8.1）。 |
 | **A2. Local-Path Provisioner** | `registry.internal:5000/rancher/local-path-provisioner:v0.0.39` | `docker.io/rancher/local-path-provisioner:v0.0.39`（單倉預檢鏡像：`docker.io/fritingo/robot-infra:local-path-provisioner-v0.0.39`） | **僅預設 `robot-local-path` PVC 模式需要**（`storage.containers.type: pvc`） | 監聽 4 台 `workload=robot-gpu` 節點上的 `robot-local-path` PVC（透過獨立 `PROVISIONER_NAME=robot-infra.io/local-path`），動態於 `/var/lib/robot-local-path` 建立 `60Gi` 本機 ext4/xfs PV，讓 Podman 映像層跨 Pod 重啟保留且完全不碰 NFS。**若採 `--containers-mode emptyDir`（舊版 B3 暫存模式）則完全不需要！** |
 | **A2. Local-Path Helper** | `registry.internal:5000/library/busybox:1.38-musl` | `docker.io/library/busybox:1.38-musl`（單倉預檢鏡像：`docker.io/fritingo/robot-infra:busybox-1.38-musl`） | **僅預設 `robot-local-path` PVC 模式需要**（亦供做法 B 暫時 Uploader Pod 與 `SMOKE_COMPOSE_IMAGE` 共用） | 由 `local-path-provisioner` 於 `workload=robot-gpu` 節點按需啟動的短暫 `helper-pod`，負責執行 `setup`（`mkdir -m 0755` + `chown 1000:1000`）與 `teardown`（`rm -rf`）。**`emptyDir` 模式下無須部署 Provisioner！** |
+| **A2b. 單一入口 RDP 路由** | `registry.internal:5000/robot-infra/rdp-router:3.0.0` | `infra/rdp-router/Dockerfile`（Docker Hub：`fritingo/robot-infra:rdp-router-3.0.0`） | 選配（原生 Remmina / `xfreerdp3` 免 `websocat`） | 零依賴靜態 Go X.224 路由 Proxy（`scratch`、UID `65532`、0 RBAC、Trivy `0/0` CVE）；全叢集僅暴露單一 TCP `:3389`，依 `Load balance info` / `Cookie` / `tsv://` 分流至各租戶。 |
 | **A3. 選配內層 / 冒煙映像** | `registry.internal:5000/robot-curobo:v2-jazzy`（容器內預設標籤 `localhost/robot-curobo:v2-jazzy`） | `robot-curobo/docker/Dockerfile.curobo` | 選配（使用 cuRobo v2 租戶） | 內層 Rootless Podman GPU 運動規劃容器（`nvidia-curobo[cu12-torch]` + ROS 2 Jazzy）。 |
 | **A3. 選配內層 / 冒煙映像** | `registry.internal:5000/library/ubuntu:24.04`（短名 `ubuntu:24.04`） | `docker.io/library/ubuntu:24.04` | 選配（`smoke-test-tenant.sh` Gate A.3 `SMOKE_GPU_IMAGE`） | 內層 Rootless Podman GPU 穿透冒煙測試預設映像。 |
 | **A3. 選配內層 / 冒煙映像** | `registry.internal:5000/library/busybox:1.38-musl`（短名 `busybox:1.38-musl`） | `docker.io/library/busybox:1.38-musl` | 選配（`smoke-test-tenant.sh` Gate C.3 `SMOKE_COMPOSE_IMAGE`；與 A2 共用免額外鏡像） | 內層 Rootless `docker compose` HTTP + bind-mount 冒煙測試預設映像（取代已 EOL 之 `alpine:3.20`）。 |
@@ -87,7 +89,7 @@
 | 基底映像（`FROM`） | 使用位置 | 建置期用途 |
 |---|---|---|
 | `node:22-slim` | `robot-infra/Dockerfile`（Stage 1 `selkies-web-builder`） | 編譯修補版 Selkies 2.3.0 Web UI |
-| `golang:1.26.12-bookworm` | `robot-infra/Dockerfile`（Stage 1b `compose-builder`） | 編譯修補版 `docker-compose` `v5.8.1` 靜態二進位檔 |
+| `golang:1.26.12-bookworm` | `robot-infra/Dockerfile`（Stage 1b `compose-builder`）、`infra/rdp-router/Dockerfile` | 編譯修補版 `docker-compose` `v5.8.1` 與 `rdp-router` 靜態二進位檔 |
 | `ubuntu:24.04` | `robot-infra/Dockerfile`（Stage 2 最終執行階段） | 工作區主映像作業系統基底 |
 | `ros:jazzy-ros-base`（`ARG BASE_IMAGE`） | `robot-curobo/docker/Dockerfile.curobo` | 建置 `robot-curobo:v2-jazzy` 的 ROS 2 基底 |
 | `busybox:1.38-musl` | `robot-skill/Dockerfile.bundle`、`robot-curobo/Dockerfile.bundle`、`robot-infra/scripts/split-push-b64.sh` | 離線 zip / base64 發佈包極簡容器外殼 |
@@ -634,6 +636,11 @@ kubectl -n robot-team-a get pod,pvc -l app.kubernetes.io/instance=alice -o wide
 for DIR in deploy/00-robot-team-*; do
   kubectl apply -f "${DIR}/"
 done
+
+# 4. （選配）部署單一入口多租戶 RDP 路由 Proxy（infra/rdp-router，免 websocat）
+#    先確認已將 registry.internal:5000/robot-infra/rdp-router:3.0.0 推入內網 Registry
+kubectl apply -f infra/rdp-router/rdp-router.yaml
+kubectl apply -f infra/rdp-router/routes-configmap.yaml
 ```
 
 ---
@@ -642,7 +649,7 @@ done
 
 ### 6.1 三重驗收腳本（3-Gate Smoke Test）
 
-將內建煙霧測試傳入運行中的租戶 Pod 執行（驗證 GPU / CUDA、Rootless Podman + `mig-podman`、FastDDS ROS 2、`/home/dev` 與 `/home/dev/.local/share/containers` 掛載型別、`/opt/isaac-assets` 與 `/opt/robot-skills` 唯讀性、網路隔離）：
+將內建冒煙測試傳入運行中的租戶 Pod 執行（驗證 GPU / CUDA、Rootless Podman + `mig-podman`、FastDDS ROS 2、`/home/dev` 與 `/home/dev/.local/share/containers` 掛載型別、`/opt/isaac-assets` 與 `/opt/robot-skills` 唯讀性、網路隔離）：
 
 ```bash
 kubectl -n robot-team-a exec -i deploy/alice -- \
@@ -672,7 +679,9 @@ kubectl -n robot-team-a exec -i deploy/alice -- \
 
 2. **遠端連線測試**（請確認內網 DNS 已將 `*.robot.internal` 指向 Ingress IP）：
    - **Selkies WebRTC 桌面（無 HTTPS 模式）**：瀏覽器開啟 `http://alice.robot.internal/`（Chrome/Edge 若遇剪貼簿/音訊限制，請見 `doc/selkies-no-https-guide.md`）。
-   - **XRDP**：`mstsc` / Remmina 連線或透過 `/rdp` WebSocket：`websocat -b tcp-listen:127.0.0.1:13389 ws://alice.robot.internal/rdp`。
+   - **XRDP**：
+     - 推薦（搭配 `infra/rdp-router` 單一入口）：`xfreerdp3 /v:rdp.robot.internal /u:dev /p:<password> /load-balance-info:alice /cert:ignore`（或 Remmina 設 `Load balance info: alice`）。
+     - 備援（`/rdp` WebSocket）：`websocat -b tcp-listen:127.0.0.1:13389 ws://alice.robot.internal/rdp`。
    - **SSH**：`ssh -o ProxyCommand="websocat -b ws://alice.robot.internal/ssh" dev@localhost`，登入後驗證 `echo $RMW_IMPLEMENTATION` 為 `rmw_fastrtps_cpp`、`docker info` 與 `nvidia-smi` 正常。
 
 ### 6.4 匯入唯讀監控告警與 Grafana 儀表板（不碰現有 Prometheus / Grafana）

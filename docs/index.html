@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>robot-infra v3.0 可視化架構與操作手冊 — 100-Tenant Air-Gap GPU Robotics Platform</title>
-  <meta name="description" content="robot-infra v3.0.0 百人多租戶無外網 GPU 機器人開發架構與可視化操作手冊：涵蓋 5 團隊 Namespace、4 台專用 GPU 節點、雙零迴圈 Charts、零干擾 NetworkPolicy、B3 + NAS 七重儲存、HTTP-only 三層連線、唯讀 Prometheus/DCGM 監控與三倉庫實機驗證。" />
+  <meta name="description" content="robot-infra v3.0.0 百人多租戶無外網 GPU 機器人開發架構與可視化操作手冊：涵蓋 5 團隊 Namespace、4 台專用 GPU 節點、雙零迴圈 Charts、零干擾 NetworkPolicy、B3 + NAS + Local-Path 七重儲存、rdp-router 單一入口原生 RDP、Trivy 0 可修補 CVE 與唯讀 Prometheus/DCGM 監控。" />
   <meta property="og:title" content="robot-infra v3.0 可視化架構與操作手冊" />
-  <meta property="og:description" content="以互動拓撲與原理圖解掌握 100 租戶 / 4 GPU 節點、雙零迴圈 Helm Charts、零干擾 NetworkPolicy、B3+NAS 七重儲存與 v3.0 實機 3-Gate 驗證。" />
+  <meta property="og:description" content="以互動拓撲與原理圖解掌握 100 租戶 / 4 GPU 節點、雙零迴圈 Helm Charts、零干擾 NetworkPolicy、B3+NAS+Local-Path 七重儲存、rdp-router 單一入口與 Trivy 0 CVE 安全基線。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -1114,7 +1114,7 @@
         <span class="brand-mark">RI</span>
         <span>robot-infra 可視化手冊</span>
       </a>
-      <span class="brand-meta">v3.0.0 · 100 Tenants / 4 GPU Nodes · B3+NAS · Zero-Interference NetPol · 0 RBAC</span>
+      <span class="brand-meta">v3.0.0 · 100 Tenants / 4 GPU Nodes · B3+NAS+Local-Path · rdp-router · Trivy 0 CVE · 0 RBAC</span>
     </div>
     <div class="topbar-right">
       <button id="openSearchBtn" class="btn" type="button" aria-label="開啟全文搜尋">
@@ -1132,7 +1132,7 @@
       <div class="sidebar-footer">
         <div><strong>內網單一映像</strong><br /><span class="mono">registry.internal:5000/.../workspace:3.0.0</span></div>
         <div><strong>雙零迴圈 Helm Charts</strong><br /><span class="mono">robot-platform + robot-workspace (v3.0.0)</span></div>
-        <div><strong>核心邊界原則</strong><br />0 Cluster-Scoped · 0 RBAC · UID 1000 dev</div>
+        <div><strong>核心邊界原則</strong><br />0 Cluster-Scoped · 0 RBAC · Trivy 0/0 CVE</div>
       </div>
     </aside>
 
@@ -1142,10 +1142,10 @@
         <!-- ================= CHAPTER 01: OVERVIEW & INTERACTIVE TOPOLOGY ================= -->
         <section id="overview" class="chapter">
           <div class="hero">
-            <div class="meta-line">v3.0.0 FLEET · 100 TENANTS / 4 GPU NODES / 5 TEAM NS · B3 + NAS · HTTP-ONLY · 0 RBAC · ZERO-INTERFERENCE NETPOL</div>
+            <div class="meta-line">v3.0.0 FLEET · 100 TENANTS / 4 GPU NODES / 5 TEAM NS · B3+NAS+LOCAL-PATH · RDP-ROUTER · TRIVY 0 FIXABLE CVE · 0 RBAC</div>
             <h1>百人離線多租戶 GPU 機器人開發架構與操作手冊（v3.0）</h1>
             <p class="hero-desc">
-              <code>robot-infra v3.0.0</code> 專為無外網、無 HTTPS、無 ArgoCD 且僅有 NAS NFS 的企業級 K8s 叢集打造：將 100 位機器人開發者均攤於 4 台專用 GPU 節點（<code>workload=robot-gpu</code>）與 5 個團隊 Namespace（<code>robot-team-a..e</code>），透過雙零迴圈 Helm Charts（<code>robot-platform</code> + <code>robot-workspace</code>）、<strong>零干擾 NetworkPolicy</strong>、<strong>B3 + NAS 七重儲存掛載</strong>與固定帳號 <code>dev</code>（UID 1000），讓全員安全使用 ROS 2 Jazzy、MoveIt 2、Isaac Sim、Blender MCP 與 Rootless <code>docker compose</code>，並對叢集既有業務零侵入。
+              <code>robot-infra v3.0.0</code> 專為無外網、無 HTTPS、無 ArgoCD 且僅有 NAS NFS 的企業級 K8s 叢集打造：將 100 位機器人開發者均攤於 4 台專用 GPU 節點（<code>workload=robot-gpu</code>）與 5 個團隊 Namespace（<code>robot-team-a..e</code>），透過雙零迴圈 Helm Charts（<code>robot-platform</code> + <code>robot-workspace</code>）、<strong>零干擾 NetworkPolicy</strong>、<strong>B3 + NAS + Local-Path 七重儲存掛載</strong>、選配 <strong><code>rdp-router</code> 單一入口原生 RDP</strong> 與 <strong>Trivy 0 可修補 HIGH/CRITICAL CVE</strong> 安全基線，讓全員安全使用 ROS 2 Jazzy、MoveIt 2、Isaac Sim、Blender MCP 與 Rootless <code>docker compose</code>，並對叢集既有業務零侵入。
             </p>
             <div class="kpi-grid">
               <div class="kpi-card">
@@ -1154,9 +1154,9 @@
                 <div class="kpi-sub">5 Team NS × 20 人 · workload=robot-gpu</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">雙零迴圈 Charts (v3.0)</div>
-                <div class="kpi-value">0 Cluster · 0 RBAC</div>
-                <div class="kpi-sub">零干擾 NetPol · Quota · 8 項 CI 閘門</div>
+                <div class="kpi-label">安全邊界與 Trivy 稽核</div>
+                <div class="kpi-value">0 RBAC · Trivy 0/0</div>
+                <div class="kpi-sub">零干擾 NetPol · 0 靜態密鑰 · 8 項 CI 閘門</div>
               </div>
               <div class="kpi-card">
                 <div class="kpi-label">B3 + NAS + Local-Path 儲存</div>
@@ -1165,8 +1165,8 @@
               </div>
               <div class="kpi-card">
                 <div class="kpi-label">無 HTTPS 三層保底連線</div>
-                <div class="kpi-value">WebRTC · WS · XRDP</div>
-                <div class="kpi-sub">固定 dev (1000) · 動態 0600 TLS Key</div>
+                <div class="kpi-value">WebRTC · WS · rdp-router</div>
+                <div class="kpi-sub">共享單一 :3389 · 動態 0600 TLS Key</div>
               </div>
             </div>
           </div>
@@ -1262,16 +1262,16 @@
                     <text class="node-title" x="24" y="114">100 位內網開發者</text>
                     <text class="node-sub" x="24" y="132">HTTP (RTC / WS jpeg)</text>
                     <text class="node-sub" x="24" y="146">VS Code (/ssh · dev)</text>
-                    <text class="node-sub" x="24" y="160">XRDP (:3389 / /rdp)</text>
+                    <text class="node-sub" x="24" y="160">rdp-router (:3389 / /rdp)</text>
                   </g>
 
                   <!-- Node: Ingress + NetPol -->
-                  <g class="topo-node" data-node="ingress" tabindex="0" role="button" aria-label="HTTP Ingress 與零干擾 NetworkPolicy">
+                  <g class="topo-node" data-node="ingress" tabindex="0" role="button" aria-label="HTTP Ingress、rdp-router 與零干擾 NetworkPolicy">
                     <rect class="node-box" x="192" y="84" width="156" height="90" />
-                    <text class="node-title" x="204" y="107">HTTP Ingress + NetPol</text>
-                    <text class="node-sub" x="204" y="124">/ → 8080 (No HTTPS)</text>
+                    <text class="node-title" x="204" y="107">Ingress + rdp-router</text>
+                    <text class="node-sub" x="204" y="124">/ → 8080 · :3389 X.224</text>
                     <text class="node-sub" x="204" y="138">/ssh → 2223 · /rdp → 3390</text>
-                    <text class="node-sub" x="204" y="152">鎖死 component=tenant</text>
+                    <text class="node-sub" x="204" y="152">NetPol 鎖 component=tenant</text>
                     <text class="node-sub" x="204" y="166">嚴禁 podSelector: {}</text>
                   </g>
 
@@ -1327,10 +1327,10 @@
                   </g>
 
                   <!-- Storage Zone Node -->
-                  <g class="topo-node" data-node="pvc-storage" tabindex="0" role="button" aria-label="B3 與 NAS 七重掛載">
+                  <g class="topo-node" data-node="pvc-storage" tabindex="0" role="button" aria-label="B3、NAS 與 Local-Path 七重掛載">
                     <rect class="node-box" x="396" y="350" width="382" height="66" />
-                    <text class="node-title" x="410" y="373">B3 + NAS 七重儲存 · Air-Gap Registries ConfigMap</text>
-                    <text class="node-sub" x="410" y="391">NAS: /home/dev 40Gi + ROX · Local: containers 60Gi + .cache 10Gi + /tmp 8Gi</text>
+                    <text class="node-title" x="410" y="373">B3 + NAS + Local-Path 七重儲存 · Registries CM</text>
+                    <text class="node-sub" x="410" y="391">NAS: /home/dev 40Gi + ROX · Local PVC: containers 60Gi · Cache 18Gi</text>
                     <text class="node-sub" x="410" y="406">RAM: /dev/shm 4Gi + /run/user/1000 1Gi · robot-registries-conf</text>
                   </g>
                 </svg>
@@ -1384,7 +1384,7 @@
           <div class="chapter-eyebrow">CHAPTER 02 · VISUAL PRINCIPLES</div>
           <h2 class="chapter-title">核心原理與可視化剖析</h2>
           <p class="chapter-lead">
-            透過兩張系統原理圖快速掌握「v3.0 固定 <code>dev</code> 帳號、動態 <code>0600</code> XRDP TLS 金鑰與 <code>db.sql</code> 自動遷移啟動時序」以及「ROS 2 FastDDS 雙傳輸邊界（Outer ↔ Inner <code>mig-podman</code> / <code>robot-curobo</code> UDPv4 與外層 64MB SHM）」。
+            透過三張系統原理圖快速掌握「v3.0 固定 <code>dev</code> 帳號、動態 <code>0600</code> XRDP TLS 金鑰與 <code>db.sql</code> 自動遷移啟動時序」、「ROS 2 FastDDS 雙傳輸邊界」以及「<code>infra/rdp-router</code> 單一入口多租戶 X.224 路由機制」。
           </p>
 
           <!-- Visual Diagram 1: Entrypoint Boot Sequence -->
@@ -1403,7 +1403,7 @@
                 <!-- Step 1 -->
                 <rect class="svg-box" x="14" y="24" width="184" height="138" />
                 <text class="svg-kicker" x="26" y="45">STAGE 0 · KUBELET MOUNT</text>
-                <text class="svg-heading" x="26" y="66">B3 + NAS 七重掛載</text>
+                <text class="svg-heading" x="26" y="66">B3 + NAS + Local-Path</text>
                 <text class="svg-sub" x="26" y="86">fsGroupChangePolicy:</text>
                 <text class="svg-sub" x="26" y="100">OnRootMismatch (1000)</text>
                 <text class="svg-muted" x="26" y="122">免 InitContainer 遞迴 chown</text>
@@ -1520,22 +1520,79 @@
             </div>
           </div>
 
+          <!-- Visual Diagram 3: rdp-router Single-Entrypoint X.224 Routing -->
+          <div class="diagram-card">
+            <div class="diagram-head">
+              <div class="diagram-title">原理圖 3：rdp-router 單一入口多租戶 X.224 路由架構（100 人共享 1 個 TCP :3389 · 免 websocat）</div>
+              <div class="diagram-caption">infra/rdp-router · scratch Go (UID 65532) · 0 RBAC · Trivy 0/0 CVE · Hot-Reload Allowlist</div>
+            </div>
+            <div class="diagram-body">
+              <svg class="principle-svg" viewBox="0 0 880 182" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="rdp-router 單一入口多租戶 X.224 路由原理圖">
+                <defs>
+                  <marker id="rArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
+                  </marker>
+                </defs>
+                <rect class="svg-box" x="14" y="22" width="186" height="138" />
+                <text class="svg-kicker" x="26" y="42">1. 原生 RDP 客戶端</text>
+                <text class="svg-heading" x="26" y="64">Remmina / xfreerdp3</text>
+                <text class="svg-sub" x="26" y="84">rdp.robot.internal:3389</text>
+                <text class="svg-sub" x="26" y="100">User: dev (UID 1000)</text>
+                <text class="svg-muted" x="26" y="122">Load balance info: alice</text>
+                <text class="svg-muted" x="26" y="140">無須安裝 websocat / HTTPS</text>
+
+                <path class="svg-arrow" d="M 200 91 L 230 91" marker-end="url(#rArrow)" />
+
+                <rect class="svg-box" x="234" y="22" width="164" height="138" />
+                <text class="svg-kicker" x="246" y="42">2. INGRESS-NGINX</text>
+                <text class="svg-heading" x="246" y="64">單一 TCP :3389</text>
+                <text class="svg-sub" x="246" y="84">tcp-services CM:</text>
+                <text class="svg-sub" x="246" y="100">3389 → rdp-router</text>
+                <text class="svg-muted" x="246" y="122">全叢集僅開 1 個埠</text>
+                <text class="svg-muted" x="246" y="140">免為 100 人開 100 埠</text>
+
+                <path class="svg-arrow" d="M 398 91 L 428 91" marker-end="url(#rArrow)" />
+
+                <rect class="svg-box-accent" x="432" y="22" width="222" height="138" />
+                <text class="svg-kicker" x="444" y="42">3. ROBOT-RDP-GATEWAY</text>
+                <text class="svg-heading" x="444" y="64">rdp-router (X.224 Proxy)</text>
+                <text class="svg-sub" x="444" y="84">解析 TPKT + X.224 Cookie/LBI</text>
+                <text class="svg-sub" x="444" y="100">核對熱重載 routes.json 白名單</text>
+                <text class="svg-muted" x="444" y="122">剝除路由 Token · 保留 RDP_NEG_REQ</text>
+                <text class="svg-muted" x="444" y="140">scratch · UID 65532 · 0 RBAC</text>
+
+                <path class="svg-arrow" d="M 654 62 L 688 48" marker-end="url(#rArrow)" />
+                <path class="svg-arrow" d="M 654 118 L 688 132" marker-end="url(#rArrow)" />
+
+                <rect class="svg-box" x="692" y="22" width="174" height="58" />
+                <text class="svg-heading" x="704" y="43">alice.robot-team-a</text>
+                <text class="svg-sub" x="704" y="60">TCP :3389 (XRDP 0600 Key)</text>
+                <text class="svg-muted" x="704" y="73">NetPol 僅放行 rdp-router</text>
+
+                <rect class="svg-box" x="692" y="102" width="174" height="58" />
+                <text class="svg-heading" x="704" y="123">judy.robot-team-e</text>
+                <text class="svg-sub" x="704" y="140">TCP :3389 (XRDP 0600 Key)</text>
+                <text class="svg-muted" x="704" y="153">未知 Token 立即斷線拒絕</text>
+              </svg>
+            </div>
+          </div>
+
           <div id="subsystemsGrid" class="grid-2"></div>
         </section>
 
-        <!-- ================= CHAPTER 03: ZERO-INTERFERENCE NETPOL & SECURITY MODEL ================= -->
+        <!-- ================= CHAPTER 03: ZERO-INTERFERENCE NETPOL, SECURITY & TRIVY CVE AUDIT ================= -->
         <section id="security" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 03 · ZERO-INTERFERENCE SECURITY &amp; AUDIT</div>
-          <h2 class="chapter-title">零干擾網路隔離、安全邊界與 v3.0 驗證成效</h2>
+          <div class="chapter-eyebrow">CHAPTER 03 · ZERO-INTERFERENCE SECURITY &amp; TRIVY CVE AUDIT</div>
+          <h2 class="chapter-title">零干擾網路隔離、安全邊界與 Trivy 0 CVE 安全稽核</h2>
           <p class="chapter-lead">
-            <code>v3.0.0</code> 將所有租戶統一納入企業級硬化基線：<strong>零 Cluster-Scoped、零 RBAC、嚴禁空 <code>podSelector: {}</code></strong>，確保部署至既有共用 K8s 叢集時對其他 Namespace、Service 與節點零幹擾，同時滿足 100 人全員執行 Rootless <code>docker compose</code>。
+            <code>v3.0.0</code> 將所有租戶統一納入企業級硬化基線：<strong>零 Cluster-Scoped、零 RBAC、嚴禁空 <code>podSelector: {}</code></strong>，確保部署至既有共用 K8s 叢集時對其他 Namespace、Service 與節點零干擾；同時完成全映像 <strong>Trivy v0.77.0</strong> 掃描修補，全數通過 <code>0</code> 項可修補 <code>HIGH/CRITICAL</code> 與 <code>0</code> 項靜態密鑰閘道。
           </p>
 
-          <!-- Visual Diagram 3: v3.0 Three Defense Boundaries -->
+          <!-- Visual Diagram 4: v3.0 Three Defense Boundaries -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 3：v3.0 三重安全與零干擾邊界（叢集零侵入 × 零干擾 NetPol × 容器與金鑰硬化）</div>
-              <div class="diagram-caption">0 CLUSTER-SCOPED · 0 RBAC · STRICT PODSELECTOR · UID 1000 DEV</div>
+              <div class="diagram-title">原理圖 4：v3.0 三重安全與零干擾邊界（叢集零侵入 × 零干擾 NetPol × Trivy 0 CVE 與金鑰硬化）</div>
+              <div class="diagram-caption">0 CLUSTER-SCOPED · 0 RBAC · STRICT PODSELECTOR · TRIVY 0/0 FIXABLE CVE · 0 SECRETS</div>
             </div>
             <div class="diagram-body">
               <svg class="principle-svg" viewBox="0 0 880 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="v3.0 三重安全與零干擾邊界圖">
@@ -1560,29 +1617,49 @@
                 <text class="svg-sub" x="330" y="84">硬鎖 part-of=robot-infra + tenant</text>
                 <rect class="svg-box" x="318" y="104" width="244" height="44" />
                 <text class="svg-heading" x="330" y="123">阻斷橫向互連與公網外洩</text>
-                <text class="svg-sub" x="330" y="139">僅放行 Ingress · 內網 CIDR · DNS · Reg</text>
+                <text class="svg-sub" x="330" y="139">僅放行 Ingress · rdp-router · DNS · Reg</text>
                 <rect class="svg-box" x="318" y="158" width="244" height="46" />
                 <text class="svg-muted" x="330" y="177">標準 networking.k8s.io/v1 (NS-scoped)</text>
                 <text class="svg-sub" x="330" y="194">verify-deploy.sh CI 自動攔截違規</text>
 
                 <!-- Boundary 3 -->
                 <rect class="svg-zone" x="594" y="14" width="272" height="204" style="stroke:var(--flow-blue);" />
-                <text class="svg-kicker" x="608" y="36" style="fill:var(--flow-blue);">BOUNDARY 3 · 容器與金鑰硬化</text>
+                <text class="svg-kicker" x="608" y="36" style="fill:var(--flow-blue);">BOUNDARY 3 · 容器與供應鏈硬化</text>
                 <rect class="svg-box" x="608" y="48" width="244" height="46" />
-                <text class="svg-heading" x="620" y="68">49-Syscall Seccomp + 6 Caps</text>
-                <text class="svg-sub" x="620" y="84">擋 bpf / io_uring / keyctl · 窄化 sudoers</text>
+                <text class="svg-heading" x="620" y="68">Trivy 0 Fixable CVE · 0 Secrets</text>
+                <text class="svg-sub" x="620" y="84">tar@8.1.10 shim · 移除靜態 SSH/XRDP Key</text>
                 <rect class="svg-box" x="608" y="104" width="244" height="44" />
-                <text class="svg-heading" x="620" y="123">動態 0600 XRDP TLS + NAS SSH Keys</text>
-                <text class="svg-sub" x="620" y="139">移除映像靜態私鑰 · 零明文 Secret 入庫</text>
+                <text class="svg-heading" x="620" y="123">49-Syscall Seccomp + 6 Caps</text>
+                <text class="svg-sub" x="620" y="139">擋 bpf / io_uring / keyctl · 窄化 sudoers</text>
                 <rect class="svg-box" x="608" y="158" width="244" height="46" />
                 <text class="svg-muted" x="620" y="177">鎖定 Go 1.26.12 · Compose v5.8.1</text>
-                <text class="svg-sub" x="620" y="194">websocat / yq 全數 SHA256 校驗</text>
+                <text class="svg-sub" x="620" y="194">動態 0600 XRDP Key · SHA256 校驗</text>
               </svg>
             </div>
           </div>
 
-          <h3 class="sub-title">v3.0.0 實機驗證、CI 安全閘門與三倉庫單元測試達成率</h3>
+          <h3 class="sub-title">Trivy v0.77.0 全映像可修補 CVE 歸零成效（Before → After）</h3>
           <div id="cveGrid" class="cve-grid"></div>
+
+          <div class="table-wrap" style="margin-bottom:14px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>映像名稱 / 標籤</th>
+                  <th>修補前 (C / H)</th>
+                  <th>修補後 (C / H)</th>
+                  <th>密鑰掃描</th>
+                  <th>上游未修補揭露</th>
+                  <th>精確修補摘要</th>
+                </tr>
+              </thead>
+              <tbody id="trivyAuditBody"></tbody>
+            </table>
+          </div>
+          <div class="card" style="margin-bottom:24px;padding:14px 18px;font-size:13.3px;color:var(--ink-secondary);">
+            <strong style="color:var(--ink);">上游未修補（Unfixed Upstream）CVE 透明揭露（詳見 <code>doc/v3-cve-security-audit.md §4</code>）：</strong>
+            執行 <code>trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1</code> 回報 <strong>0 項可修補漏洞</strong>；不加 <code>--ignore-unfixed</code> 時之 640 項均屬 Ubuntu 24.04 官方尚未釋出修補版本之兩組套件——<code>linux-libc-dev</code>（43C/595H，僅為 <code>build-essential</code> 使用者空間 C 標頭檔，容器內不執行 Linux Kernel）與 <code>libwebkitgtk-6.0-4</code>（2H，<code>CVE-2026-3909</code>，受純內網無公網 Egress 隔離保護）。
+          </div>
 
           <h3 class="sub-title">v3.0 三重安全與零干擾邊界對照表</h3>
           <div class="table-wrap" style="margin-bottom:24px;">
@@ -1617,16 +1694,16 @@
 
         <!-- ================= CHAPTER 04: B3 + NAS STORAGE & GPU NODE TUNING ================= -->
         <section id="node-storage" class="chapter">
-          <div class="chapter-eyebrow">CHAPTER 04 · B3 + NAS HYBRID STORAGE &amp; GPU NODE TUNING</div>
-          <h2 class="chapter-title">B3 + NAS 七重儲存架構、專用 GPU 節點調校與容量規劃</h2>
+          <div class="chapter-eyebrow">CHAPTER 04 · B3 + NAS + LOCAL-PATH STORAGE &amp; GPU NODE TUNING</div>
+          <h2 class="chapter-title">B3 + NAS + Local-Path 七重儲存架構、專用 GPU 節點調校與容量規劃</h2>
           <p class="chapter-lead">
             對應 <code>SPEC.md</code>、<code>doc/b3-nas-developer-guide.md</code> 與 <code>scripts/init-gpu-node.sh</code>，在「叢集僅有 NAS NFS」的限制下，透過七重掛載分離永久資料與高 IOPS 暫存層，並僅於 4 台 <code>workload=robot-gpu</code> 節點執行一次性調校（免 Ansible、免全域 DaemonSet）。
           </p>
 
-          <!-- Visual Diagram 4: B3 + NAS + Local-Path 7-Mount Storage Architecture -->
+          <!-- Visual Diagram 5: B3 + NAS + Local-Path 7-Mount Storage Architecture -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 4：B3 + NAS + GPU Local-Path 七重掛載架構（程式碼永存 NAS · Podman overlay 預設落本機 ext4 PVC）</div>
+              <div class="diagram-title">原理圖 5：B3 + NAS + GPU Local-Path 七重掛載架構（程式碼永存 NAS · Podman overlay 預設落本機 ext4 PVC）</div>
               <div class="diagram-caption">NAS 40Gi RWO + ROX · GPU Local-Path 60Gi PVC (可切 emptyDir) · Cache emptyDir 18Gi (10+8) · RAM 5Gi (4+1)</div>
             </div>
             <div class="diagram-body">
@@ -1696,7 +1773,7 @@
             </div>
           </div>
 
-          <h3 class="sub-title">B3 + NAS 七重掛載分類檢核表</h3>
+          <h3 class="sub-title">B3 + NAS + Local-Path 七重掛載分類檢核表</h3>
           <div class="table-wrap" style="margin-bottom:24px;">
             <table>
               <thead>
@@ -1781,9 +1858,9 @@ kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml</pre>
         <!-- ================= CHAPTER 05: FLEET REGISTRY & OFFLINE PIPELINE ================= -->
         <section id="quickstart" class="chapter">
           <div class="chapter-eyebrow">CHAPTER 05 · FLEET REGISTRY &amp; OFFLINE PIPELINE</div>
-          <h2 class="chapter-title">Fleet 清冊與 5 大離線部署流水線情境</h2>
+          <h2 class="chapter-title">Fleet 清冊與 7 大離線部署流水線情境</h2>
           <p class="chapter-lead">
-            無 ArgoCD、無外網環境下的標準化交付流程：透過 <code>fleet/teams.yaml</code> + <code>fleet/tenants.csv</code> 離線渲染靜態 YAML 至 <code>deploy/</code>，經 <code>verify-deploy.sh</code> 8 大安全閘門把關後直接交由既有資料夾掃描 Pipeline 執行 <code>kubectl apply</code>。
+            無 ArgoCD、無外網環境下的標準化交付流程：透過 <code>fleet/teams.yaml</code> + <code>fleet/tenants.csv</code> 離線渲染靜態 YAML 至 <code>deploy/</code> 與 <code>infra/rdp-router/routes-configmap.yaml</code>，經 <code>verify-deploy.sh</code> 8 大安全閘門把關後直接交由既有資料夾掃描 Pipeline 執行 <code>kubectl apply</code>。
           </p>
 
           <div class="card">
@@ -1794,9 +1871,9 @@ kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml</pre>
           <div class="grid-2" style="margin-top:16px;">
             <div class="card">
               <div class="sub-kicker">OFFLINE FLEET PIPELINE</div>
-              <h3 style="margin:6px 0 8px;font-size:15.5px;">一鍵渲染 deploy/ 並通過 8 項 CI 安全閘門</h3>
+              <h3 style="margin:6px 0 8px;font-size:15.5px;">一鍵渲染 deploy/ + rdp-router 並通過 8 項 CI 安全閘門</h3>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
-                使用 <code>scripts/render-fleet.sh</code> 將雙零迴圈 Chart 渲染成 <code>deploy/00-robot-team-{a..e}/{00-platform,10-&lt;user&gt;}.yaml</code>，再執行 <code>scripts/verify-deploy.sh</code> 強制稽核零干擾規則。
+                使用 <code>scripts/render-fleet.sh</code> 將雙零迴圈 Chart 渲染成 <code>deploy/00-robot-team-{a..e}/{00-platform,10-&lt;user&gt;}.yaml</code> 並同步產出 <code>rdp-router</code> 路由表，再執行 <code>scripts/verify-deploy.sh</code> 強制稽核零干擾規則。
               </p>
               <div class="code-card">
                 <div class="code-head">
@@ -1875,7 +1952,7 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
           <h3 class="sub-title">v3.0 唯讀艦隊監控架構（既有 Prometheus + NVIDIA DCGM Exporter + Grafana · 0 RBAC）</h3>
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 5：純唯讀多租戶 GPU / NAS / 本機磁碟監控資料流（零自動縮容控制器 · 零 RBAC）</div>
+              <div class="diagram-title">原理圖 6：純唯讀多租戶 GPU / NAS / 本機磁碟監控資料流（零自動縮容控制器 · 零 RBAC）</div>
               <div class="diagram-caption">monitoring/prometheus-alerts.yaml · monitoring/grafana-gpu-fleet.json · tenant-gpu-status</div>
             </div>
             <div class="diagram-body">
@@ -1929,7 +2006,7 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
             </table>
           </div>
 
-          <h3 class="sub-title">B3 + NAS 七重與 Air-Gap 掛載點映射</h3>
+          <h3 class="sub-title">B3 + NAS + Local-Path 七重與 Air-Gap 掛載點映射</h3>
           <div class="table-wrap" style="margin-bottom:28px;">
             <table>
               <thead>
@@ -1960,11 +2037,11 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
             依據 <code>doc/v3-cluster-and-skill-verification-report.md</code> 與 <code>doc/e2e-verification-report.md</code>，在 RTX 4070 Ti SUPER (16 GB) 上完成 <code>robot-infra v3.0.0</code>、<code>robot-skill v3.3.0</code> 與 <code>robot-curobo v1.2.0</code> 全鏈路整合實測，以及從 Blender 4.5 到 Isaac Sim 6.2 與 MoveIt 2 的閉迴路驗證。
           </p>
 
-          <!-- Visual Diagram 6: End-to-End 3-Repo Robotics Pipeline -->
+          <!-- Visual Diagram 7: End-to-End 3-Repo Robotics Pipeline -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 6：三倉庫統一開發與 GPU 實機流水線（robot-skill v3.3 → Blender → Isaac 6.2 → MoveIt 2 / cuRobo v1.2）</div>
-              <div class="diagram-caption">RTX 4070 Ti SUPER 16GB · 48/48 3-GATE · 66/66 UNIT TESTS · 3/3 TARGETS</div>
+              <div class="diagram-title">原理圖 7：三倉庫統一開發與 GPU 實機流水線（robot-skill v3.3 → Blender → Isaac 6.2 → MoveIt 2 / cuRobo v1.2）</div>
+              <div class="diagram-caption">RTX 4070 Ti SUPER 16GB · 48/48 3-GATE · TRIVY 0/0 CVE · 66/66 UNIT TESTS · 3/3 TARGETS</div>
             </div>
             <div class="diagram-body">
               <svg class="principle-svg" viewBox="0 0 880 176" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="三倉庫生態與 Blender 到 Isaac Sim 與 MoveIt 2 E2E 流水線圖">
@@ -2094,7 +2171,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
           </p>
 
           <div class="check-header">
-            <div style="font-weight:700;font-size:15px;">v3.0 上線前驗證清單 <span id="checkProgress" class="mono tnum" style="color:var(--accent);margin-left:8px;">0 / 6 已完成</span></div>
+            <div style="font-weight:700;font-size:15px;">v3.0 上線前驗證清單 <span id="checkProgress" class="mono tnum" style="color:var(--accent);margin-left:8px;">0 / 8 已完成</span></div>
             <button id="resetChecksBtn" class="btn" type="button">重設勾選進度</button>
           </div>
           <div id="checklistContainer"></div>
@@ -2112,7 +2189,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
           </p>
 
           <div class="filter-bar">
-            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 networkPolicy, udpMuxPort, containersSizeLimit, nasStorageClass, existingSecret）..." aria-label="篩選 v3.0 參數" />
+            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 networkPolicy, rdpRouter, udpMuxPort, storage.containers, nasStorageClass, existingSecret）..." aria-label="篩選 v3.0 參數" />
             <div id="refSectionTabs" class="flow-tabs" role="tablist" aria-label="依區塊篩選參數"></div>
           </div>
 
@@ -2148,7 +2225,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
   <div id="searchModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="全域手冊搜尋">
     <div class="modal-box">
       <div class="modal-input-row">
-        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、B3+NAS、零干擾 NetPol、db.sql、RMW_IMPLEMENTATION、WebRTC 或參數..." />
+        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、rdp-router、Trivy CVE、robot-local-path、零干擾 NetPol、db.sql、RMW 或參數..." />
         <button id="closeSearchBtn" class="btn" type="button">Esc</button>
       </div>
       <div id="modalResults" class="modal-results"></div>
@@ -2166,6 +2243,13 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;');
+      }
+
+      /* Safe inline formatter: escapes HTML first, then converts **bold** and `code` */
+      function formatInline(str) {
+        return escapeHtml(str)
+          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+          .replace(/`([^`]+)`/g, '<code>$1</code>');
       }
 
       /* ---------------- Theme Persistence ---------------- */
@@ -2255,8 +2339,8 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
         document.getElementById('inspKicker').textContent = node.layer.toUpperCase();
         document.getElementById('inspTitle').textContent = node.title;
         document.getElementById('inspSub').textContent = `${node.subtitle} · ${node.port}`;
-        document.getElementById('inspDesc').textContent = node.desc;
-        document.getElementById('inspList').innerHTML = node.details.map(d => `<li>${d}</li>`).join('');
+        document.getElementById('inspDesc').innerHTML = formatInline(node.desc);
+        document.getElementById('inspList').innerHTML = node.details.map(d => `<li>${formatInline(d)}</li>`).join('');
         document.getElementById('inspCpu').textContent = `${node.metrics.cpu}%`;
         document.getElementById('inspRam').textContent = `${node.metrics.ram}%`;
         document.getElementById('inspGpu').textContent = `${node.metrics.gpu}%`;
@@ -2269,7 +2353,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       function applyFlow(flowId) {
         const flow = DATA.topology.flows.find(f => f.id === flowId) || DATA.topology.flows[0];
         activeFlowId = flow.id;
-        topoSummaryEl.textContent = flow.summary;
+        topoSummaryEl.innerHTML = formatInline(flow.summary);
 
         flowTabsEl.querySelectorAll('.tab-btn').forEach(btn => {
           const isAct = btn.dataset.flow === flow.id;
@@ -2359,7 +2443,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
         tourIndex = Math.max(0, Math.min(steps.length - 1, idx));
         const step = steps[tourIndex];
         tourStepTitle.textContent = step.title;
-        tourStepBody.textContent = step.body;
+        tourStepBody.innerHTML = formatInline(step.body);
         tourProgress.textContent = `${tourIndex + 1} / ${steps.length}`;
         tourPrevBtn.disabled = tourIndex === 0;
         tourNextBtn.textContent = tourIndex === steps.length - 1 ? '完成導覽' : '下一步 →';
@@ -2420,11 +2504,11 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       /* Process Table */
       document.getElementById('processTableBody').innerHTML = DATA.processes.map(p => `
         <tr>
-          <td class="mono tnum"><strong>${p.priority}</strong></td>
-          <td class="mono"><span class="cell-primary">${p.name}</span></td>
-          <td class="mono tnum">${p.port}</td>
-          <td>${p.trigger}</td>
-          <td>${p.role}</td>
+          <td class="mono tnum"><strong>${escapeHtml(p.priority)}</strong></td>
+          <td class="mono"><span class="cell-primary">${escapeHtml(p.name)}</span></td>
+          <td class="mono tnum">${escapeHtml(p.port)}</td>
+          <td>${formatInline(p.trigger)}</td>
+          <td>${formatInline(p.role)}</td>
         </tr>
       `).join('');
 
@@ -2432,13 +2516,13 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       const subsystemsGrid = document.getElementById('subsystemsGrid');
       subsystemsGrid.innerHTML = DATA.subsystems.map(s => `
         <article class="subsystem-card">
-          <div class="sub-kicker">${s.tag}</div>
-          <h3>${s.title}</h3>
-          <p>${s.summary}</p>
-          <ul>${s.bullets.map(b => `<li>${b}</li>`).join('')}</ul>
+          <div class="sub-kicker">${escapeHtml(s.tag)}</div>
+          <h3>${formatInline(s.title)}</h3>
+          <p>${formatInline(s.summary)}</p>
+          <ul>${s.bullets.map(b => `<li>${formatInline(b)}</li>`).join('')}</ul>
           <div class="code-card">
             <div class="code-head">
-              <span>${s.snippetTitle}</span>
+              <span>${escapeHtml(s.snippetTitle)}</span>
               <button class="copy-btn" type="button" data-copy="${s.snippet.replace(/"/g, '&quot;')}">複製</button>
             </div>
             <pre class="code-body">${escapeHtml(s.snippet)}</pre>
@@ -2447,72 +2531,88 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       `).join('');
       bindCopyButtons(subsystemsGrid);
 
-      /* ---------------- Chapter 3: Verification Bars, Security Boundaries & NetPol ---------------- */
+      /* ---------------- Chapter 3: Trivy CVE Audit, Security Boundaries & NetPol ---------------- */
       document.getElementById('cveGrid').innerHTML = DATA.cveMetrics.map(c => {
         const afterPct = c.before > 0 ? Math.max(c.after === 0 ? 0 : 4, Math.round((c.after / c.before) * 100)) : 0;
+        const beforeLabel = c.beforeLabel || '修補前';
+        const afterLabel = c.afterLabel || '修補後';
         return `
           <div class="cve-card">
             <div class="cve-top">
-              <span class="cve-name">${c.label}</span>
-              <span class="cve-drop tnum">${c.pctDrop}</span>
+              <span class="cve-name">${escapeHtml(c.label)}</span>
+              <span class="cve-drop tnum">${escapeHtml(c.pctDrop)}</span>
             </div>
             <div class="cve-bar-row">
-              <span class="cve-bar-label">檢查項</span>
+              <span class="cve-bar-label">${escapeHtml(beforeLabel)}</span>
               <div class="cve-track"><div class="cve-fill-before" style="width:100%;"></div></div>
               <span class="cve-val tnum">${c.before}</span>
             </div>
             <div class="cve-bar-row">
-              <span class="cve-bar-label">通過數</span>
+              <span class="cve-bar-label">${escapeHtml(afterLabel)}</span>
               <div class="cve-track"><div class="cve-fill-after" style="width:${afterPct}%;"></div></div>
               <span class="cve-val tnum">${c.after}</span>
             </div>
-            <div class="cve-note">${c.note}</div>
+            <div class="cve-note">${formatInline(c.note)}</div>
           </div>
         `;
       }).join('');
 
+      const trivyAuditBody = document.getElementById('trivyAuditBody');
+      if (trivyAuditBody && DATA.trivyAuditTable) {
+        trivyAuditBody.innerHTML = DATA.trivyAuditTable.map(row => `
+          <tr>
+            <td class="mono"><span class="cell-primary">${escapeHtml(row.image)}</span></td>
+            <td class="mono tnum">${escapeHtml(row.before)}</td>
+            <td class="mono tnum text-accent">${escapeHtml(row.after)}</td>
+            <td class="mono tnum">${escapeHtml(row.secrets)}</td>
+            <td class="mono tnum">${escapeHtml(row.unfixed)}</td>
+            <td>${formatInline(row.summary)}</td>
+          </tr>
+        `).join('');
+      }
+
       document.getElementById('securityTiersBody').innerHTML = DATA.securityTiers.map(t => `
         <tr>
-          <td><strong>${t.tier}</strong><div style="font-size:12px;color:var(--accent);">${t.badge}</div></td>
-          <td class="mono">${t.rootless}</td>
-          <td>${t.caps}</td>
-          <td>${t.seccompAppArmor}</td>
-          <td>${t.useCase}</td>
+          <td><strong>${escapeHtml(t.tier)}</strong><div style="font-size:12px;color:var(--accent);">${escapeHtml(t.badge)}</div></td>
+          <td>${formatInline(t.rootless)}</td>
+          <td>${formatInline(t.caps)}</td>
+          <td>${formatInline(t.seccompAppArmor)}</td>
+          <td>${formatInline(t.useCase)}</td>
         </tr>
       `).join('');
 
       document.getElementById('netpolBody').innerHTML = DATA.netpolRules.map(n => `
         <tr>
-          <td class="mono"><span class="cell-primary">${n.dir}</span></td>
-          <td class="mono">${n.target}</td>
-          <td>${n.desc}</td>
+          <td class="mono"><span class="cell-primary">${escapeHtml(n.dir)}</span></td>
+          <td class="mono">${escapeHtml(n.target)}</td>
+          <td>${formatInline(n.desc)}</td>
         </tr>
       `).join('');
 
       /* ---------------- Chapter 4: NFS Matrix, Sysctl & Capacity ---------------- */
       document.getElementById('nfsMatrixBody').innerHTML = DATA.nfsStorageMatrix.map(row => `
         <tr>
-          <td class="mono"><span class="cell-primary">${row.mount}</span></td>
-          <td class="${row.nfsSafe.includes('禁止') ? 'text-danger' : 'text-accent'}">${row.nfsSafe}</td>
-          <td class="mono">${row.mode}</td>
-          <td>${row.detail}</td>
+          <td class="mono"><span class="cell-primary">${escapeHtml(row.mount)}</span></td>
+          <td class="${row.nfsSafe.includes('禁止') ? 'text-danger' : 'text-accent'}">${escapeHtml(row.nfsSafe)}</td>
+          <td class="mono">${escapeHtml(row.mode)}</td>
+          <td>${formatInline(row.detail)}</td>
         </tr>
       `).join('');
 
       document.getElementById('sysctlBody').innerHTML = DATA.sysctlTable.map(s => `
         <tr>
-          <td class="mono"><span class="cell-primary">${s.param}</span></td>
-          <td class="mono tnum">${s.val}</td>
-          <td>${s.why}</td>
+          <td class="mono"><span class="cell-primary">${escapeHtml(s.param)}</span></td>
+          <td class="mono tnum">${escapeHtml(s.val)}</td>
+          <td>${formatInline(s.why)}</td>
         </tr>
       `).join('');
 
       document.getElementById('capacityBody').innerHTML = DATA.capacityTable.map(c => `
         <tr>
-          <td><strong>${c.tier}</strong></td>
-          <td class="mono tnum">${c.perUser}</td>
-          <td class="mono tnum"><strong>${c.capacity}</strong></td>
-          <td>${c.notes}</td>
+          <td><strong>${escapeHtml(c.tier)}</strong></td>
+          <td class="mono tnum">${escapeHtml(c.perUser)}</td>
+          <td class="mono tnum"><strong>${escapeHtml(c.capacity)}</strong></td>
+          <td>${formatInline(c.notes)}</td>
         </tr>
       `).join('');
 
@@ -2526,22 +2626,22 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
         const p = DATA.deployProfiles.find(x => x.id === id) || DATA.deployProfiles[0];
         profileTabs.innerHTML = DATA.deployProfiles.map(item => `
           <button class="tab-btn${item.id === id ? ' active' : ''}" type="button" role="tab" aria-selected="${item.id === id}" data-profile="${item.id}">
-            ${item.name}
+            ${escapeHtml(item.name)}
           </button>
         `).join('');
 
         profilePanel.innerHTML = `
-          <div class="meta-line">${p.badge.toUpperCase()} · GPU: ${p.gpu} · ${p.transport}</div>
-          <p style="margin:0 0 12px;color:var(--ink-secondary);font-size:14px;">${p.desc}</p>
+          <div class="meta-line">${escapeHtml(p.badge.toUpperCase())} · GPU: ${escapeHtml(p.gpu)} · ${escapeHtml(p.transport)}</div>
+          <p style="margin:0 0 12px;color:var(--ink-secondary);font-size:14px;">${formatInline(p.desc)}</p>
           <div class="code-card">
             <div class="code-head">
-              <span>${p.name} — 執行指令</span>
+              <span>${escapeHtml(p.name)} — 執行指令</span>
               <button class="copy-btn" type="button" data-copy="${p.command.replace(/"/g, '&quot;')}">複製指令</button>
             </div>
             <pre class="code-body">${escapeHtml(p.command)}</pre>
           </div>
           <ul style="margin:12px 0 0;padding-left:18px;font-size:13.2px;color:var(--ink-secondary);display:flex;flex-direction:column;gap:4px;">
-            ${p.notes.map(n => `<li>${n}</li>`).join('')}
+            ${p.notes.map(n => `<li>${formatInline(n)}</li>`).join('')}
           </ul>
         `;
         bindCopyButtons(profilePanel);
@@ -2561,7 +2661,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
             <td class="mono"><span class="cell-primary">${escapeHtml(img.image)}</span></td>
             <td class="mono">${escapeHtml(img.source)}</td>
             <td>${escapeHtml(img.when)}</td>
-            <td>${escapeHtml(img.role)}</td>
+            <td>${formatInline(img.role)}</td>
           </tr>
         `).join('');
       }
@@ -2569,28 +2669,28 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       /* ---------------- Chapter 6: Dual Zero-Loop Charts, Read-Only Monitoring & Daily Operations ---------------- */
       document.getElementById('helmResourcesBody').innerHTML = DATA.helmResources.map(r => `
         <tr>
-          <td class="mono"><span class="cell-primary">${r.kind}</span></td>
-          <td class="mono">${r.file}</td>
-          <td class="mono">${r.scope}</td>
-          <td>${r.details}</td>
+          <td class="mono"><span class="cell-primary">${escapeHtml(r.kind)}</span></td>
+          <td class="mono">${escapeHtml(r.file)}</td>
+          <td class="mono">${escapeHtml(r.scope)}</td>
+          <td>${formatInline(r.details)}</td>
         </tr>
       `).join('');
 
       document.getElementById('idleSignalsBody').innerHTML = (DATA.idleMonitoringSignals || []).map(s => `
         <tr>
-          <td class="mono"><span class="cell-primary">${s.field}</span></td>
-          <td class="mono">${s.source}</td>
-          <td>${s.meaning}</td>
+          <td class="mono"><span class="cell-primary">${escapeHtml(s.field)}</span></td>
+          <td class="mono">${escapeHtml(s.source)}</td>
+          <td>${formatInline(s.meaning)}</td>
         </tr>
       `).join('');
 
       document.getElementById('pvcMountsBody').innerHTML = DATA.pvcMounts.map(m => `
         <tr>
-          <td class="mono"><span class="cell-primary">${m.name}</span></td>
-          <td class="tnum">${m.defaultOn}</td>
-          <td class="mono">${m.mountPath}</td>
-          <td class="mono">${m.access}</td>
-          <td>${m.purpose}</td>
+          <td class="mono"><span class="cell-primary">${escapeHtml(m.name)}</span></td>
+          <td class="tnum">${escapeHtml(m.defaultOn)}</td>
+          <td class="mono">${escapeHtml(m.mountPath)}</td>
+          <td class="mono">${escapeHtml(m.access)}</td>
+          <td>${formatInline(m.purpose)}</td>
         </tr>
       `).join('');
 
@@ -2603,15 +2703,15 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
         const tab = DATA.operationsTabs.find(x => x.id === id) || DATA.operationsTabs[0];
         opsTabs.innerHTML = DATA.operationsTabs.map(item => `
           <button class="tab-btn${item.id === id ? ' active' : ''}" type="button" role="tab" aria-selected="${item.id === id}" data-ops="${item.id}">
-            ${item.label}
+            ${escapeHtml(item.label)}
           </button>
         `).join('');
 
         opsPanel.innerHTML = `
-          <h3 style="margin:0 0 12px;font-size:15.5px;">${tab.title}</h3>
+          <h3 style="margin:0 0 12px;font-size:15.5px;">${formatInline(tab.title)}</h3>
           ${tab.steps.map(st => `
             <div style="margin-bottom:14px;">
-              <div style="font-size:13px;font-weight:600;color:var(--ink-secondary);margin-bottom:4px;">${st.label}</div>
+              <div style="font-size:13px;font-weight:600;color:var(--ink-secondary);margin-bottom:4px;">${formatInline(st.label)}</div>
               <div class="code-card" style="margin-top:0;">
                 <div class="code-head">
                   <span>bash</span>
@@ -2634,9 +2734,9 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       /* ---------------- Chapter 7: E2E Benchmarks ---------------- */
       document.getElementById('e2eBenchmarksBody').innerHTML = DATA.e2eBenchmarks.map(b => `
         <tr>
-          <td><strong>${b.metric}</strong></td>
-          <td class="mono tnum text-accent">${b.value}</td>
-          <td>${b.note}</td>
+          <td><strong>${escapeHtml(b.metric)}</strong></td>
+          <td class="mono tnum text-accent">${escapeHtml(b.value)}</td>
+          <td>${formatInline(b.note)}</td>
         </tr>
       `).join('');
 
@@ -2671,7 +2771,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
                     </div>
                     <pre class="code-body">${escapeHtml(it.cmd)}</pre>
                   </div>
-                  <div class="check-expect">預期結果：${it.expect}</div>
+                  <div class="check-expect">預期結果：${formatInline(it.expect)}</div>
                 </div>
               </div>
             `;
@@ -2702,12 +2802,12 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       document.getElementById('faqContainer').innerHTML = DATA.troubleshooting.map((f, i) => `
         <details class="faq-item"${i === 0 ? ' open' : ''}>
           <summary>
-            <span>${f.symptom}</span>
-            <span class="faq-cat">${f.category}</span>
+            <span>${formatInline(f.symptom)}</span>
+            <span class="faq-cat">${escapeHtml(f.category)}</span>
           </summary>
           <div class="faq-body">
-            <p><strong>根因：</strong>${f.cause}</p>
-            <p><strong>對策：</strong>${f.fix}</p>
+            <p><strong>根因：</strong>${formatInline(f.cause)}</p>
+            <p><strong>對策：</strong>${formatInline(f.fix)}</p>
           </div>
         </details>
       `).join('');
@@ -2738,14 +2838,14 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
           const copyText = isHelmPath ? `--set ${r.key}=${r.def}` : `${r.key}: ${r.def}`;
           return `
           <tr>
-            <td class="mono">${r.section}</td>
+            <td class="mono">${escapeHtml(r.section)}</td>
             <td class="mono">
               <button class="btn" type="button" style="height:auto;padding:3px 7px;font-family:var(--font-mono);font-size:12px;" data-copy="${escapeHtml(copyText).replace(/"/g, '&quot;')}" title="點擊複製參數">
                 ${escapeHtml(r.key)}
               </button>
             </td>
             <td class="mono tnum">${escapeHtml(r.def)}</td>
-            <td>${r.desc}</td>
+            <td>${formatInline(r.desc)}</td>
           </tr>
         `;
         }).join('') : `<tr><td colspan="4" style="text-align:center;color:var(--ink-muted);padding:24px;">查無符合條件的參數</td></tr>`;
@@ -2776,6 +2876,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       const searchItems = [
         ...DATA.chapters.map(c => ({ title: `${c.num} ${c.title}`, sub: '章節', target: `#${c.id}` })),
         ...DATA.subsystems.map(s => ({ title: s.title, sub: `核心原理 · ${s.tag}`, target: '#features' })),
+        ...(DATA.trivyAuditTable || []).map(a => ({ title: `${a.image} (${a.after})`, sub: `Trivy CVE 稽核 · ${a.summary}`, target: '#security' })),
         ...DATA.securityTiers.map(t => ({ title: `${t.tier} (${t.badge})`, sub: `安全模型 · ${t.seccompAppArmor}`, target: '#security' })),
         ...DATA.sysctlTable.map(s => ({ title: `${s.param} = ${s.val}`, sub: `GPU 節點調校 · ${s.why}`, target: '#node-storage' })),
         ...(DATA.idleMonitoringSignals || []).map(m => ({ title: `${m.field}`, sub: `唯讀監控告警 · ${m.source} · ${m.meaning}`, target: '#operations' })),
