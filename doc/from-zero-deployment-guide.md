@@ -93,6 +93,37 @@
 
 > 若您的建置機無法直連內網 Registry，請先在有外網機器執行 `docker save -o *.tar`，再透過內部傳輸攜帶進內網 `docker load -i *.tar` 並 `docker push`。
 
+### 1.0 讓 Docker 能推送到純 HTTP 的內網 Registry（`insecure-registries`）
+
+內網 Registry 為純 HTTP（無 TLS）。Docker daemon 預設以 HTTPS 連線，只對 IP 範圍 `127.0.0.0/8` 放行 HTTP，**不會因 `registry.internal` 解析到 `127.0.0.1` 就放行**，因此 `docker push` 會出現 `http: server gave HTTP response to HTTPS client`。請於**建置機的 Docker daemon** 加入 `insecure-registries`（需 root，修改後須重啟 Docker）：
+
+```bash
+# 1) 名稱解析（單機測試用；正式環境請用內網 DNS）
+grep -q 'registry.internal' /etc/hosts || echo "127.0.0.1 registry.internal" | sudo tee -a /etc/hosts
+
+# 2) 合併 insecure-registries 到 daemon.json（保留既有 nvidia runtime 設定）
+sudo python3 - <<'PY'
+import json, os
+p = "/etc/docker/daemon.json"
+cfg = json.load(open(p)) if os.path.exists(p) else {}
+regs = set(cfg.get("insecure-registries", []))
+regs.add("registry.internal:5000")
+cfg["insecure-registries"] = sorted(regs)
+json.dump(cfg, open(p, "w"), indent=4)
+print(json.dumps(cfg, indent=4))
+PY
+
+# 3) 重啟 Docker（會停止未設 --restart 的執行中容器，請先確認）
+sudo systemctl restart docker
+
+# 4) 確認生效，並確保本機 Registry 容器在執行
+docker info | grep -A3 'Insecure Registries'
+docker start local-registry 2>/dev/null || docker run -d --name local-registry --restart=always -p 5000:5000 registry:2
+curl -s http://registry.internal:5000/v2/_catalog
+```
+
+> 此設定只影響**建置機 Docker**。叢集節點的 `containerd` 拉取同一 Registry 時，需另於 `/etc/containerd/certs.d/registry.internal:5000/hosts.toml` 設定 `[host."http://registry.internal:5000"]`（`capabilities = ["pull", "resolve"]`）；租戶 Pod 內的 Podman 則由 `robot-registries-conf`（`insecure = true`）處理。
+
 ### 1.1 建置 `robot-infra/workspace:3.0.0` 工作區主映像
 
 在專案根目錄執行（預設建置 Ubuntu 24.04 + ROS 2 Jazzy + Selkies 2.3.0 + Blender 4.5 LTS + Rootless Podman）：
