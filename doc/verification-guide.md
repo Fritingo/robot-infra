@@ -74,7 +74,7 @@ mkdir -p /tmp/compose-smoke && cd /tmp/compose-smoke
 cat <<'EOF' > compose.yaml
 services:
   hello:
-    image: registry.internal:5000/library/alpine:3.20
+    image: registry.internal:5000/library/busybox:1.38-musl
     network_mode: host
     volumes:
       - /tmp/compose-smoke:/workspace
@@ -114,7 +114,7 @@ docker exec -u dev robot-infra bash /tmp/smoke-test-tenant.sh --expect-no-tun
 
 ## 二、Kubernetes v3.0 Fleet 離線稽核與多租戶測試
 
-### 0. Helm Lint、離線渲染與 7 項 CI 安全閘道
+### 0. Helm Lint、離線渲染與 8 項 CI 安全閘道
 
 ```bash
 # 1. 檢查雙零迴圈 Helm Charts 語法
@@ -132,7 +132,7 @@ python3 -c "import yaml, json; yaml.safe_load(open('monitoring/prometheus-alerts
 
 ### 1. 部署至目標團隊 Namespace（以 `robot-team-a` 為例）
 
-> 前提：叢集管理員已預先建立 `robot-team-a` ～ `robot-team-e` Namespaces，並於 4 台專用 GPU 節點完成 `workload=robot-gpu` 標籤/Taint 與 `sudo bash scripts/init-gpu-node.sh`。
+> 前提：叢集管理員已預先建立 `robot-team-a` ～ `robot-team-e` Namespaces，並於 4 台專用 GPU 節點完成 `workload=robot-gpu` 標籤/Taint 與 `sudo bash scripts/init-gpu-node.sh`；若採預設 `robot-local-path` PVC 模式（非 `--containers-mode emptyDir`），亦須已一次性套用 `kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml`。
 
 ```bash
 kubectl cluster-info

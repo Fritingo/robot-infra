@@ -32,7 +32,7 @@ function resolveFilePath(rawUrl) {
   }
   const relativePath = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
   const resolved = path.resolve(DOCS_DIR, relativePath);
-  if (!resolved.startsWith(DOCS_DIR)) {
+  if (resolved !== DOCS_DIR && !resolved.startsWith(DOCS_DIR + path.sep)) {
     return null;
   }
   return resolved;

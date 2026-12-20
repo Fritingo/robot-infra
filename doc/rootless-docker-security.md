@@ -32,7 +32,7 @@
 | **透過 `/dev/net/tun` `hostPath` 攻擊** | **Host-node-scoped** | 預設 `mountTun: false`（完全不掛載宿主 `/dev/net/tun`） | **無** |
 | **透過 `appArmorProfile: Unconfined` + `userns` 觸發 Kernel CVE** | **Host-node-scoped** | Seccomp 封鎖 `io_uring_*`、`bpf`、`userfaultfd`、`keyctl`；Ubuntu 24.04+ 節點安裝自訂 `Localhost/podman-rootless` AppArmor Profile | 低～中（搭配定期節點核心修補） |
 | **映像檔靜態金鑰外洩（XRDP / SSH）** | **Fleet-scoped（已消除）** | XRDP 金鑰啟動動態生成於 `/run/user/1000/xrdp/key.pem` (`0600`)；SSH Host Keys 各自持久化於個人 PVC `/home/dev/.ssh/host_keys` | **無** |
-| **Fork bomb / 磁碟灌爆導致 GPU 節點失穩** | **Host-node-scoped** | `--ulimit core=0 --ulimit nofile=65536 --ulimit nproc=2048` + B3 `emptyDir` `sizeLimit` (60Gi/10Gi/8Gi) + `ResourceQuota` + Prometheus >80%/85% 告警 | 低 |
+| **Fork bomb / 磁碟灌爆導致 GPU 節點失穩** | **Host-node-scoped** | `--ulimit core=0 --ulimit nofile=65536 --ulimit nproc=2048` + 本機容器儲存配額（預設 `robot-local-path` PVC `60Gi` + `emptyDir` `sizeLimit` `10Gi`/`8Gi`，或舊版 `emptyDir` `60Gi`/`10Gi`/`8Gi`）+ `ResourceQuota` + Prometheus >80%/85% 告警 | 低 |
 
 ---
 
@@ -52,10 +52,11 @@
 
 ### 3.3 零 Cluster-Scoped、零 RBAC 與零干擾 `NetworkPolicy`
 - v3.0 移除了所有需權限的自動化元件（包括舊版自動回收 CronJob 與 RBAC）；所有監控均為唯讀 Prometheus 查詢與 Grafana 儀表板。
+- 若啟用預設的 `robot-local-path` 本機 NVMe PVC 模式，叢集管理員會**獨立於 `deploy/` 與 `charts/` 之外**一次性套用 `infra/local-path-gpu/local-path-gpu-nodes.yaml`（專屬於 `robot-local-path` Namespace 與 `workload=robot-gpu` 節點，具獨立 RBAC 命名與 `is-default-class: "false"`）；若採 `--containers-mode emptyDir` 則完全無須安裝此元件。
 - 每次產出 `deploy/` 後，`scripts/verify-deploy.sh` 強制驗證：
-  1. 0 個 Cluster-Scoped 或 RBAC 物件。
+  1. 0 個 Cluster-Scoped、RBAC 或 `DaemonSet` 物件。
   2. 所有 `NetworkPolicy` 皆鎖定 `app.kubernetes.io/part-of: robot-infra` 與 `app.kubernetes.io/component: tenant`（絕不出現 `podSelector: {}`）。
-  3. 所有 Deployment 皆具備 `automountServiceAccountToken: false`。
+  3. 所有 Deployment 皆具備 `automountServiceAccountToken: false`，且 `/home/dev/.local/share/containers` 嚴禁掛載任何 NFS StorageClass。
 
 ### 3.4 純 Air-Gap Registry 與 ROX 共享儲存安全模型
 - 團隊共用 `ConfigMap/robot-registries-conf` 唯讀掛載至 `/etc/containers/registries.conf`，將所有主流公開 Registry 轉導至內部 Registry，搭配 `NetworkPolicy` 阻斷公網 Egress，杜絕未授權外部映像流入。
@@ -73,7 +74,7 @@
 
 ## 4. 生產環境強化檢查清單（v3.0）
 
-- [ ] **CI 閘道必過**：每次修改 `fleet/{teams.yaml,tenants.csv}` 後執行 `./scripts/render-fleet.sh && ./scripts/verify-deploy.sh`，確認 7 大檢核全數通過。
+- [ ] **CI 閘道必過**：每次修改 `fleet/{teams.yaml,tenants.csv}` 後執行 `./scripts/render-fleet.sh && ./scripts/verify-deploy.sh`，確認 8 大檢核全數通過。
 - [ ] **僅於 4 台專用 GPU 節點初始化**：確認 `scripts/init-gpu-node.sh` 與 `podman-rootless-seccomp.json`、`install-apparmor-profile.sh` 僅部署於 `workload=robot-gpu` 節點。
 - [ ] **維持 `/dev/net/tun` 關閉**：確認 `mountTun: false` 未開啟。
 - [ ] **驗證動態金鑰與 Seccomp**：執行 `scripts/smoke-test-tenant.sh` 確認 `/run/user/1000/xrdp/key.pem` 為 `0600`、Seccomp 阻擋 `SYS_bpf` / `SYS_keyctl`（`EPERM`）、無 ServiceAccount Token。

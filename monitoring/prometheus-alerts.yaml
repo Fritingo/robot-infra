@@ -136,9 +136,9 @@ groups:
           summary: "Dedicated GPU node {{ $labels.nodename }} {{ $labels.mountpoint }} disk >80% full"
           description: >-
             Dedicated GPU node {{ $labels.nodename }} (workload=robot-gpu) filesystem {{ $labels.mountpoint }}
-            is at {{ printf "%.1f" (mul $value 100) }}% usage (threshold: 80%). Up to 30 tenant emptyDir volumes
-            share /var/lib/kubelet on this node; check high-usage tenant pods and run `podman-prune-safe` before
-            kubelet DiskPressure eviction triggers.
+            is at {{ printf "%.1f" (mul $value 100) }}% usage (threshold: 80%). Up to 30 tenant local-path PVCs
+            (/var/lib/robot-local-path) and emptyDir volumes (/var/lib/kubelet) share local NVMe storage on this node;
+            check high-usage tenant pods and run `podman-prune-safe` before kubelet DiskPressure eviction triggers.
 
   - name: robot-infra-pod-health
     interval: 30s

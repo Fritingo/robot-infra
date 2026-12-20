@@ -74,9 +74,14 @@ kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml
 - **NVIDIA GPU / MIG**：
   - 使用支援 `+gfx` 的 MIG（如 RTX PRO 6000 `nvidia.com/mig-1g.24gb.gfx`）以支援 Isaac Sim / Blender OpenGL 與 Vulkan 渲染；純運算 MIG 無法執行圖形管線。
   - 所有租戶 Deployment 強制設定 `strategy.type: Recreate`，避免更新時因 GPU Quota 不足造成死鎖。
-- **Kubelet `/var/lib/kubelet` 磁碟規劃（關鍵）**：
-  - 每位租戶在 B3 架構下最高使用 **78Gi** 節點本機 `emptyDir`（`60Gi` Podman `overlay` + `10Gi` `.cache` + `8Gi` `/tmp`）。
-  - 單節點承載 30 位租戶時，建議為 `/var/lib/kubelet` 獨立掛載至少 **2 TB ～ 4 TB 高速 NVMe RAID/LVM**，並搭配 `monitoring/prometheus-alerts.yaml` 中的 `RobotGpuNodeKubeletDiskUsageHigh`（>80% 嚴重告警）與 `RobotTenantEmptyDirUsageHigh`（>85% 告警）。
+- **本機 NVMe 與 `/var/lib/kubelet` 磁碟規劃（關鍵，依容器儲存雙模式區分）**：
+  - **預設 `robot-local-path` PVC 模式（推薦）**：
+    - `/var/lib/robot-local-path`：每租戶 `<user>-containers` 佔 `60Gi`（30 人 ≈ `1.8TB`），建議掛載獨立 **2 TB ～ 4 TB 高速 NVMe `ext4`/`xfs`**（需一次性安裝 `infra/local-path-gpu/local-path-gpu-nodes.yaml`，詳見 [local-path-gpu README](../infra/local-path-gpu/README.md)）。
+    - `/var/lib/kubelet`：每租戶本機 `emptyDir` 最高 `18Gi`（`10Gi` `.cache` + `8Gi` `/tmp`，30 人 ≈ `540Gi`），建議預留至少 **1 TB** 獨立空間。
+  - **舊版 `emptyDir` 模式（`--containers-mode emptyDir`）**：
+    - 無須安裝 `infra/local-path-gpu/local-path-gpu-nodes.yaml`，也不需拉取 `rancher/local-path-provisioner:v0.0.39` 與 `busybox:1.38-musl`。
+    - 每位租戶最高使用 **78Gi** 節點本機 `emptyDir`（`60Gi` Podman `overlay` + `10Gi` `.cache` + `8Gi` `/tmp`），單節點 30 人時建議為 `/var/lib/kubelet` 獨立掛載 **2.5 TB ～ 4 TB 高速 NVMe RAID/LVM**。
+  - 搭配 `monitoring/prometheus-alerts.yaml` 中的 `RobotGpuNodeKubeletDiskUsageHigh`（同時監控 `/`、`/var/lib/kubelet` 與 `/var/lib/robot-local-path` >80% 嚴重告警）、`RobotTenantContainersPvcUsageHigh`（>85%）與 `RobotTenantEmptyDirUsageHigh`（>85%）。
 - **Kubelet `podPidsLimit`**：建議至少設為 **`4096`**（單租戶 ROS 2 + Isaac Sim + Podman 約需 500–1500 threads/PIDs）。
 - **純 HTTP Ingress Controller**：
   - `charts/robot-workspace` 預設注入 `ssl-redirect: "false"`、`force-ssl-redirect: "false"`、`proxy-read-timeout: "3600"`、`proxy-send-timeout: "3600"`、`proxy-http-version: "1.1"`、`proxy-buffering: "off"`。

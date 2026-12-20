@@ -189,10 +189,10 @@ window.HANDBOOK_DATA = {
       'pod-podman': {
         id: 'pod-podman',
         title: 'Rootless Podman + Compose',
-        subtitle: 'overlay on emptyDir · v2→v3 db.sql Auto-Migrate',
+        subtitle: 'overlay on robot-local-path PVC (or emptyDir) · db.sql Auto-Migrate',
         layer: 'Nested Container Engine (100% Tenants)',
         port: '/run/user/1000/podman.sock',
-        desc: '全員啟用 `docker compose`（固定 Go `1.26.12` + Compose `v5.8.1` 編譯）。`config/storage.conf` 鎖定原生 `overlay` 落於本機 `emptyDir`，並實作 v2→v3 SQLite `db.sql` 路徑自動遷移防止 exit 125 崩潰循環。',
+        desc: '全員啟用 `docker compose`（固定 Go `1.26.12` + Compose `v5.8.1` 編譯）。`config/storage.conf` 鎖定原生 `overlay` 預設落於 GPU 節點本機 `robot-local-path` ext4 PVC (`60Gi`，Pod 重建保留 `docker images`；亦可透過 `--containers-mode emptyDir` 切回暫存模式)，並實作 v2→v3 SQLite `db.sql` 路徑自動遷移防止 exit 125 崩潰循環。',
         metrics: { cpu: 24, ram: 28, gpu: 45, cpuText: '1.9 / 8 cores', ramText: '6.7 / 24 GiB', gpuText: 'GPU Pass 45%' },
         details: [
           '共享團隊 `ConfigMap/robot-registries-conf` 將 `docker.io`/`ghcr.io`/`quay.io`/`nvcr.io` 全導內網 Registry',
@@ -250,8 +250,8 @@ window.HANDBOOK_DATA = {
       {
         nodeId: 'pvc-storage',
         flowId: 'podman',
-        title: '步驟 6 / 6 — B3 + NAS 七重掛載保護 NAS 與同節點 30 人',
-        body: '程式碼與資料永久存於 NAS `/home/dev`；Podman `overlay`（60Gi）與 `.cache`（10Gi）改掛節點本機 `emptyDir`（含 `sizeLimit`），既讓原生 `overlay` 滿速、擋掉 60–80% NAS 小檔寫入，又防單人撐爆同節點 29 人。'
+        title: '步驟 6 / 6 — B3 + NAS + Local-Path 七重掛載保護 NAS 與同節點 30 人',
+        body: '程式碼與資料永久存於 NAS `/home/dev`；Podman `overlay`（60Gi）預設掛載於僅限 GPU 節點的 `robot-local-path` 本機 ext4 PVC（Pod 重啟保留映像，亦支援 `--containers-mode emptyDir` 切回暫存模式），`.cache`（10Gi）與 `/tmp`（8Gi）走本機 `emptyDir`，兼顧原生 `overlay` 滿速與擋掉 60–80% NAS 小檔寫入。'
       }
     ]
   },
@@ -292,7 +292,7 @@ bob,robot-team-a,1,2,8,8Gi,24Gi,40,0,websockets`
       id: 'podman-b3-migrate',
       tag: 'ROOTLESS PODMAN + COMPOSE · NATIVE OVERLAY · V2→V3 DB MIGRATION',
       title: '全員 Rootless Podman、`docker compose` 與 SQLite `db.sql` 自動遷移',
-      summary: '100 租戶全員啟用 `podman.sock`（固定 Go `1.26.12` 編譯 `docker-compose v5.8.1`）。容器層改掛本機 `emptyDir (60Gi)` 跑核心原生 `overlay`，並補上實跑發現的 3 項關鍵修復。',
+      summary: '100 租戶全員啟用 `podman.sock`（固定 Go `1.26.12` 編譯 `docker-compose v5.8.1`）。容器層預設掛載 GPU 節點專用 `robot-local-path` 本機 ext4 PVC (`60Gi`，重啟保留 `docker images`，嚴禁 NFS；亦可透過 `--containers-mode emptyDir` 切回暫存模式），並補上實跑發現的 3 項關鍵修復。',
       bullets: [
         '**v2→v3 `db.sql` 自動遷移**：`start-podman-service.sh` 偵測舊 `/home/ubuntu` 路徑與 `/home/dev/.local/share/containers/storage` 不符時，先備份 `.pre-v3-migrate.bak`，無活躍容器自動更新 `DBConfig`，有活躍容器則記錄指引並緩停防無限重啟。',
         '**Air-Gap 零限流**：每團隊共享 1 份 `ConfigMap/robot-registries-conf`，將 `docker.io` / `ghcr.io` / `quay.io` / `nvcr.io` 全部導向 `registry.internal:5000`。',
@@ -306,7 +306,7 @@ cat /etc/containers/registries.conf
 # 2. 乾跑檢查 mig-podman 注入的 GPU / FastDDS / RMW_IMPLEMENTATION
 MIG_PODMAN_DRY_RUN=1 docker run --rm ubuntu:24.04 echo ok
 
-# 3. 定期清理本機 emptyDir (60Gi) 避免觸發 85% 告警或 Kubelet 驅逐
+# 3. 定期清理 60Gi 容器儲存（預設 robot-local-path PVC 或 emptyDir）避免觸發 85% 告警
 podman-prune-safe`
     },
     {
@@ -399,7 +399,8 @@ docker run --rm --network host ubuntu:24.04 env | grep -E 'RMW_IMPLEMENTATION|FA
     { param: 'fs.inotify.max_user_watches', val: '2097152', why: '支撐單節點 30 人併發 `colcon build` 與 IDE 檔案監聽上限。' },
     { param: 'fs.aio-max-nr', val: '1048576', why: '避免 30 個高密度容器與內層資料庫/模擬器同時觸發非同步 I/O 配額不足。' },
     { param: 'kernel.pid_max', val: '4194304', why: '支撐單節點 30 個 Pod（每 Pod 含 XFCE4 + ROS 2 + Isaac Sim + Compose 多行程）併發執行。' },
-    { param: 'Kubelet 本機磁碟 (/var/lib/kubelet)', val: '獨立 2.5–4 TB NVMe', why: '承載 30 人 × `(60Gi containers + 10Gi cache + 8Gi tmp)` = 2.34TB 峰值，避免與系統碟 `/` 共用引發 `DiskPressure`。' },
+    { param: 'GPU 本機容器碟 (/var/lib/robot-local-path)', val: '獨立 2–4 TB NVMe (ext4/xfs)', why: '預設 `robot-local-path` PVC 模式承載 30 人 × `60Gi` = 1.8TB 持久化 Podman 映像層（`init-gpu-node.sh` 會拒絕 NFS）。' },
+    { param: 'Kubelet 本機磁碟 (/var/lib/kubelet)', val: '預設 ≥1 TB / emptyDir 模式 2.5–4 TB', why: '預設 PVC 模式承載 30 人 × `18Gi` (`.cache`+`/tmp`) = 540Gi；若採 `--containers-mode emptyDir` 則承載 30 人 × `78Gi` = 2.34TB。' },
     { param: '節點標籤與污點 (僅限 4 台 GPU)', val: 'workload=robot-gpu:NoSchedule', why: '透過 `scripts/init-gpu-node.sh` 手動一次性設定，不動叢集其他節點、免裝全域 DaemonSet。' }
   ],
 
@@ -451,20 +452,24 @@ kubectl apply -f deploy/00-robot-team-a/`,
       badge: 'DEDICATED GPU NODES ONLY',
       gpu: 'Label + Taint: workload=robot-gpu:NoSchedule',
       transport: '免 Ansible · 免全域 DaemonSet · 零影響其他節點',
-      desc: '先對 4 台 GPU 節點打上專屬標籤與污點，再於該 4 台手動執行一次 `scripts/init-gpu-node.sh`（先 `--dry-run` 檢查）套用 30 人/節點 sysctl 與檢查 containerd / userns / NVIDIA runtime。',
+      desc: '先對 4 台 GPU 節點打上專屬標籤與污點，於該 4 台手動執行一次 `scripts/init-gpu-node.sh`（先 `--dry-run` 檢查）套用 30 人/節點 sysctl 並建立/驗證 `/var/lib/robot-local-path`；若採預設 `pvc` 模式，再一次性套用 `infra/local-path-gpu/local-path-gpu-nodes.yaml`（`emptyDir` 模式免裝）。',
       command: `# 1. 叢集端隔離 4 台專用 GPU 節點（其他節點完全不動）
 kubectl label nodes gpu-node-{1..4} workload=robot-gpu
 kubectl taint nodes gpu-node-{1..4} workload=robot-gpu:NoSchedule
 
-# 2. 於這 4 台 GPU 節點逐一乾跑與套用 sysctl（切勿在非 GPU 節點執行！）
+# 2. 於這 4 台 GPU 節點逐一乾跑與套用 sysctl + /var/lib/robot-local-path（切勿在非 GPU 節點執行！）
 sudo bash scripts/init-gpu-node.sh --dry-run
 sudo bash scripts/init-gpu-node.sh
 
 # 3. 複製 Seccomp Profile（Ubuntu 24.04+ 選裝客製 AppArmor）
-sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/`,
+sudo mkdir -p /var/lib/kubelet/seccomp
+sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/
+
+# 4. 一次性安裝 GPU 節點專用 local-path Provisioner（僅預設 pvc 模式需要；emptyDir 模式可略過）
+kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml`,
       notes: [
-        '寫入 `/etc/sysctl.d/99-robot-gpu-node.conf`：`inotify` (8192 / 2097152)、`aio-max-nr` (1048576)、`pid_max` (4194304)',
-        '後續可隨時執行 `sudo bash scripts/init-gpu-node.sh --check` 唯讀巡檢'
+        '寫入 `/etc/sysctl.d/99-robot-gpu-node.conf`：`inotify` (8192 / 2097152)、`aio-max-nr` (1048576)、`pid_max` (4194304)，並強制拒絕 NFS 作為 `/var/lib/robot-local-path`',
+        '`local-path-gpu-nodes.yaml` 使用 `rancher/local-path-provisioner:v0.0.39` + `library/busybox:1.38-musl`（僅預設 PVC 模式需要）；後續可隨時執行 `sudo bash scripts/init-gpu-node.sh --check` 唯讀巡檢'
       ]
     },
     {
@@ -520,7 +525,7 @@ websocat -b tcp-listen:127.0.0.1:13389 ws://alice.robot.internal/rdp`,
       badge: 'READ-ONLY MONITORING (0 RBAC)',
       gpu: '對接既有 Prometheus + NVIDIA DCGM Exporter + Grafana',
       transport: '純拉取指標 · 零自動縮容控制器 · 零額外權限',
-      desc: 'v3.0 移除 GPU 閒置回收 CronJob 與 RBAC，改直接將 5 條告警規則與 4 組 Grafana 面板（15 panels）匯入叢集既有監控系統。',
+      desc: 'v3.0 移除 GPU 閒置回收 CronJob 與 RBAC，改直接將 6 條告警規則與 4 組 Grafana 面板（15 panels）匯入叢集既有監控系統。',
       command: `# 1. Prometheus：將 monitoring/prometheus-alerts.yaml 加入 prometheus.yml 的 rule_files
 #    或將其 groups: 區塊嵌入既有 PrometheusRule CRD
 
@@ -532,6 +537,59 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
       notes: [
         '涵蓋 24h GPU 閒置排行（`<5%`）、單人 VRAM（`DCGM_FI_DEV_FB_USED`）、NAS PVC (>85%)、Containers Local-Path PVC (>85%)、本機 `emptyDir` (>85%)、GPU 節點磁碟 (>80%) 與 `OOMKilled`'
       ]
+    }
+  ],
+
+  /* Chapter 5B: Complete 4-Category Docker Images Inventory (Ground Truth Across All 3 Repos) */
+  dockerImages: [
+    {
+      cat: '1. Air-Gap 執行期 · 核心必備',
+      image: 'registry.internal:5000/robot-infra/workspace:3.0.0',
+      source: 'robot-infra/Dockerfile (Docker Hub: fritingo/robot-infra:v3.0.0)',
+      when: '一律必備',
+      role: '租戶 GPU 桌面主 Pod（Ubuntu 24.04 + Selkies 2.3.0 X11/XFCE4 + XRDP + SSH + ROS 2 Jazzy + MoveIt 2 + Blender 4.5 MCP + Rootless Podman + docker-compose v5.8.1）。'
+    },
+    {
+      cat: '1. Air-Gap 執行期 · Local-Path PVC 專用',
+      image: 'registry.internal:5000/rancher/local-path-provisioner:v0.0.39',
+      source: 'docker.io/rancher/local-path-provisioner:v0.0.39',
+      when: '僅預設 robot-local-path PVC 模式需要（emptyDir 模式免用）',
+      role: '以專屬 PROVISIONER_NAME=robot-infra.io/local-path 監聽 workload=robot-gpu 節點上的 robot-local-path PVC，於 /var/lib/robot-local-path 建立 60Gi 本機 ext4/xfs PV 讓 Podman 映像跨重啟保留（Trivy 0 HIGH/CRITICAL）。'
+    },
+    {
+      cat: '1. Air-Gap 執行期 · Local-Path Helper',
+      image: 'registry.internal:5000/library/busybox:1.38-musl',
+      source: 'docker.io/library/busybox:1.38-musl',
+      when: '僅預設 robot-local-path PVC 模式需要（亦為 SMOKE_COMPOSE_IMAGE 預設映像）',
+      role: 'Provisioner 按需於 workload=robot-gpu 節點啟動之短暫 helper-pod，執行 setup (mkdir -m 0755 + chown 1000:1000) 與 teardown (rm -rf)，並兼任 Gate C.3 compose 冒煙測試映像（取代 alpine:3.20）。'
+    },
+    {
+      cat: '1. Air-Gap 執行期 · 選配內層 / 冒煙',
+      image: 'robot-curobo:v2-jazzy · ubuntu:24.04 · busybox:1.38-musl · ros:jazzy-ros-base',
+      source: 'robot-curobo/docker/Dockerfile.curobo 與官方映像（皆鏡像至 registry.internal:5000）',
+      when: '選配（cuRobo v2 租戶 / smoke-test-tenant.sh）',
+      role: '內層 Rootless Podman GPU 運動規劃（localhost/robot-curobo:v2-jazzy）與 3-Gate 冒煙測試（SMOKE_GPU_IMAGE / SMOKE_COMPOSE_IMAGE / SMOKE_ROS_IMAGE）。'
+    },
+    {
+      cat: '2. 離線技能發佈包（非 K8s Pod）',
+      image: 'fritingo/robot-skill:v3.3.0 (:v3) · fritingo/robot-curobo:v1.2.0 (:v1)',
+      source: 'robot-skill/Dockerfile.bundle · robot-curobo/Dockerfile.bundle (busybox:1.38-musl)',
+      when: '管理機一次性解包上傳 NAS',
+      role: '封裝 .zip + SHA256SUMS；於管理機 docker create && docker cp 解包一次放上 /opt/robot-skills ROX PVC（注意：非 cuRobo 執行期容器）。'
+    },
+    {
+      cat: '3. 外網建置機 FROM 基底（K8s 不拉取）',
+      image: 'node:22-slim · golang:1.26.12-bookworm · ubuntu:24.04 · ros:jazzy-ros-base · busybox:1.38-musl',
+      source: 'Dockerfile / Dockerfile.curobo / Dockerfile.bundle / split-push-b64.sh',
+      when: '僅外網建置機 docker build',
+      role: '編譯 Selkies Web UI、docker-compose v5.8.1、workspace 基底、cuRobo 基底與離線發佈包外殼；K8s 叢集完全不會拉取。'
+    },
+    {
+      cat: '4. 叢集既有基礎設施（不由本倉庫部署）',
+      image: 'ingress-nginx · CoreDNS · NVIDIA GPU Operator / dcgm-exporter · Prometheus · Grafana · NAS NFS CSI',
+      source: '叢集既維運堆疊',
+      when: '叢集既有服務',
+      role: '本專案不部署也不修改上述元件，僅唯讀匯入 monitoring/prometheus-alerts.yaml 與 grafana-gpu-fleet.json。'
     }
   ],
 
@@ -552,7 +610,8 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
     { field: 'RobotTenantGpuLongTermIdle', source: 'DCGM Exporter (DCGM_FI_DEV_GPU_UTIL)', meaning: '`avg_over_time(...{namespace=~"robot-team-.*"}[24h]) < 5` 持續 30m；於 Grafana 閒置榜置頂提示管理員聯繫租戶釋放 GPU（不自動縮容）。' },
     { field: 'Per-Tenant GPU VRAM %', source: 'DCGM Exporter (DCGM_FI_DEV_FB_USED / FREE)', meaning: '以 `namespace, pod, label_app_kubernetes_io_user` 呈現單人 VRAM 用量與占比，快速辨識 OOM 或閒置佔卡。' },
     { field: 'RobotTenantNasPvcUsageHigh', source: 'Kubelet (kubelet_volume_stats_*)', meaning: '個人 NAS PVC (`<user>-home`) 使用率 `> 85%` 持續 15m 觸發警告，提醒清理大型建置產物或調整 `nas_gi`。' },
-    { field: 'RobotTenantContainersPvcUsageHigh', source: 'Kubelet (kubelet_volume_stats_*)', meaning: '個人 GPU Local-Path PVC (`<user>-containers` 60Gi) 使用率 `> 85%` 持續 10m 告警，提醒執行 `podman-prune-safe` 清理映像層。' },
+    { field: 'RobotTenantContainersPvcUsageHigh', source: 'Kubelet (kubelet_volume_stats_*)', meaning: '個人 GPU Local-Path PVC (`<user>-containers` 60Gi，預設 `pvc` 模式) 使用率 `> 85%` 持續 15m 告警，提醒執行 `podman-prune-safe` 清理映像層。' },
+    { field: 'RobotTenantEmptyDirUsageHigh', source: 'cAdvisor (container_fs_usage_bytes)', meaning: '個人本機 `emptyDir` 使用率 `> 85%` 持續 10m 告警（預設 PVC 模式預算 `18Gi` = `.cache` 10Gi + `/tmp` 8Gi；`--containers-mode emptyDir` 為 `78Gi`）。' },
     { field: 'RobotGpuNodeKubeletDiskUsageHigh', source: 'Node Exporter × kube_node_labels', meaning: '僅鎖定 `label_workload="robot-gpu"` 4 台 GPU 節點，監控 `/`、`/var/lib/kubelet` 與 `/var/lib/robot-local-path` 使用率 `> 80%` 立即 Critical 告警。' },
     { field: 'RobotTenantPodOOMKilled', source: 'kube-state-metrics', meaning: '偵測 `reason="OOMKilled"` 立即 Critical 告警，協助核對 `/dev/shm (4Gi)`、`/run/user/1000 (1Gi)` 與 `mem_lim` 配額。' }
   ],
@@ -620,7 +679,7 @@ docker run --rm --gpus all registry.internal:5000/nvidia/cuda:12.4.1-base-ubuntu
 docker compose version`
         },
         {
-          label: '2. 檢查 B3 本機 emptyDir 與個人 NAS 空間並定期清理',
+          label: '2. 檢查本機容器儲存（預設 robot-local-path PVC / emptyDir）與個人 NAS 空間並定期清理',
           code: `podman-prune-safe
 df -h /home/dev /home/dev/.local/share/containers /home/dev/.cache /tmp /dev/shm /run/user/1000`
         }
@@ -707,9 +766,9 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
     {
       id: 'chk-v3-pvc-chaos',
       group: 'C. B3 + NAS 災難復原與三倉庫整合驗證',
-      title: '刪除 Pod 驗證 NAS 資料與 SSH Host Key 持久性，以及 B3 emptyDir 乾淨重置',
-      cmd: 'bash scripts/test-pvc-recovery.sh --namespace robot-team-a --deployment alice --user dev',
-      expect: 'Pod 重建後 `/home/dev` 檔案與 `/home/dev/.ssh/host_keys` 指紋 100% 保留；本機 `emptyDir` 乾淨重置並可於 10–15 秒內由內網 Registry 重拉 Compose image。'
+      title: '刪除 Pod 驗證 NAS 資料、SSH Host Key 與容器儲存雙模式（PVC 保留 / emptyDir 重置）',
+      cmd: 'bash scripts/test-pvc-recovery.sh --namespace robot-team-a --deployment alice --user dev --containers-mode auto',
+      expect: 'Pod 重建後 `/home/dev` 檔案與 `/home/dev/.ssh/host_keys` 指紋 100% 保留；`/home/dev/.local/share/containers` 在預設 `pvc` 模式下保留映像層，在 `emptyDir` 模式下乾淨重置。'
     },
     {
       id: 'chk-v3-monitoring',
@@ -819,6 +878,7 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
 │   ├── b3-nas-developer-guide.md                 # B3 + NAS + Local-Path 七重掛載、Compose 持久化與 cuRobo JIT 快取規範
 │   ├── selkies-no-https-guide.md                 # 無 HTTPS 內網 Selkies WebRTC / WebSockets / XRDP 驗證指引
 │   ├── v3-cluster-and-skill-verification-report.md # v3.0.0 + robot-skill v3.3.0 + robot-curobo v1.2.0 實機驗證與修復報告
+│   ├── v3-cve-security-audit.md                  # v3.0.0 Trivy CVE 安全稽核與漏洞修復報告（0 Fixable HIGH/CRITICAL）
 │   ├── helm-multiuser-pvc.md · k8s-node-setup.md · ros2-rootless-docker.md · rootless-docker-security.md
 │   └── selkies-rdp-ssh.md · blender-isaac-sim.md · tenant-compose-runbook.md · verification-guide.md
 └── docs/                                         # 互動式可視化架構與操作手冊 (GitHub Pages / 本網站)

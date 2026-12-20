@@ -11,6 +11,9 @@
 {{- if and (eq $containersType "pvc") ($containers.storageClassName) (contains "nfs" (lower $containers.storageClassName)) }}
 {{- fail (printf "storage.containers.storageClassName (%q) must not use NFS for /home/dev/.local/share/containers; use a local ext4 StorageClass such as 'robot-local-path'" $containers.storageClassName) }}
 {{- end }}
+{{- if and (eq $containersType "pvc") (eq (include "robot-workspace.containersClaimName" .) (include "robot-workspace.homeClaimName" .)) }}
+{{- fail (printf "storage.containers claim (%q) must not reuse personal home PVC (%q)" (include "robot-workspace.containersClaimName" .) (include "robot-workspace.homeClaimName" .)) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

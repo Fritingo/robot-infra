@@ -2,6 +2,13 @@
 
 This directory contains the **one-time manual cluster-admin manifest** for provisioning node-local persistent storage on the dedicated GPU nodes (`workload=robot-gpu`) under `/var/lib/robot-local-path`.
 
+## What `local-path-provisioner:v0.0.39` & `busybox:1.38-musl` Do (and When You Do NOT Need Them)
+
+- **`docker.io/rancher/local-path-provisioner:v0.0.39`** (mirrored as `registry.internal:5000/rancher/local-path-provisioner:v0.0.39`): A lightweight controller pinned to the 4 `workload=robot-gpu` nodes under custom `PROVISIONER_NAME=robot-infra.io/local-path`. Whenever a tenant Pod in default `storage.containers.type: pvc` mode requests a `robot-local-path` PVC (`<user>-containers`, `60Gi`), it dynamically binds a node-local `ext4`/`xfs` directory under `/var/lib/robot-local-path` so Rootless Podman `overlay` image layers survive Pod restarts without touching NFS.
+- **`docker.io/library/busybox:1.38-musl`** (mirrored as `registry.internal:5000/library/busybox:1.38-musl`): A transient `helper-pod` spawned by the provisioner on the target `workload=robot-gpu` node to run `setup` (`mkdir -m 0755` + `chown 1000:1000` for fixed UID `1000` `dev`) and `teardown` (`rm -rf`).
+- **When NOT needed (`emptyDir` fallback mode)**: If you deploy tenants with legacy B3 ephemeral container storage (`storage.containers.type: emptyDir` in `fleet/teams.yaml` or `./scripts/render-fleet.sh --containers-mode emptyDir`), you **do NOT need** to apply `local-path-gpu-nodes.yaml` and you **do NOT need** to mirror `rancher/local-path-provisioner:v0.0.39` or `library/busybox:1.38-musl`.
+- For the complete 4-category Docker Images inventory across `robot-infra`, `robot-skill`, and `robot-curobo`, see [../../doc/from-zero-deployment-guide.md](../../doc/from-zero-deployment-guide.md).
+
 ## Isolation Guarantee
 
 This manifest is intentionally kept **outside `deploy/` and `charts/`**. It is deployed once into the dedicated `robot-local-path` namespace and is never touched, reconciled, or removed by tenant or platform chart deployments.
@@ -10,18 +17,18 @@ This manifest is intentionally kept **outside `deploy/` and `charts/`**. It is d
 
 1. **Host initialization**: Run `scripts/init-gpu-node.sh` on every `workload=robot-gpu` node first to create `/var/lib/robot-local-path` and verify that it resides on a local `ext4` or `xfs` filesystem (never NFS).
 2. **Air-gap image mirroring**: Mirror the following images into the internal registry before applying:
-   - `rancher/local-path-provisioner:v0.0.30` -> `registry.internal:5000/rancher/local-path-provisioner:v0.0.30`
-   - `library/busybox:1.36` -> `registry.internal:5000/library/busybox:1.36`
+   - `rancher/local-path-provisioner:v0.0.39` -> `registry.internal:5000/rancher/local-path-provisioner:v0.0.39`
+   - `library/busybox:1.38-musl` -> `registry.internal:5000/library/busybox:1.38-musl`
 
    Example:
    ```bash
-   docker pull rancher/local-path-provisioner:v0.0.30
-   docker tag rancher/local-path-provisioner:v0.0.30 registry.internal:5000/rancher/local-path-provisioner:v0.0.30
-   docker push registry.internal:5000/rancher/local-path-provisioner:v0.0.30
+   docker pull rancher/local-path-provisioner:v0.0.39
+   docker tag rancher/local-path-provisioner:v0.0.39 registry.internal:5000/rancher/local-path-provisioner:v0.0.39
+   docker push registry.internal:5000/rancher/local-path-provisioner:v0.0.39
 
-   docker pull library/busybox:1.36
-   docker tag library/busybox:1.36 registry.internal:5000/library/busybox:1.36
-   docker push registry.internal:5000/library/busybox:1.36
+   docker pull library/busybox:1.38-musl
+   docker tag library/busybox:1.38-musl registry.internal:5000/library/busybox:1.38-musl
+   docker push registry.internal:5000/library/busybox:1.38-musl
    ```
 
 ## One-Time Installation

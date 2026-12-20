@@ -1159,9 +1159,9 @@
                 <div class="kpi-sub">零干擾 NetPol · Quota · 8 項 CI 閘門</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">B3 + NAS 七重儲存</div>
-                <div class="kpi-value">40Gi NAS + 78Gi 本機</div>
-                <div class="kpi-sub">原生 overlay · .cache 降 NAS IOPS</div>
+                <div class="kpi-label">B3 + NAS + Local-Path 儲存</div>
+                <div class="kpi-value">40G NAS · 60G PVC · 18G Cache</div>
+                <div class="kpi-sub">預設 robot-local-path · 可切 emptyDir</div>
               </div>
               <div class="kpi-card">
                 <div class="kpi-label">無 HTTPS 三層保底連線</div>
@@ -1407,7 +1407,7 @@
                 <text class="svg-sub" x="26" y="86">fsGroupChangePolicy:</text>
                 <text class="svg-sub" x="26" y="100">OnRootMismatch (1000)</text>
                 <text class="svg-muted" x="26" y="122">免 InitContainer 遞迴 chown</text>
-                <text class="svg-muted" x="26" y="140">本機 emptyDir + 共享 CM 就緒</text>
+                <text class="svg-muted" x="26" y="140">本機 PVC/emptyDir + 共享 CM 就緒</text>
 
                 <path class="svg-arrow" d="M 198 93 L 230 93" marker-end="url(#pArrow)" />
 
@@ -1623,14 +1623,14 @@
             對應 <code>SPEC.md</code>、<code>doc/b3-nas-developer-guide.md</code> 與 <code>scripts/init-gpu-node.sh</code>，在「叢集僅有 NAS NFS」的限制下，透過七重掛載分離永久資料與高 IOPS 暫存層，並僅於 4 台 <code>workload=robot-gpu</code> 節點執行一次性調校（免 Ansible、免全域 DaemonSet）。
           </p>
 
-          <!-- Visual Diagram 4: B3 + NAS 7-Mount Storage Architecture -->
+          <!-- Visual Diagram 4: B3 + NAS + Local-Path 7-Mount Storage Architecture -->
           <div class="diagram-card">
             <div class="diagram-head">
-              <div class="diagram-title">原理圖 4：B3 + NAS 七重掛載架構（程式碼永存 NAS · Podman overlay 與 .cache 落本機 NVMe）</div>
-              <div class="diagram-caption">NAS 40Gi RWO + ROX · Local emptyDir 78Gi (60+10+8) · RAM 5Gi (4+1)</div>
+              <div class="diagram-title">原理圖 4：B3 + NAS + GPU Local-Path 七重掛載架構（程式碼永存 NAS · Podman overlay 預設落本機 ext4 PVC）</div>
+              <div class="diagram-caption">NAS 40Gi RWO + ROX · GPU Local-Path 60Gi PVC (可切 emptyDir) · Cache emptyDir 18Gi (10+8) · RAM 5Gi (4+1)</div>
             </div>
             <div class="diagram-body">
-              <svg class="principle-svg" viewBox="0 0 880 248" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="B3 與 NAS 七重儲存架構圖">
+              <svg class="principle-svg" viewBox="0 0 880 248" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="B3 與 NAS 與 GPU Local-Path 七重儲存架構圖">
                 <defs>
                   <marker id="nArrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
                     <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)" />
@@ -1668,13 +1668,13 @@
                 <text class="svg-sub" x="482" y="83">個人程式碼、Git、Compose bind-mount 與 cuRobo JIT 快取</text>
                 <text class="svg-sub" x="482" y="97">團隊唯讀資產 ROX 僅需 1 份，節省百倍空間</text>
 
-                <!-- Right Bottom: Node Local NVMe + RAM (HIGH IOPS) -->
+                <!-- Right Bottom: Node Local NVMe PVC + emptyDir + RAM -->
                 <rect class="svg-zone" x="456" y="130" width="410" height="104" style="stroke:var(--flow-amber);" />
-                <text class="svg-kicker" x="470" y="150" style="fill:var(--flow-amber);">GPU 節點本機 NVMe (/var/lib/kubelet) + RAM emptyDir</text>
+                <text class="svg-kicker" x="470" y="150" style="fill:var(--flow-amber);">GPU 節點本機 NVMe (/var/lib/robot-local-path + kubelet) + RAM</text>
                 <rect class="svg-box" x="470" y="162" width="382" height="58" />
-                <text class="svg-heading" x="482" y="182">Disk emptyDir 78Gi (sizeLimit 硬隔離) + RAM 5Gi</text>
-                <text class="svg-sub" x="482" y="199">原生 overlay 滿速不損毀；單人超限獨立驅逐不連累同機 29 人</text>
-                <text class="svg-sub" x="482" y="213">Pod 重建後由內網 registry.internal:5000 十秒內拉回 Image</text>
+                <text class="svg-heading" x="482" y="182">robot-local-path PVC 60Gi (預設) + emptyDir 18Gi + RAM 5Gi</text>
+                <text class="svg-sub" x="482" y="199">原生 overlay 滿速且重啟保留 docker images（嚴禁 NFS）</text>
+                <text class="svg-sub" x="482" y="213">可透過 --containers-mode emptyDir 切回傳統 78Gi 無狀態模式</text>
 
                 <!-- Routing Arrows -->
                 <path class="svg-arrow" d="M 290 66 L 456 66" marker-end="url(#nArrowTeal)" />
@@ -1689,7 +1689,7 @@
 
                 <!-- Correct path to Node Local -->
                 <path class="svg-arrow-amber" d="M 290 164 L 456 178" marker-end="url(#nArrowTeal)" />
-                <text class="svg-sub" x="316" y="186" style="fill:var(--flow-amber);font-weight:600;">✓ 掛本機 NVMe emptyDir</text>
+                <text class="svg-sub" x="312" y="186" style="fill:var(--flow-amber);font-weight:600;">✓ 本機 NVMe PVC / emptyDir</text>
 
                 <path class="svg-arrow" d="M 290 204 L 456 204" marker-end="url(#nArrowTeal)" />
               </svg>
@@ -1738,18 +1738,26 @@ kubectl taint nodes gpu-node-{1..4} workload=robot-gpu:NoSchedule
 # 於每台專用 GPU 節點先乾跑再套用（切勿於非 GPU 節點執行）
 sudo bash scripts/init-gpu-node.sh --dry-run
 sudo bash scripts/init-gpu-node.sh
-sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/">複製指令</button>
+sudo mkdir -p /var/lib/kubelet/seccomp
+sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/
+
+# 一次性安裝 GPU Local-Path Provisioner（僅預設 pvc 模式需要；emptyDir 模式可略過）
+kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml">複製指令</button>
                 </div>
                 <pre class="code-body"># 1. 隔離 4 台專用 GPU 節點（不碰叢集其他業務節點）
 kubectl label nodes gpu-node-{1..4} workload=robot-gpu
 kubectl taint nodes gpu-node-{1..4} workload=robot-gpu:NoSchedule
 
-# 2. 於每台 GPU 節點執行一次性初始化（寫入 99-robot-gpu-node.conf）
+# 2. 於每台 GPU 節點執行一次性初始化（寫入 99-robot-gpu-node.conf 與 /var/lib/robot-local-path）
 sudo bash scripts/init-gpu-node.sh --dry-run
 sudo bash scripts/init-gpu-node.sh
 
 # 3. 部署 49-syscall Seccomp Profile（可選安裝客製 AppArmor）
-sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/</pre>
+sudo mkdir -p /var/lib/kubelet/seccomp
+sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/
+
+# 4. 一次性安裝 GPU Local-Path Provisioner（僅預設 pvc 模式需要；emptyDir 模式免裝）
+kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml</pre>
               </div>
             </div>
           </div>
@@ -1820,6 +1828,25 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
               </div>
             </div>
           </div>
+
+          <h3 class="sub-title">Docker Images 總覽與 <code>local-path-provisioner</code> 用途說明（4 大分類）</h3>
+          <p class="chapter-lead" style="margin-bottom:14px;">
+            對應 <code>doc/from-zero-deployment-guide.md §0.4</code>：清楚區分 Air-Gap 執行期映像、離線技能發佈包與建置機基底映像；其中 <code>rancher/local-path-provisioner:v0.0.39</code> 與 <code>library/busybox:1.38-musl</code> <strong>僅於預設 <code>robot-local-path</code> PVC 模式需要</strong>，採 <code>--containers-mode emptyDir</code> 時完全免用。
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>分類</th>
+                  <th>映像 / 標籤</th>
+                  <th>來源</th>
+                  <th>何時需要</th>
+                  <th>用途與邊界說明</th>
+                </tr>
+              </thead>
+              <tbody id="dockerImagesBody"></tbody>
+            </table>
+          </div>
         </section>
 
         <!-- ================= CHAPTER 06: DUAL ZERO-LOOP CHARTS & READ-ONLY MONITORING ================= -->
@@ -1869,11 +1896,11 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
                 <path class="svg-arrow" d="M 248 92 L 282 92" marker-end="url(#gArrow)" />
 
                 <rect class="svg-box-accent" x="286" y="22" width="268" height="140" />
-                <text class="svg-kicker" x="298" y="42">2. PROMETHEUS 5 條告警規則</text>
+                <text class="svg-kicker" x="298" y="42">2. PROMETHEUS 6 條告警規則</text>
                 <text class="svg-heading" x="298" y="62">monitoring/prometheus-alerts.yaml</text>
-                <text class="svg-sub" x="298" y="82">GPU 24h &lt;5% 閒置 · NAS PVC &gt;85%</text>
+                <text class="svg-sub" x="298" y="82">GPU 24h &lt;5% · NAS / Containers PVC &gt;85%</text>
                 <text class="svg-sub" x="298" y="98">本機 emptyDir &gt;85% · OOMKilled</text>
-                <text class="svg-sub" x="298" y="114">GPU 節點 /var/lib/kubelet &gt;80%</text>
+                <text class="svg-sub" x="298" y="114">GPU 節點 kubelet/local-path &gt;80%</text>
                 <text class="svg-muted" x="298" y="138">純告警通知，絕不自動刪除或縮容 Pod</text>
 
                 <path class="svg-arrow" d="M 554 92 L 588 92" marker-end="url(#gArrow)" />
@@ -2526,6 +2553,19 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       });
       renderProfile(currentProfileId);
 
+      const dockerImagesBody = document.getElementById('dockerImagesBody');
+      if (dockerImagesBody && DATA.dockerImages) {
+        dockerImagesBody.innerHTML = DATA.dockerImages.map(img => `
+          <tr>
+            <td><strong>${escapeHtml(img.cat)}</strong></td>
+            <td class="mono"><span class="cell-primary">${escapeHtml(img.image)}</span></td>
+            <td class="mono">${escapeHtml(img.source)}</td>
+            <td>${escapeHtml(img.when)}</td>
+            <td>${escapeHtml(img.role)}</td>
+          </tr>
+        `).join('');
+      }
+
       /* ---------------- Chapter 6: Dual Zero-Loop Charts, Read-Only Monitoring & Daily Operations ---------------- */
       document.getElementById('helmResourcesBody').innerHTML = DATA.helmResources.map(r => `
         <tr>
@@ -2741,6 +2781,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
         ...(DATA.idleMonitoringSignals || []).map(m => ({ title: `${m.field}`, sub: `唯讀監控告警 · ${m.source} · ${m.meaning}`, target: '#operations' })),
         ...DATA.processes.map(p => ({ title: `${p.name} (${p.port})`, sub: `Supervisord ${p.priority} · ${p.role}`, target: '#overview' })),
         ...DATA.valuesReference.map(v => ({ title: `${v.key} = ${v.def}`, sub: `v3.0 參數 · ${v.desc}`, target: '#reference', filterKey: v.key })),
+        ...(DATA.dockerImages || []).map(img => ({ title: `${img.image}`, sub: `Docker Image · ${img.cat} · ${img.when}`, target: '#quickstart' })),
         ...DATA.troubleshooting.map(f => ({ title: f.symptom, sub: `排錯 · ${f.category}`, target: '#verification' }))
       ];
 

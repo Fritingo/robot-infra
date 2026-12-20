@@ -45,7 +45,7 @@ v3.0 在每個租戶 Pod 預設啟用 Rootless Podman（`docker` symlink 指向 
 - **B3 本機 `overlay` 儲存配置（`config/storage.conf`）**：
   - `driver = "overlay"`
   - `runroot = "/run/user/1000/containers"`（`1Gi` 記憶體 `tmpfs`）
-  - `graphroot = "/home/dev/.local/share/containers/storage"`（`60Gi` 節點本機 `emptyDir`，絕不落於 NAS NFS）
+  - `graphroot = "/home/dev/.local/share/containers/storage"`（**預設**：`60Gi` 節點本機 NVMe PVC `robot-local-path`，Pod 重啟保留映像；**舊版 B3**：`60Gi` 節點本機 `emptyDir`，嚴禁落於 NAS NFS）
   - 詳見 [B3 + NAS 開發者使用規範](b3-nas-developer-guide.md)。
 - **GPU 與 `nvidia-smi` 穿透**：
   - `mig-podman` 會自動偵測宿主的 NVIDIA GPU / MIG 裝置並穿透至巢狀容器內，支援 `docker run --gpus all ...`。
@@ -71,7 +71,7 @@ v3.0 在每個租戶 Pod 預設啟用 Rootless Podman（`docker` symlink 指向 
     export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo
     ```
     （此目錄位於個人 `40Gi` NAS PVC，超過 85% 會觸發告警；詳見 [B3 + NAS 開發者使用規範](b3-nas-developer-guide.md)）。
-  - 請定期執行 `podman-prune-safe` 防止 `/home/dev/.local/share/containers` 超過 `60Gi`（85% 觸發告警）。
+  - 請定期執行 `podman-prune-safe` 防止 `/home/dev/.local/share/containers` 超過 `60Gi`（預設 `pvc` 模式於 >85% 觸發 `RobotTenantContainersPvcUsageHigh`；`emptyDir` 模式於 >85% 觸發 `RobotTenantEmptyDirUsageHigh`）。
 - **安全性與最小權限強化**：
   - 執行不受信任映像時可設定 `MIG_PODMAN_NO_X11=1 MIG_PODMAN_NO_GPU=1`。
   - 完整安全稽核請參閱 [Rootless Docker 安全性稽核與強化指南](rootless-docker-security.md)。

@@ -15,7 +15,7 @@ EXPECT_NO_TUN=0
 CHECK_AIRGAP=0
 
 SMOKE_GPU_IMAGE="${SMOKE_GPU_IMAGE:-ubuntu:24.04}"
-SMOKE_COMPOSE_IMAGE="${SMOKE_COMPOSE_IMAGE:-alpine:3.20}"
+SMOKE_COMPOSE_IMAGE="${SMOKE_COMPOSE_IMAGE:-busybox:1.38-musl}"
 SMOKE_ROS_IMAGE="${SMOKE_ROS_IMAGE:-}"
 SMOKE_DNS_TARGET="${SMOKE_DNS_TARGET:-kubernetes.default.svc.cluster.local}"
 
@@ -37,7 +37,7 @@ Options:
 
 Environment variables:
   SMOKE_GPU_IMAGE      Image for inner rootless GPU test (default: ubuntu:24.04)
-  SMOKE_COMPOSE_IMAGE  Image for rootless docker compose test (default: alpine:3.20)
+  SMOKE_COMPOSE_IMAGE  Image for rootless docker compose test (default: busybox:1.38-musl)
   SMOKE_ROS_IMAGE      Optional ROS 2 image for FastDDS UDPv4 cross-container check
   SMOKE_DNS_TARGET     DNS name to resolve in Gate C.4 (default: kubernetes.default.svc.cluster.local)
 EOF
@@ -455,7 +455,7 @@ else
     fail "Gate C.2c: docker compose version failed"
   fi
 
-  # 3. Minimal alpine HTTP server via docker compose on host network port 18080
+  # 3. Minimal busybox HTTP server via docker compose on host network port 18080
   COMPOSE_TMP=$(mktemp -d)
   cleanup_compose() {
     if [[ -f "${COMPOSE_TMP}/compose.yaml" ]]; then

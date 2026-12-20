@@ -17,8 +17,8 @@
 ## 2. Isaac Sim 6.2 唯讀資產掛載與啟動（B3 + NAS）
 
 在 v3.0 B3 + NAS 架構下：
-- 團隊共享離線資產庫以 `ReadOnlyMany` (ROX) PVC 唯讀掛載於 **`/opt/isaac-assets`**（環境變數 `ISAAC_ASSETS_RO_DIR=/opt/isaac-assets`，若另掛載共享主程式則位於 `/opt/isaac-sim`）。
-- 個人 Shader / Warp / Kit 執行期快取導向節點本機 `emptyDir`（`/home/dev/.cache` `10Gi` 或 `/tmp` `8Gi`），避免高 IOPS 寫入打爆共用 NAS NFS。可使用環境變數覆寫：`ISAAC_CACHE_ROOT`、`ISAAC_KIT_PORTABLE_ROOT`、`ISAAC_XDG_ROOT`。
+- 團隊共享離線資產庫以 `ReadOnlyMany` (ROX) PVC 唯讀掛載於 **`/opt/isaac-assets`**（環境變數 `ISAAC_ASSETS_RO_DIR=/opt/isaac-assets`）；若將共享主程式放於 `/opt/isaac-sim` 或 `/opt/isaac-assets/isaac-sim-6.2`，可透過 `ISAAC_SIM_RO_DIR` 指定（詳見 [從零開始完整建置與部署手冊 §4.4](from-zero-deployment-guide.md)）。
+- 個人 Shader / Warp / Kit 執行期快取導向節點本機 `emptyDir`（`/home/dev/.cache` `10Gi` 或 `/tmp` `8Gi`），避免高 IOPS 寫入打爆共用 NAS NFS。可使用環境變數覆寫：`ISAAC_CACHE_ROOT`、`ISAAC_KIT_PORTABLE_ROOT`、`ISAAC_XDG_ROOT`（另見 [B3 + NAS 開發者使用規範](b3-nas-developer-guide.md) 之容器儲存雙模式說明）。
 
 使用內建的 `launch-isaac-sim` 包裝腳本啟動：
 

@@ -20,7 +20,7 @@
 |---|---|---|
 | **專用 GPU 節點** | 4 台（標記 `workload=robot-gpu` + `NoSchedule` Taint） | 每台建議掛載獨立 NVMe（`>= 2TB`）格式化為 `ext4` 掛於 `/var/lib/robot-local-path`，專門承載 25 位租戶的 Rootless Podman 容器層（每租戶 `60Gi`，25 × 60Gi = `1.5TB`） |
 | **共享 NAS（NFSv4.1+）** | 既有 `nas-nfs` StorageClass（或靜態 NFS PV） | 1. 個人工作區 PVC `<user>-home`（`40Gi RWO` × 100 = `4TB`）<br>2. 團隊共享唯讀 ROX：Isaac Sim 6.2 主程式（`~25Gi`）、Isaac Offline Assets（`~100Gi`）、`robot-skill`（`~10Gi`） |
-| **內網 Container Registry** | `registry.internal:5000`（Air-Gap 必備） | 存放工作區主映像、Local-Path Provisioner、BusyBox Helper、租戶子容器映像（如 `robot-curobo` / ROS 2） |
+| **內網 Container Registry** | `registry.internal:5000`（Air-Gap 必備） | 存放工作區主映像、Local-Path Provisioner & BusyBox Helper（僅預設 `robot-local-path` PVC 模式需要）、選配租戶子容器映像（如 `robot-curobo:v2-jazzy` / `ubuntu:24.04` / `busybox:1.38-musl` / `ros:jazzy-ros-base`） |
 | **Ingress Controller** | 既有 `ingress-nginx`（Namespace `ingress-nginx`） | 提供 Selkies WebRTC（`:8080`）、WS-RDP（`:3390`）、WS-SSH（`:2223`）HTTP/WS 轉發（內網支援無 HTTPS 模式） |
 
 ### 0.2 必備預備檔案清單（建置前先備妥）
@@ -30,12 +30,12 @@
 | **專案程式碼** | 本儲存庫（`robot-infra` v3.0.0） | Git 專案根目錄 | 包含 `Dockerfile`、`charts/`、`infra/`、`fleet/`、`scripts/`、`monitoring/` |
 | **Seccomp Profile** | `charts/robot-workspace/files/podman-rootless-seccomp.json` | 本專案內建 | 複製到 **4 台 GPU 節點**的 `/var/lib/kubelet/seccomp/podman-rootless-seccomp.json` |
 | **工作區映像** | `registry.internal:5000/robot-infra/workspace:3.0.0` | 由本專案 `Dockerfile` 建置 | Ubuntu 24.04 + Selkies 2.3.0 + XRDP + ROS 2 Jazzy + Blender 4.5 LTS + Rootless Podman |
-| **Provisioner 映像** | `registry.internal:5000/rancher/local-path-provisioner:v0.0.30` | 鏡像自 `docker.io/rancher/local-path-provisioner:v0.0.30` | `robot-local-path` 控制器使用 |
-| **Helper 映像** | `registry.internal:5000/library/busybox:1.36` | 鏡像自 `docker.io/library/busybox:1.36` | `robot-local-path` 建立/回收本機 ext4 目錄並 `chown 1000:1000` |
-| **選配子容器映像** | `registry.internal:5000/fritingo/robot-curobo:v1.2.0`（等） | 團隊自建 ROS2 / cuRobo 映像 | 租戶在容器內透過 `mig-podman` / `docker compose` 拉取 |
-| **Isaac Sim 6.2** | Isaac Sim 6.2 Standalone Linux 發行版（解壓後含 `isaac-sim.sh`） | NVIDIA Isaac Sim 6.2 離線包 | 放上 NAS 唯讀共享目錄 → 掛載至 `/opt/isaac-sim`（ROX） |
+| **Provisioner 映像** | `registry.internal:5000/rancher/local-path-provisioner:v0.0.39` | 鏡像自 `docker.io/rancher/local-path-provisioner:v0.0.39` | **僅預設 `robot-local-path` PVC 模式需要**（`emptyDir` 模式免用）；`robot-local-path` 控制器使用 |
+| **Helper 映像** | `registry.internal:5000/library/busybox:1.38-musl` | 鏡像自 `docker.io/library/busybox:1.38-musl` | **僅預設 `robot-local-path` PVC 模式需要**（`emptyDir` 模式免用）；`robot-local-path` 建立/回收本機 ext4 目錄並 `chown 1000:1000`（亦為 `SMOKE_COMPOSE_IMAGE` 預設映像） |
+| **選配子容器 / 冒煙映像** | `registry.internal:5000/robot-curobo:v2-jazzy`、`library/ubuntu:24.04`、`library/busybox:1.38-musl`、`library/ros:jazzy-ros-base` | `robot-curobo/docker/Dockerfile.curobo` 與官方基礎映像 | 租戶在容器內透過 `mig-podman` / `docker compose` 執行 cuRobo v2 或 3-Gate 冒煙測試（`SMOKE_*_IMAGE`；`busybox:1.38-musl` 取代 `alpine:3.20` 免額外鏡像） |
+| **Isaac Sim 6.2** | Isaac Sim 6.2 Standalone Linux 發行版（解壓後含 `isaac-sim.sh`） | NVIDIA Isaac Sim 6.2 離線包 | 放上 NAS 唯讀共享目錄 → 掛載至 `/opt/isaac-sim`（ROX）或 `/opt/isaac-assets/isaac-sim-6.2` |
 | **Isaac Assets** | NVIDIA Isaac Sim 6.2 Offline Asset Packs（`Assets/Isaac/6.2/...`） | NVIDIA 離線資產壓縮檔 | 放上 NAS 唯讀共享目錄 → 掛載至 `/opt/isaac-assets`（ROX） |
-| **`robot-skill`** | 團隊共用技能套件（含 Blender/Isaac/ROS2 工具與腳本） | 團隊內部 Git 封裝 | 放上 NAS 唯讀共享目錄 → 掛載至 `/opt/robot-skills`（ROX） |
+| **離線技能發佈包** | `fritingo/robot-skill:v3.3.0` (`:v3`) 與 `fritingo/robot-curobo:v1.2.0` (`:v1`) | `robot-skill/Dockerfile.bundle`、`robot-curobo/Dockerfile.bundle` | **非 K8s 執行期 Pod 映像**！僅在管理機解包 `.zip` 一次放上 NAS → 掛載至 `/opt/robot-skills`（ROX） |
 | **租戶名單** | `fleet/tenants.csv`（搭配 `fleet/teams.yaml`） | 管理者依 5 團隊名單編輯 | 供 `scripts/render-fleet.sh` 一次產出 100 份租戶 YAML |
 
 ### 0.3 管理者操作機（跳板機）必備工具
@@ -45,6 +45,47 @@
 - `helm` v3.12+
 - `python3` + `PyYAML`（`python3 -c 'import yaml'` 驗證，供 `render-fleet.sh` 與 `verify-deploy.sh` 使用）
 - `docker` 或 `podman`（用於建置與推送映像至 `registry.internal:5000`）
+
+### 0.4 Docker Images 完整盤點總表（4 大分類與 `local-path-provisioner` 用途說明）
+
+為避免內網搬運遺漏或誤將建置期/發佈包映像推入 K8s 叢集，以下列出三倉庫（`robot-infra` v3.0.0、`robot-skill` v3.3.0、`robot-curobo` v1.2.0）所涉**全部 Docker 映像**並明確區分 4 大類：
+
+#### (1) Production Air-Gap 執行期映像（須同步至內網 `registry.internal:5000`）
+
+| 子類別 | 內網 Registry 標籤 | 上游來源 / 建置檔 | 何時必備 | 用途說明 |
+|---|---|---|---|---|
+| **A1. 核心工作區** | `registry.internal:5000/robot-infra/workspace:3.0.0`（Docker Hub：`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`） | `robot-infra/Dockerfile` | **一律必備** | 租戶 GPU 桌面主 Pod（Ubuntu 24.04 + Selkies 2.3.0 X11/XFCE4 + XRDP + SSH + ROS 2 Jazzy + MoveIt 2 + Blender 4.5 MCP + Rootless Podman + `docker-compose` v5.8.1）。 |
+| **A2. Local-Path Provisioner** | `registry.internal:5000/rancher/local-path-provisioner:v0.0.39` | `docker.io/rancher/local-path-provisioner:v0.0.39` | **僅預設 `robot-local-path` PVC 模式需要**（`storage.containers.type: pvc`） | 監聽 4 台 `workload=robot-gpu` 節點上的 `robot-local-path` PVC（透過獨立 `PROVISIONER_NAME=robot-infra.io/local-path`），動態於 `/var/lib/robot-local-path` 建立 `60Gi` 本機 ext4/xfs PV，讓 Podman 映像層跨 Pod 重啟保留且完全不碰 NFS。**若採 `--containers-mode emptyDir`（舊版 B3 暫存模式）則完全不需要！** |
+| **A2. Local-Path Helper** | `registry.internal:5000/library/busybox:1.38-musl` | `docker.io/library/busybox:1.38-musl` | **僅預設 `robot-local-path` PVC 模式需要**（亦供做法 B 暫時 Uploader Pod 與 `SMOKE_COMPOSE_IMAGE` 共用） | 由 `local-path-provisioner` 於 `workload=robot-gpu` 節點按需啟動的短暫 `helper-pod`，負責執行 `setup`（`mkdir -m 0755` + `chown 1000:1000`）與 `teardown`（`rm -rf`）。**`emptyDir` 模式下無須部署 Provisioner！** |
+| **A3. 選配內層 / 冒煙映像** | `registry.internal:5000/robot-curobo:v2-jazzy`（容器內預設標籤 `localhost/robot-curobo:v2-jazzy`） | `robot-curobo/docker/Dockerfile.curobo` | 選配（使用 cuRobo v2 租戶） | 內層 Rootless Podman GPU 運動規劃容器（`nvidia-curobo[cu12-torch]` + ROS 2 Jazzy）。 |
+| **A3. 選配內層 / 冒煙映像** | `registry.internal:5000/library/ubuntu:24.04`（短名 `ubuntu:24.04`） | `docker.io/library/ubuntu:24.04` | 選配（`smoke-test-tenant.sh` Gate A.3 `SMOKE_GPU_IMAGE`） | 內層 Rootless Podman GPU 穿透冒煙測試預設映像。 |
+| **A3. 選配內層 / 冒煙映像** | `registry.internal:5000/library/busybox:1.38-musl`（短名 `busybox:1.38-musl`） | `docker.io/library/busybox:1.38-musl` | 選配（`smoke-test-tenant.sh` Gate C.3 `SMOKE_COMPOSE_IMAGE`；與 A2 共用免額外鏡像） | 內層 Rootless `docker compose` HTTP + bind-mount 冒煙測試預設映像（取代已 EOL 之 `alpine:3.20`）。 |
+| **A3. 選配內層 / 冒煙映像** | `registry.internal:5000/library/ros:jazzy-ros-base`（或 `osrf/ros:jazzy-ros-base`，短名 `ros:jazzy-ros-base`） | `docker.io/library/ros:jazzy-ros-base` | 選配（`SMOKE_ROS_IMAGE` / `Dockerfile.curobo` `BASE_IMAGE`） | 選配跨容器 FastDDS UDPv4 測試與容器內離線建置 `robot-curobo:v2-jazzy` 的基底映像。 |
+
+#### (2) 離線技能發佈包（Offline Skill Distribution Bundles — 非 K8s 執行期 Pod，於管理機解包一次放上 `/opt/robot-skills` ROX PVC）
+
+| 發佈包映像 | 建置來源 | 基底 `FROM` | 內容與使用方式 |
+|---|---|---|---|
+| `fritingo/robot-skill:v3.3.0`（`:v3`, `:latest`） | `robot-skill/Dockerfile.bundle` | `busybox:1.38-musl` | 內含 `/opt/bundle/robot-skill-v3-bundle.zip` 與 `SHA256SUMS`。在管理機透過 `docker create && docker cp` 解包一次上傳至 NAS `/opt/robot-skills` ROX PVC。 |
+| `fritingo/robot-curobo:v1.2.0`（`:v1`, `:latest`） | `robot-curobo/Dockerfile.bundle` | `busybox:1.38-musl` | 內含 `/opt/bundle/robot-curobo-v1-bundle.zip` 與 `SHA256SUMS`。於管理機解包合併上傳至 `/opt/robot-skills` ROX PVC（**注意：此為技能壓縮包，並非 cuRobo 執行期容器映像**）。 |
+
+#### (3) 外網建置機專用基底映像（Build-Time `FROM` ONLY — K8s 叢集不會拉取）
+
+| 基底映像（`FROM`） | 使用位置 | 建置期用途 |
+|---|---|---|
+| `node:22-slim` | `robot-infra/Dockerfile`（Stage 1 `selkies-web-builder`） | 編譯修補版 Selkies 2.3.0 Web UI |
+| `golang:1.26.12-bookworm` | `robot-infra/Dockerfile`（Stage 1b `compose-builder`） | 編譯修補版 `docker-compose` `v5.8.1` 靜態二進位檔 |
+| `ubuntu:24.04` | `robot-infra/Dockerfile`（Stage 2 最終執行階段） | 工作區主映像作業系統基底 |
+| `ros:jazzy-ros-base`（`ARG BASE_IMAGE`） | `robot-curobo/docker/Dockerfile.curobo` | 建置 `robot-curobo:v2-jazzy` 的 ROS 2 基底 |
+| `busybox:1.38-musl` | `robot-skill/Dockerfile.bundle`、`robot-curobo/Dockerfile.bundle`、`robot-infra/scripts/split-push-b64.sh` | 離線 zip / base64 發佈包極簡容器外殼 |
+
+#### (4) 叢集既有基礎設施（不由 `robot-infra` 部署）
+
+- `ingress-nginx`（Namespace `ingress-nginx`）
+- CoreDNS / `kube-dns`（Namespace `kube-system`）
+- NVIDIA GPU Operator / `nvidia-device-plugin` / `dcgm-exporter`（須匯出 `DCGM_FI_DEV_GPU_UTIL`、`DCGM_FI_DEV_FB_USED`、`DCGM_FI_DEV_FB_FREE`）
+- Prometheus 與 Grafana（唯讀匯入 `monitoring/prometheus-alerts.yaml` 與 `monitoring/grafana-gpu-fleet.json`）
+- 企業既有 NAS NFS CSI / StorageClass（`nas-nfs`）
 
 ---
 
@@ -67,16 +108,18 @@ docker build \
   .
 ```
 
-### 1.2 鏡像 `robot-local-path` 所需基礎映像
+### 1.2 鏡像 `robot-local-path` 所需基礎映像（僅預設 `pvc` 模式需要，`emptyDir` 模式可略過）
+
+> 若您的叢集打算以 `--containers-mode emptyDir`（舊版 B3 暫存模式）部署，**不需要**拉取以下 2 個映像，也無須安裝階段 3.2 的 `infra/local-path-gpu/local-path-gpu-nodes.yaml`。
 
 ```bash
-docker pull --platform linux/amd64 docker.io/rancher/local-path-provisioner:v0.0.30
-docker pull --platform linux/amd64 docker.io/library/busybox:1.36
+docker pull --platform linux/amd64 docker.io/rancher/local-path-provisioner:v0.0.39
+docker pull --platform linux/amd64 docker.io/library/busybox:1.38-musl
 
-docker tag docker.io/rancher/local-path-provisioner:v0.0.30 \
-  "${REGISTRY}/rancher/local-path-provisioner:v0.0.30"
-docker tag docker.io/library/busybox:1.36 \
-  "${REGISTRY}/library/busybox:1.36"
+docker tag docker.io/rancher/local-path-provisioner:v0.0.39 \
+  "${REGISTRY}/rancher/local-path-provisioner:v0.0.39"
+docker tag docker.io/library/busybox:1.38-musl \
+  "${REGISTRY}/library/busybox:1.38-musl"
 ```
 
 ### 1.3 推送至內網 Air-Gap Registry（或打包離線 `.tar`）
@@ -84,8 +127,8 @@ docker tag docker.io/library/busybox:1.36 \
 **情境 A：建置機可直接推送至內網 Registry**
 ```bash
 docker push "${REGISTRY}/robot-infra/workspace:3.0.0"
-docker push "${REGISTRY}/rancher/local-path-provisioner:v0.0.30"
-docker push "${REGISTRY}/library/busybox:1.36"
+docker push "${REGISTRY}/rancher/local-path-provisioner:v0.0.39"
+docker push "${REGISTRY}/library/busybox:1.38-musl"
 ```
 
 **情境 B：完全氣隙環境（透過 `.tar` 搬運）**
@@ -93,17 +136,18 @@ docker push "${REGISTRY}/library/busybox:1.36"
 # 外網建置機匯出
 docker save -o robot-infra-v3.0.0-images.tar \
   "${REGISTRY}/robot-infra/workspace:3.0.0" \
-  "${REGISTRY}/rancher/local-path-provisioner:v0.0.30" \
-  "${REGISTRY}/library/busybox:1.36"
+  "${REGISTRY}/rancher/local-path-provisioner:v0.0.39" \
+  "${REGISTRY}/library/busybox:1.38-musl"
 
 # 搬入內網跳板機後載入並推送
 docker load -i robot-infra-v3.0.0-images.tar
 docker push "${REGISTRY}/robot-infra/workspace:3.0.0"
-docker push "${REGISTRY}/rancher/local-path-provisioner:v0.0.30"
-docker push "${REGISTRY}/library/busybox:1.36"
+docker push "${REGISTRY}/rancher/local-path-provisioner:v0.0.39"
+docker push "${REGISTRY}/library/busybox:1.38-musl"
 ```
 
-> 若團隊有自建的子容器映像（例如 `robot-curobo:v1.2.0`、`ros:jazzy`、`nvidia/cuda:...`），亦請一併推送至 `registry.internal:5000`；工作區內部的 `/etc/containers/registries.conf` 會自動將 `docker.io`、`ghcr.io`、`quay.io`、`nvcr.io` 導向 `registry.internal:5000`。
+> 若團隊需要執行 3-Gate 冒煙測試或內層 cuRobo v2 子容器，請一併推送選配執行期映像（例如 `registry.internal:5000/robot-curobo:v2-jazzy`、`registry.internal:5000/library/ubuntu:24.04`、`registry.internal:5000/library/busybox:1.38-musl`、`registry.internal:5000/library/ros:jazzy-ros-base`）；工作區內部的 `/etc/containers/registries.conf` 會自動將 `docker.io`、`ghcr.io`、`quay.io`、`nvcr.io` 導向 `registry.internal:5000`。
+> 注意：`fritingo/robot-skill:v3.3.0` 與 `fritingo/robot-curobo:v1.2.0` 屬於**離線技能發佈包**（見 §0.4(2)），是在管理機解包一次放上 NAS `/opt/robot-skills` ROX PVC，而非推入 K8s 作為 Pod 映像執行。
 
 ---
 
@@ -141,32 +185,35 @@ df -Th /var/lib/robot-local-path
    - 內網 `registry.internal:5000` 的 HTTP/自簽 CA 信任（`insecure_skip_verify` 或 `ca` 憑證）
    - NVIDIA Container Runtime 正常啟用。
 
-### 2.3 複製 Seccomp Profile 並執行節點初始化腳本
+### 2.3 執行節點初始化腳本並複製 Seccomp Profile
 
-專案提供的 `scripts/init-gpu-node.sh` 會**冪等（Idempotent）**完成以下所有節點級前置條件：
-- 設定 `kernel.unprivileged_userns_clone=1`、`user.max_user_namespaces>=28633`、`net.ipv4.ip_unprivileged_port_start=0`（並處理 Ubuntu 24.04 `kernel.apparmor_restrict_unprivileged_userns=0`）
-- 確保 `overlay`、`fuse`、`ip_tables`、`nf_nat`、`nf_conntrack` 核心模組載入與開機自動載入
-- 建立並驗證 `/var/lib/robot-local-path`（自動拒絕 NFS / `nosuid` / `nodev`）
-- 複製 `podman-rootless-seccomp.json` 至 `/var/lib/kubelet/seccomp/podman-rootless-seccomp.json`
-- 驗證 `uid 1000` subuid/subgid 支援（容器內建 `dev:100000:65536`）
+專案提供的 `scripts/init-gpu-node.sh` 會**冪等（Idempotent）**完成以下節點級前置條件與唯讀巡檢（支援 `--dry-run`、`--check` 與環境變數 `LOCAL_PATH_DIR`，預設 `/var/lib/robot-local-path`）：
+- 寫入並套用 `/etc/sysctl.d/99-robot-gpu-node.conf` 4 項高密度核心參數：`fs.inotify.max_user_instances=8192`、`fs.inotify.max_user_watches=2097152`、`fs.aio-max-nr=1048576`、`kernel.pid_max=4194304`
+- 建立並驗證 `/var/lib/robot-local-path`（`0755`，驗證必須為本機 `ext4`/`xfs`，偵測到 `nfs`/`nfs4` 立即中止，並檢查 `>= 1.8TB` 容量建議）
+- 唯讀檢查 `containerd`、`unprivileged userns` / Ubuntu 24.04 AppArmor 限制與 NVIDIA GPU / Container Toolkit 狀態（註：容器內採 **Single-UID Rootless Podman**，`/etc/subuid` 與 `/etc/subgid` 刻意維持空白，不依賴 `100000:65536` 範圍）
 
-將專案檔案（至少 `scripts/init-gpu-node.sh` 與 `charts/robot-workspace/files/podman-rootless-seccomp.json`）複製到每台 GPU 節點並執行：
+Seccomp Profile（`charts/robot-workspace/files/podman-rootless-seccomp.json`）須手動複製至 `/var/lib/kubelet/seccomp/`（Ubuntu 24.04+ 節點亦建議安裝 `security/apparmor/install-apparmor-profile.sh`）。
+
+將專案檔案複製到每台 GPU 節點並執行：
 
 ```bash
-# 1. 先乾跑（Dry-Run）檢查將修改哪些 sysctl / 目錄 / 檔案（完全不寫入）
-sudo bash scripts/init-gpu-node.sh \
-  --seccomp-src charts/robot-workspace/files/podman-rootless-seccomp.json \
-  --local-path-dir /var/lib/robot-local-path \
-  --dry-run
+# 1. 先乾跑（Dry-Run）檢查將修改的 sysctl / 目錄與節點環境（完全不寫入）
+sudo LOCAL_PATH_DIR=/var/lib/robot-local-path bash scripts/init-gpu-node.sh --dry-run
 
-# 2. 確認無誤後正式套用
-sudo bash scripts/init-gpu-node.sh \
-  --seccomp-src charts/robot-workspace/files/podman-rootless-seccomp.json \
-  --local-path-dir /var/lib/robot-local-path
+# 2. 確認無誤後正式套用 4 項 sysctl 並建立/驗證 /var/lib/robot-local-path
+sudo LOCAL_PATH_DIR=/var/lib/robot-local-path bash scripts/init-gpu-node.sh
 
-# 3. 檢查 Seccomp 檔案與掛載狀態
+# 3. 手動複製 Rootless Podman Seccomp Profile 至 Kubelet 目錄
+sudo mkdir -p /var/lib/kubelet/seccomp
+sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json \
+  /var/lib/kubelet/seccomp/podman-rootless-seccomp.json
+
+# 4. （Ubuntu 24.04+ 推薦）安裝最小權限 AppArmor Profile
+sudo bash security/apparmor/install-apparmor-profile.sh
+
+# 5. 檢查 Seccomp 檔案與掛載狀態
 ls -la /var/lib/kubelet/seccomp/podman-rootless-seccomp.json
-stat -f -c '%T' /var/lib/robot-local-path   # 預期輸出：ext2/ext3 (ext4)
+findmnt -n -o FSTYPE,SOURCE --target /var/lib/robot-local-path   # 預期 FSTYPE 為 ext4 或 xfs
 ```
 
 ### 2.4 在 K8s 為 4 台 GPU 節點加上專屬 Label 與 Taint
@@ -193,7 +240,7 @@ kubectl get nodes -l workload=robot-gpu -o custom-columns=NAME:.metadata.name,ST
 
 ### 3.1 確認既有 `nas-nfs` StorageClass
 
-檢查叢集是否已具備 NAS NFS StorageClass（若您的叢集命名不是 `nas-nfs`，請記下實際名稱，稍後於 `fleet/teams.yaml` 的 `defaults.nasStorageClass` 改為實際名稱）：
+檢查叢集是否已具備 NAS NFS StorageClass（若您的叢集命名不是 `nas-nfs`，請記下實際名稱，稍後於 `fleet/teams.yaml` 的 `defaults.storage.nasStorageClass` 改為實際名稱）：
 
 ```bash
 kubectl get storageclass
@@ -203,11 +250,13 @@ kubectl get storageclass
 > - **個人 `/home/dev` 掛載路徑**：建議使用 `NFSv4.1+`、關閉 `root_squash` 或將匿名/存取權對應至 `uid/gid 1000`（容器內以 `fsGroup: 1000`、`runAsUser: 1000` 運行），並保留充足配額（`>= 5TB`）。
 > - **共享資產目錄（Isaac Sim / Assets / Skills）**：可由管理者單點寫入，K8s 節點端唯讀掛載即可。
 
-### 3.2 建立 GPU 節點專用 `robot-local-path` StorageClass（一次性安裝）
+### 3.2 建立 GPU 節點專用 `robot-local-path` StorageClass（一次性安裝；僅預設 `pvc` 模式需要）
+
+> 若選擇 `--containers-mode emptyDir`（舊版 B3 無狀態容器層模式），**可完全略過本步驟**（亦無須鏡像 `rancher/local-path-provisioner:v0.0.39` 與 `library/busybox:1.38-musl`）。
 
 `infra/local-path-gpu/local-path-gpu-nodes.yaml` 已採用專屬的 `PROVISIONER_NAME: robot-infra.io/local-path` 與獨立 RBAC 命名，即使既有叢集已經跑了 K3s / Rancher 預設的 `rancher.io/local-path`，也不會互相搶 PVC 或發生名稱衝突。
 
-確認該檔案內的內網 Registry 位址（預設為 `registry.internal:5000/rancher/local-path-provisioner:v0.0.30` 與 `registry.internal:5000/library/busybox:1.36`）符合您的環境後，由叢集管理員一次性套用：
+確認該檔案內的內網 Registry 位址（預設為 `registry.internal:5000/rancher/local-path-provisioner:v0.0.39` 與 `registry.internal:5000/library/busybox:1.38-musl`）符合您的環境後，由叢集管理員一次性套用：
 
 ```bash
 kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml
@@ -302,7 +351,7 @@ done
                  /mnt/robot-shared/robot-skills
    ```
 
-2. 為 5 個團隊預建 **Static PV**（透過 `claimRef` 精準綁定每個團隊的 `isaac-assets-rox` 與 `robot-skills-rox` PVC，以及選配的 `isaac-sim-rox` PVC），並搭配 `storageClassName: "nas-nfs"`（或留空 `""` 並同步調整 `fleet/teams.yaml` 的 `sharedStorage.storageClassName`）：
+2. 為 5 個團隊預建 **Static PV**（透過 `claimRef` 精準綁定每個團隊的 `isaac-assets-rox` 與 `robot-skills-rox` PVC，以及選配的 `isaac-sim-rox` PVC），並搭配 `storageClassName: "nas-nfs"`（須與 `fleet/teams.yaml` 的 `defaults.storage.nasStorageClass` 一致；若採靜態空白 `""` 則同步調整 `charts/robot-platform/values.yaml` 的 `sharedStorage.storageClassName`）：
 
    > 註：在套用 `00-platform.yaml` 之前先建立以下靜態 PV，K8s 就會直接將 `00-platform.yaml` 內的 `isaac-assets-rox` / `robot-skills-rox` PVC 綁定到這份共享的 NAS 目錄，而不會觸發動態建置 5 份空目錄。
 
@@ -413,7 +462,7 @@ done
      restartPolicy: Never
      containers:
        - name: uploader
-         image: registry.internal:5000/library/busybox:1.36
+         image: registry.internal:5000/library/busybox:1.38-musl
          command: ["sh", "-c", "sleep 3600"]
          volumeMounts:
            - name: isaac-assets
@@ -446,14 +495,14 @@ done
 > - `isaac-assets-rox` → `/opt/isaac-assets`（唯讀）
 > - `robot-skills-rox` → `/opt/robot-skills`（唯讀）
 >
-> 但容器內 `scripts/launch-isaac-sim` 預設尋找的 **Isaac Sim 6.2 主程式路徑 `/opt/isaac-sim/isaac-sim.sh`**（`ISAAC_SIM_DIR=/opt/isaac-sim`），目前尚未在 `charts/robot-workspace/templates/deployment.yaml` 內建預設掛載項目。您有以下 **2 種選擇**讓租戶啟動 Isaac Sim 6.2：
+> 但容器內 `scripts/launch-isaac-sim` 預設尋找的 **Isaac Sim 6.2 主程式路徑 `/opt/isaac-sim/isaac-sim.sh`**（環境變數 `ISAAC_SIM_RO_DIR=/opt/isaac-sim`），目前尚未在 `charts/robot-workspace/templates/deployment.yaml` 內建預設掛載項目。您有以下 **2 種選擇**讓租戶啟動 Isaac Sim 6.2：
 >
 > 1. **方式 1（推薦：全團隊共用單份 `/opt/isaac-sim` ROX PVC）**：
 >    將步驟 4.3 建立好的 `isaac-sim-rox` PVC 掛載到 `charts/robot-workspace/templates/deployment.yaml` 的 `/opt/isaac-sim`（`readOnly: true`），並在 `fleet/teams.yaml` 確認 `ResourceQuota` 已預留 `isaac-sim-rox`（目前配額為 `45` 個 PVC / `2600Gi`，20 人需 42 個 PVC + 1 個 `isaac-sim-rox` = 43 個 PVC、`2140Gi`，配額完全足夠）。
 > 2. **方式 2（單一資產 PVC 子路徑掛載，免改 PVC 數量）**：
->    將 `isaac-sim-6.2/` 直接放進 `/export/robot-shared/isaac-assets/isaac-sim-6.2/`，並讓租戶（或在 `99-robotics-env.sh` / Deployment env 中）設定：
+>    將 `isaac-sim-6.2/` 直接放進 `/export/robot-shared/isaac-assets/isaac-sim-6.2/`，並讓租戶（或在 `99-robotics-env.sh` / Deployment `extraEnv` 中）設定：
 >    ```bash
->    export ISAAC_SIM_DIR=/opt/isaac-assets/isaac-sim-6.2
+>    export ISAAC_SIM_RO_DIR=/opt/isaac-assets/isaac-sim-6.2
 >    launch-isaac-sim
 >    ```
 >    此方式不需新增 PVC，直接透過既有 `isaac-assets-rox` 掛載即可執行 `launch-isaac-sim`。
@@ -516,7 +565,7 @@ kubectl -n robot-team-a create secret generic alice-auth \
 - 所有租戶 `containers` PVC 嚴禁使用 NFS / RWX，且綁定 `robot-local-path` + `ReadWriteOnce`
 - `seccompProfile: Localhost` + `podman-rootless-seccomp.json`、`privileged: false`（搭配 `drop: [ALL]` + 6 項最小 Caps；`allowPrivilegeEscalation: true` 僅供 Rootless Podman `newuidmap` 使用）
 - 團隊 `ResourceQuota` 足夠涵蓋所有租戶的 CPU / Memory / GPU / Storage / PVC 數量
-- 零預設弱密碼（`changeme` / `dev` / `ubuntu`）
+- 零明文私鑰與憑證外洩（禁止 raw/base64 私鑰，且 `deploy/` 內租戶皆透過 `<user>-auth` Secret 引用憑證、不含內嵌密碼）
 
 ### 5.4 部署至 K8s 叢集
 
@@ -572,10 +621,10 @@ kubectl -n robot-team-a exec -i deploy/alice -- \
    ```bash
    kubectl -n robot-team-a exec -it deploy/alice -- bash -lc '
      ls -ld /opt/isaac-assets /opt/robot-skills /opt/isaac-sim 2>&1
-     launch-isaac-sim --dry-run
+     ISAAC_DRY_RUN=1 launch-isaac-sim --headless
    '
    ```
-   若採用步驟 4.4 方式 2，請將指令改為 `ISAAC_SIM_DIR=/opt/isaac-assets/isaac-sim-6.2 launch-isaac-sim --dry-run`。
+   若採用步驟 4.4 方式 2，請將指令改為 `ISAAC_SIM_RO_DIR=/opt/isaac-assets/isaac-sim-6.2 ISAAC_DRY_RUN=1 launch-isaac-sim --headless`。
 
 2. **遠端連線測試**（請確認內網 DNS 已將 `*.robot.internal` 指向 Ingress IP）：
    - **Selkies WebRTC 桌面（無 HTTPS 模式）**：瀏覽器開啟 `http://alice.robot.internal/`（Chrome/Edge 若遇剪貼簿/音訊限制，請見 `doc/selkies-no-https-guide.md`）。
@@ -595,10 +644,10 @@ kubectl -n robot-team-a exec -i deploy/alice -- \
 
 ### 7.1 切換 `robot-local-path` PVC 與 `emptyDir` 模式
 
-若個別團隊或測試環境想臨時改回無狀態 `emptyDir`（例如節點暫無獨立 NVMe）：
+若個別團隊或測試環境想臨時改回無狀態 `emptyDir`（例如節點暫無獨立 NVMe，且免安裝 `local-path-gpu`）：
 ```bash
-./scripts/render-fleet.sh --config fleet/teams.yaml --out deploy --containers-mode emptyDir
-./scripts/verify-deploy.sh --dir deploy
+./scripts/render-fleet.sh --teams-file fleet/teams.yaml --deploy-dir deploy --containers-mode emptyDir
+./scripts/verify-deploy.sh --deploy-dir deploy
 ```
 
 ### 7.2 租戶離職 / 回收空間

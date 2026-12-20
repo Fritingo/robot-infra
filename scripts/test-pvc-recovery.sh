@@ -4,7 +4,7 @@ set -euo pipefail
 # Automated Pod-kill B3 + NAS PVC recovery chaos test (robot-infra v3.0)
 # Verifies after force-deleting a tenant Pod:
 #   1. Personal NAS PVC (/home/dev/ros2_ws) & SSH host keys (/home/dev/.ssh/host_keys) survive.
-#   2. Ephemeral B3 emptyDir volumes (/home/dev/.cache, /home/dev/.local/share/containers) reset cleanly.
+#   2. /home/dev/.cache emptyDir resets cleanly; /home/dev/.local/share/containers persists in pvc mode (default) or resets in emptyDir mode.
 #   3. UID 1000 (dev) ownership, /run/user/1000 tmpfs, dynamic XRDP TLS key (0600), and workspace ports recover.
 
 NS=""
@@ -157,6 +157,7 @@ kubectl -n "$NS" exec "$NEW_POD" -- bash -c "
   NAS_MARKER='${HOME_DIR}/ros2_ws/.chaos-marker'
   if [[ -f \"\$NAS_MARKER\" ]] && [[ \"\$(cat \"\$NAS_MARKER\")\" == \"${MARKER_TOKEN}\" ]]; then
     echo \"[PASS] NAS PVC marker survived: \$NAS_MARKER\"
+    rm -f \"\$NAS_MARKER\"
   else
     echo \"[FAIL] NAS PVC marker missing or mismatched: \$NAS_MARKER\" >&2
     FAIL=1

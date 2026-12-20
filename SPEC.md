@@ -132,16 +132,17 @@ Workspace exposed container ports:
 
 Automatic idle-Pod scale-down (`CronJob` + RBAC) is removed in v3.0. Observability is strictly read-only via existing cluster Prometheus, DCGM Exporter, kube-state-metrics, node-exporter, and Grafana:
 
-- **`monitoring/prometheus-alerts.yaml`**: Standard Prometheus alerting rules covering:
+- **`monitoring/prometheus-alerts.yaml`**: 6 standard Prometheus alerting rules covering:
   1. `RobotTenantGpuLongTermIdle`: `avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5`
-  2. `RobotTenantNasPvcUsageHigh`: Per-user NAS PVC usage `> 85%`
-  3. `RobotTenantEmptyDirUsageHigh`: Tenant local `emptyDir` / ephemeral storage usage `> 85%`
-  4. `RobotGpuNodeKubeletDiskUsageHigh`: 4 dedicated GPU nodes (`workload=robot-gpu`) `/var/lib/kubelet` disk usage `> 80%`
-  5. `RobotTenantPodOOMKilled`: Tenant container `OOMKilled` termination events
-- **`monitoring/grafana-gpu-fleet.json`**: Import-ready Grafana dashboard with 4 panel groups:
+  2. `RobotTenantNasPvcUsageHigh`: Per-user NAS PVC (`<user>-home`) usage `> 85%`
+  3. `RobotTenantContainersPvcUsageHigh`: Per-user GPU local-path containers PVC (`<user>-containers`, default `pvc` mode) usage `> 85%`
+  4. `RobotTenantEmptyDirUsageHigh`: Tenant local `emptyDir` / ephemeral storage usage `> 85%` (default `18Gi` budget in `pvc` mode for `.cache` + `/tmp`; `78Gi` in `--containers-mode emptyDir`)
+  5. `RobotGpuNodeKubeletDiskUsageHigh`: 4 dedicated GPU nodes (`workload=robot-gpu`) `/`, `/var/lib/kubelet`, and `/var/lib/robot-local-path` disk usage `> 80%`
+  6. `RobotTenantPodOOMKilled`: Tenant container `OOMKilled` termination events
+- **`monitoring/grafana-gpu-fleet.json`**: Import-ready Grafana dashboard (15 panels) with 4 panel groups:
   1. 24h GPU Idle Leaderboard by Tenant (`namespace`, `pod`, `label_app_kubernetes_io_user`)
-  2. Per-User GPU VRAM Usage (`DCGM_FI_FB_USED` / `DCGM_FI_FB_FREE`)
-  3. NAS PVC Usage % & GPU Node `/var/lib/kubelet` + `emptyDir` Disk Watermarks
+  2. Per-User GPU VRAM Usage (`DCGM_FI_DEV_FB_USED` / `DCGM_FI_DEV_FB_FREE`, MiB)
+  3. NAS PVC Usage %, Local Containers PVC Usage %, `emptyDir` Watermarks (`18Gi` default / `78Gi` `emptyDir` mode) & GPU Node `/`, `/var/lib/kubelet`, `/var/lib/robot-local-path` Disk Watermarks
   4. 30-Tenants/Node Load Distribution Across 4 GPU Nodes (`workload=robot-gpu`) & `OOMKilled` Events
 
 ---
@@ -157,3 +158,18 @@ Automatic idle-Pod scale-down (`CronJob` + RBAC) is removed in v3.0. Observabili
 | **`robot-curobo`** | **v1.2.0** | `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest` | Antigravity plugin (`plugins/robot-curobo`, `1.2.0`), cuRobo v2 motion planning inside inner `mig-podman` (`--network=host`), mandatory outer↔inner FastDDS `127.0.0.1` UDPv4-only (`/etc/ros/fastdds-localhost.xml`), persistent NAS JIT cache `/home/dev/.local/curobo_cache/{warp,curobo}` |
 
 **FastDDS / SHM Boundary Rule**: Outer Pod ROS 2 nodes may opt into `ROS_FASTDDS_PROFILE=shm` (`/etc/ros/fastdds-shm.xml`, 64MB Zero-Copy SHM + UDPv4), but **outer ↔ inner `mig-podman` communication (including `robot-curobo`) MUST retain `/etc/ros/fastdds-localhost.xml` (`127.0.0.1` UDPv4-only, no SHM)** unless `MIG_PODMAN_SHARE_IPC=1` is explicitly enabled.
+
+---
+
+## 8. Complete Docker Images Inventory & `local-path-provisioner` Scope
+
+For full air-gap mirroring commands and operational details, see [doc/from-zero-deployment-guide.md](doc/from-zero-deployment-guide.md). All Docker images across the 3-repo ecosystem fall into 4 distinct categories:
+
+| Category | Images / Tags | Required When | Role & Boundary |
+| :--- | :--- | :--- | :--- |
+| **1a. Core Runtime (Air-Gap)** | `registry.internal:5000/robot-infra/workspace:3.0.0` (`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`) | **ALWAYS required** | Tenant GPU desktop Pod (`charts/robot-workspace`). |
+| **1b. Local-Path PVC Runtime (Air-Gap)** | `registry.internal:5000/rancher/local-path-provisioner:v0.0.39`<br>`registry.internal:5000/library/busybox:1.38-musl` | **Default `robot-local-path` PVC mode ONLY** (`storage.containers.type: pvc`) | Deployed once via `infra/local-path-gpu/local-path-gpu-nodes.yaml` on `workload=robot-gpu` nodes (`PROVISIONER_NAME=robot-infra.io/local-path`). The provisioner watches `robot-local-path` PVCs and spawns transient `busybox:1.38-musl` helper Pods to run `setup` (`mkdir -m 0755` + `chown 1000:1000`) / `teardown` under `/var/lib/robot-local-path` so Podman layers survive Pod restarts on local NVMe without NFS. **NOT needed** in `--containers-mode emptyDir` (legacy B3 ephemeral mode). |
+| **1c. Optional Inner / Smoke Runtime** | `registry.internal:5000/robot-curobo:v2-jazzy` (`localhost/robot-curobo:v2-jazzy`), `library/ubuntu:24.04`, `library/busybox:1.38-musl`, `library/ros:jazzy-ros-base` | Optional (cuRobo v2 / `smoke-test-tenant.sh`) | Inner Rootless Podman workloads (`robot-curobo` motion planning, `SMOKE_GPU_IMAGE`, `SMOKE_COMPOSE_IMAGE` unified on `busybox:1.38-musl` replacing `alpine:3.20`, `SMOKE_ROS_IMAGE`). |
+| **2. Offline Skill Bundles (Not K8s Runtime)** | `fritingo/robot-skill:v3.3.0` (`:v3`, `:latest`), `fritingo/robot-curobo:v1.2.0` (`:v1`, `:latest`) | One-time admin extraction | `busybox:1.38-musl` containers holding `.zip` + `SHA256SUMS`; unpacked once via `docker create && docker cp` onto `/opt/robot-skills` ROX PVC (not run as K8s Pods). |
+| **3. Build-Machine Base Images (`FROM` only)** | `node:22-slim`, `golang:1.26.12-bookworm`, `ubuntu:24.04`, `ros:jazzy-ros-base`, `busybox:1.38-musl` | Build machine only | Used only during `docker build` (`robot-infra/Dockerfile`, `robot-curobo/docker/Dockerfile.curobo`, `Dockerfile.bundle`, `scripts/split-push-b64.sh`); never pulled by the K8s cluster. |
+| **4. Cluster Pre-Existing Infra** | `ingress-nginx`, CoreDNS, NVIDIA GPU Operator / `dcgm-exporter`, Prometheus, Grafana, NAS NFS CSI (`nas-nfs`) | Pre-existing cluster services | Not deployed or modified by `robot-infra`. |

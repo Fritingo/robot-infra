@@ -15,7 +15,7 @@ Selkies 預設監聽 `8080` 埠，於 v3.0 僅採用穩定的 **X11 (XFCE4)** �
   - Subdomain 模式：`http://<user>.robot.internal/`（Ingress 強制設定 `ssl-redirect: "false"` 與 `force-ssl-redirect: "false"`）
 - **傳輸模式切換（於 `fleet/tenants.csv` 的 `selkies_mode` 與 `udp_port` 配置）**：
   - **WebSockets (`SELKIES_MODE=websockets`)**：純 HTTP 內網預設推薦；`SELKIES_ENCODER` 內含 `jpeg` 編碼器備援，瀏覽器在非 HTTPS 環境無法啟用 WebCodecs 時仍可順暢顯示。
-  - **WebRTC (`SELKIES_MODE=webrtc`)**：搭配純內網空 ICE 設定檔 `config/rtc-config-airgap.json` 與每租戶專屬 `udpMuxPort`（`59001–59100`，對應 Pod UDP `hostPort`），確保零外部 STUN/TURN 依賴與最低延遲。
+  - **WebRTC (`SELKIES_MODE=webrtc`)**：搭配純內網空 ICE 設定檔 `config/rtc-config-airgap.json`、每租戶專屬 `udpMuxPort`（`59001–59100`，對應 Pod UDP `hostPort`）與 Downward API 自動注入之 `SELKIES_WEBRTC_PUBLIC_IP`（`status.hostIP`，可由 `selkies.publicIpOverride` 覆寫），確保零外部 STUN/TURN 依賴與最低延遲。
 - **效能調校**：
   - 確保 `/dev/shm` 掛載 `4Gi` 記憶體 `emptyDir`（B3 預設）。
   - 於 Selkies 側邊欄可即時切換影像編碼（H.264 / H.265 / VP9 / AV1 / JPEG）、FPS 與位元率。

@@ -55,7 +55,7 @@ helm lint charts/robot-platform charts/robot-workspace
 #   ...
 #   deploy/00-robot-team-e/00-platform.yaml
 
-# 3. 執行自動化 CI 安全與配額驗證（7 大硬性規則）
+# 3. 執行自動化 CI 安全與配額驗證（8 大硬性規則）
 ./scripts/verify-deploy.sh
 
 # 4. 逐團隊套用至叢集（團隊 Namespace 由叢集管理員預先建立）

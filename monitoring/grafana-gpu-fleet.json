@@ -357,7 +357,7 @@
             "lineWidth": 2,
             "showPoints": "never"
           },
-          "unit": "decmbytes"
+          "unit": "mbytes"
         },
         "overrides": []
       },
@@ -624,7 +624,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Tenant local emptyDir / ephemeral storage usage (60Gi containers + 10Gi cache + 8Gi tmp = 78Gi budget, alert threshold: 85%).",
+      "description": "Tenant local emptyDir / ephemeral storage usage (default PVC mode: 10Gi cache + 8Gi tmp = 18Gi budget; adjust fallback to 78Gi in --containers-mode emptyDir, alert threshold: 85%).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -681,7 +681,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "topk(25, 100 * sum by (namespace, pod) (container_fs_usage_bytes{namespace=~\"$namespace\", container!=\"\"}) / (sum by (namespace, pod) (kube_pod_container_resource_limits{namespace=~\"$namespace\", resource=\"ephemeral_storage\"}) or (sum by (namespace, pod) (container_fs_usage_bytes{namespace=~\"$namespace\", container!=\"\"}) * 0 + 78 * 1024 * 1024 * 1024)))",
+          "expr": "topk(25, 100 * sum by (namespace, pod) (container_fs_usage_bytes{namespace=~\"$namespace\", container!=\"\"}) / (sum by (namespace, pod) (kube_pod_container_resource_limits{namespace=~\"$namespace\", resource=\"ephemeral_storage\"}) or (sum by (namespace, pod) (container_fs_usage_bytes{namespace=~\"$namespace\", container!=\"\"}) * 0 + 18 * 1024 * 1024 * 1024)))",
           "legendFormat": "{{namespace}}/{{pod}}",
           "refId": "A"
         }

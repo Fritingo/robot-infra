@@ -57,7 +57,7 @@ kubectl -n robot-team-a exec deploy/<release> -- bash -lc '
 
 ```bash
 kubectl -n robot-team-a exec deploy/alice -- bash -lc '
-  env | grep -E "SELKIES_MODE|SELKIES_WEBRTC_UDP_MUX_PORT|SELKIES_ENABLE_HTTPS"
+  env | grep -E "SELKIES_MODE|SELKIES_WEBRTC_UDP_MUX_PORT|SELKIES_WEBRTC_PUBLIC_IP|SELKIES_WEBRTC_ICE_LITE|SELKIES_ENABLE_HTTPS"
   cat /etc/selkies/rtc-config.json
   ss -ulnp | grep -E "590[0-9]{2}|59100"
 '
@@ -70,7 +70,7 @@ kubectl -n robot-team-a exec deploy/alice -- bash -lc '
 
 ### 3.2 確認用戶端至 GPU 節點 UDP 連通性
 
-WebRTC 媒體封包直接打向 Pod 所在 GPU 節點的 `udpMuxPort`（例如 `59001/UDP`）：
+WebRTC 媒體封包直接打向 Pod 所在 GPU 節點的 `udpMuxPort`（例如 `59001/UDP`）。當 `udpMuxPort > 0` 時，`charts/robot-workspace/templates/deployment.yaml` 會透過 Downward API 自動注入節點 IP（`status.hostIP`）至 `SELKIES_WEBRTC_PUBLIC_IP`（若多網卡環境需指定特定對外 IP，可於租戶 values 設定 `selkies.publicIpOverride` 覆寫）：
 1. 確認企業內網防火牆 / 安全群組允許開發者電腦網段（`ingressClientCidrs`）對 4 台 GPU 節點連線 UDP `59001–59100`。
 2. 確認 `NetworkPolicy` 已放行該租戶 Namespace 的 `udpPortRange`（預設 `59001–59100`）。
 

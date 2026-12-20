@@ -133,6 +133,10 @@ RUN printf '%s\n' \
     xclip \
     netcat-openbsd \
     && locale-gen en_US.UTF-8 \
+    && rm -f /etc/ssh/ssh_host_* \
+             /etc/ssl/private/ssl-cert-snakeoil.key \
+             /etc/ssl/certs/ssl-cert-snakeoil.pem \
+             /etc/xrdp/cert.pem /etc/xrdp/key.pem \
     && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
 
 ENV LANG=en_US.UTF-8 \
@@ -293,6 +297,7 @@ RUN test -s /etc/profile.d/99-robotics-env.sh \
     && printf '%s\n' \
       'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
       'ROS_DISTRO=jazzy' \
+      'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
       'ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET' \
       'FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
       'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
@@ -305,10 +310,30 @@ RUN test -s /etc/profile.d/99-robotics-env.sh \
 # ==============================================================================
 COPY scripts/install-blender-mcp.sh /tmp/install-blender-mcp.sh
 COPY config/blender/99_enable_blender_mcp.py /tmp/99_enable_blender_mcp.py
+COPY config/npm-tar-v7-shim.js /tmp/npm-tar-v7-shim.js
 RUN chmod +x /tmp/install-blender-mcp.sh \
     && /tmp/install-blender-mcp.sh \
     && echo '/opt/mcp-for-blender/lib/python3.12/site-packages' > /usr/local/lib/python3.12/dist-packages/blender_mcp.pth \
-    && rm -f /tmp/install-blender-mcp.sh /tmp/99_enable_blender_mcp.py
+    # Upgrade npm bundled tar to >=8.1.10 (fixes 21 HIGH CVEs CVE-2026-140118..CVE-2026-140252) with CJS v7 shim
+    && mkdir -p /tmp/npm-tar8-patch \
+    && npm --prefix /tmp/npm-tar8-patch install --no-audit --no-fund tar@8.1.10 \
+    && rm -rf /usr/local/lib/node_modules/npm/node_modules/tar \
+    && cp -a /tmp/npm-tar8-patch/node_modules/tar /usr/local/lib/node_modules/npm/node_modules/tar \
+    && cp /tmp/npm-tar-v7-shim.js /usr/local/lib/node_modules/npm/node_modules/tar/dist/commonjs/v7-shim.js \
+    && node -e 'const fs=require("fs"),p="/usr/local/lib/node_modules/npm/node_modules/tar/package.json",pkg=JSON.parse(fs.readFileSync(p,"utf8"));pkg.main="./dist/commonjs/v7-shim.js";if(pkg.exports&&pkg.exports["."]&&pkg.exports["."].require){if(typeof pkg.exports["."].require==="string")pkg.exports["."].require="./dist/commonjs/v7-shim.js";else pkg.exports["."].require.default="./dist/commonjs/v7-shim.js";}fs.writeFileSync(p,JSON.stringify(pkg,null,2)+"\n");' \
+    && rm -rf /tmp/npm-tar8-patch /tmp/npm-tar-v7-shim.js \
+    && find /usr/local/lib/node_modules/npm -type d \( -name 'docs' -o -name 'doc' -o -name 'man' -o -name 'test' -o -name 'tests' \) -exec rm -rf {} + \
+    && find /usr/local/lib/node_modules/npm -type f \( -name '*.md' -o -name 'CHANGELOG*' \) -delete \
+    && npm cache clean --force \
+    && rm -rf /root/.npm \
+    && node --version && npm --version && npx --version \
+    # Remove pip from locked root-owned Blender/MCP venvs (eliminates pip/_vendor/bom.cdx.json setuptools@70.3.0 CVE-2025-47273; system pip3 stays intact)
+    && /opt/mcp-for-blender/bin/python3 -m pip uninstall -y pip \
+    && /opt/blender/4.5/python/bin/python3.11 -m pip uninstall -y pip \
+    && find /opt/blender /opt/mcp-for-blender \( -type d -name '__pycache__' -o -type f -name '*.pyc' \) -exec rm -rf {} + \
+    && rm -rf /root/.cache /tmp/install-blender-mcp.sh /tmp/99_enable_blender_mcp.py \
+    && /opt/mcp-for-blender/bin/python3 -B -c "import blender_mcp.server; print('MCP_OK')" \
+    && blender --version
 
 COPY --from=selkies-web-builder /opt/selkies/web-patched /opt/selkies/web-patched
 
@@ -411,6 +436,8 @@ RUN sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_logi
     && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/xrdp-sesman \
     && printf 'allowed_users=anybody\nneeds_root_rights=no\n' > /etc/X11/Xwrapper.config \
     && rm -f /etc/xrdp/cert.pem /etc/xrdp/key.pem \
+             /etc/ssh/ssh_host_* \
+             /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem \
     && xrdp-keygen xrdp /etc/xrdp/rsakeys.ini \
     && chmod 0644 /etc/xrdp/rsakeys.ini
 
@@ -456,6 +483,7 @@ ENV NVIDIA_VISIBLE_DEVICES=all \
     SSH_PORT=2222 \
     SSH_WS_PORT=2223 \
     ROS_DOMAIN_ID=0 \
+    RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
     ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET \
     FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \
     FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml \

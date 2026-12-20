@@ -43,7 +43,10 @@ v3.0 取消動態帳號改名，所有租戶容器內部統一使用固定帳號
 
 > **重要提醒**：
 > 1. 個人 NAS PVC 預設 `40Gi`；當使用率超過 **85%** 時 Prometheus (`RobotTenantNasPvcUsageHigh`) 會觸發告警。請勿將大型未壓縮資料集或容器 tar 檔堆積在 `/home/dev`。
-> 2. 本機 `emptyDir` 合計上限 **78Gi**（60Gi + 10Gi + 8Gi）；當使用率超過 **85%**（或 GPU 節點 `/var/lib/kubelet` 超過 **80%**）將觸發告警，超限時 kubelet 會直接驅逐（Evict）Pod。請定期執行 **`podman-prune-safe`** 清理無用映像與停止的容器。
+> 2. **本機儲存容量上限與告警**：
+>    - **預設 `pvc` 模式（`robot-local-path`）**：個人本機容器 PVC（`<user>-containers` `60Gi`）使用率超過 **85%** 觸發 `RobotTenantContainersPvcUsageHigh`；其餘本機 `emptyDir`（`.cache` `10Gi` + `/tmp` `8Gi` = **18Gi**）超過 **85%** 觸發 `RobotTenantEmptyDirUsageHigh`；GPU 節點 `/`、`/var/lib/kubelet` 或 `/var/lib/robot-local-path` 超過 **80%** 觸發 `RobotGpuNodeKubeletDiskUsageHigh`。
+>    - **舊版 `emptyDir` 模式（`--containers-mode emptyDir`）**：本機 `emptyDir` 合計上限 **78Gi**（`60Gi + 10Gi + 8Gi`），超限時 kubelet 會直接驅逐（Evict）Pod。
+>    - 無論哪種模式，皆請定期執行 **`podman-prune-safe`** 清理無用映像與停止的容器。
 
 ---
 
@@ -107,7 +110,7 @@ services:
    # 確認共享 registries.conf 已正確掛載
    cat /etc/containers/registries.conf
 
-   # 安全清理已停止容器與懸空映像（避免撐爆 60Gi emptyDir）
+   # 安全清理已停止容器與懸空映像（避免撐爆 60Gi 本機容器儲存：預設 robot-local-path PVC 或舊版 emptyDir）
    podman-prune-safe
    ```
 
@@ -124,6 +127,8 @@ services:
 
 ### 三倉庫生態版本對齊
 
-- **`robot-infra` v3.0.0**（`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`）：提供固定 `dev` 帳號、B3 + NAS 七重掛載與 Rootless `mig-podman`。
-- **`robot-skill` v3.3.0**（`fritingo/robot-skill:v3`, `:v3.3.0`, `:latest`）：團隊共享掛載於唯讀 `/opt/robot-skills`，內含 `env_preflight.py`、`validate_isaac_ros.py` 等預檢工具。
-- **`robot-curobo` v1.2.0**（`fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`）：於內層 `mig-podman` 執行 cuRobo v2，內外層通訊一律維持 `--network=host` 與 FastDDS `/etc/ros/fastdds-localhost.xml`（`127.0.0.1` UDPv4-only，詳見 [ROS 2 FastDDS 與 Rootless Docker 指南](ros2-rootless-docker.md)）。
+- **`robot-infra` v3.0.0**（`fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`，內網如 `registry.internal:5000/robot-infra/workspace:3.0.0`）：提供固定 `dev` 帳號、B3 + NAS 七重掛載（容器層預設 `robot-local-path` 本機 NVMe PVC，可選 `emptyDir`）與 Rootless `mig-podman`。
+- **`robot-skill` v3.3.0**（離線技能發佈包 `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest`，解包至團隊共享 ROX PVC `/opt/robot-skills`）：內含 `env_preflight.py`、`validate_isaac_ros.py` 等預檢工具。
+- **`robot-curobo` v1.2.0**（離線技能發佈包 `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`；內層可執行映像 `robot-curobo:v2-jazzy`）：於內層 `mig-podman` 執行 cuRobo v2，內外層通訊一律維持 `--network=host` 與 FastDDS `/etc/ros/fastdds-localhost.xml`（`127.0.0.1` UDPv4-only，詳見 [ROS 2 FastDDS 與 Rootless Docker 指南](ros2-rootless-docker.md)）。
+
+> 完整離線 Air-Gap Docker 映像清單（含 `rancher/local-path-provisioner:v0.0.39` 與 `busybox:1.38-musl` 僅於預設 `robot-local-path` PVC 模式需要、`emptyDir` 模式免用）請參閱 [從零開始完整建置與部署手冊](from-zero-deployment-guide.md)。

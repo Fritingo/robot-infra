@@ -13,6 +13,9 @@
 {{- if contains "nfs" (lower $sc) }}
 {{- fail (printf "storage.containers.storageClassName (%q) must not use NFS for /home/dev/.local/share/containers; use a local ext4 StorageClass such as 'robot-local-path'" $sc) }}
 {{- end }}
+{{- if eq ($containers.accessMode | default "ReadWriteOnce") "ReadWriteMany" }}
+{{- fail "storage.containers.accessMode must not be ReadWriteMany for /home/dev/.local/share/containers; use ReadWriteOnce" }}
+{{- end }}
 {{- end }}
 {{- if $renderHome }}
 apiVersion: v1
