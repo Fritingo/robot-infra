@@ -23,6 +23,19 @@
 | **內網 Container Registry** | `registry.internal:5000`（Air-Gap 必備） | 存放工作區主映像、Local-Path Provisioner & BusyBox Helper（僅預設 `robot-local-path` PVC 模式需要）、選配租戶子容器映像（如 `robot-curobo:v2-jazzy` / `ubuntu:24.04` / `busybox:1.38-musl` / `ros:jazzy-ros-base`） |
 | **Ingress Controller** | 既有 `ingress-nginx`（Namespace `ingress-nginx`） | 提供 Selkies WebRTC（`:8080`）、WS-RDP（`:3390`）、WS-SSH（`:2223`）HTTP/WS 轉發（內網支援無 HTTPS 模式） |
 
+## 部署模式對照：生產環境（100 人 / 4 節點）vs 個人單機實測
+
+| 項目 | 生產環境（100 人 / 4 台 GPU 節點） | 個人單機實測（Ubuntu 24.04 + 1 GPU） |
+| :--- | :--- | :--- |
+| **Container Registry** | 全叢集**共用 1 座**獨立 Harbor / Registry（非每台 Node 一座；Harbor 本身走 HTTP/HTTPS，不會違背 Podman 圖層禁走 NFS 的原則） | 本機 `registry:2` 容器 + `/etc/docker/daemon.json` 加入 `insecure-registries` + `/etc/containerd/certs.d/registry.internal:5000/hosts.toml` + `containerd` 2.x 兩處 `config_path = "/etc/containerd/certs.d"` |
+| **CNI 與 GPU** | 既有支援 `NetworkPolicy` 之 CNI（Calico / Cilium）與 NVIDIA GPU Operator | `Calico v3.29.1` + `nvidia-ctk runtime configure --runtime=containerd --set-as-default` + `nvidia-device-plugin` |
+| **儲存（NAS + 容器層）** | 既有企業 `nas-nfs` CSI + 4 節點 `robot-local-path`（`rancher/local-path-provisioner:v0.0.39` + `busybox:1.38-musl`，`setup`/`teardown` 相容 `-a`） | 3 個靜態 `hostPath` PV（`storageClassName: nas-nfs`）模擬 NAS + `robot-local-path` |
+| **Seccomp Profile 路徑** | **4 台 GPU 節點**的 **`/var/lib/kubelet/seccomp/podman-rootless-seccomp.json`**（直放 `seccomp/`，非 `seccomp/profiles/`） | 同左：`/var/lib/kubelet/seccomp/podman-rootless-seccomp.json` |
+| **Ingress 與免 `:port`** | LoadBalancer / MetalLB 暴露 `ingress-nginx` `:80`（Selkies `http://<user>.robot.internal`）與單一 TCP `:3389`（`--tcp-services-configmap` → `robot-rdp-gateway/rdp-router:3389`） | `baremetal` `ingress-nginx` patch `hostNetwork: true` + `dnsPolicy: ClusterFirstWithHostNet`，並於 `/etc/hosts` 加入 `127.0.0.1 alice.robot.internal rdp.robot.internal` |
+| **多租戶原生 RDP 連線** | Remmina / `xfreerdp3` 統一連 **`rdp.robot.internal:3389`**，透過 **`Load balance info: <user>`**（或 `Cookie`/`tsv://`）分流，免 `websocat` | 同左（已於單機實測 `xfreerdp3 /v:alice.robot.internal /u:dev /p:changeme /load-balance-info:alice /cert:ignore` 通過） |
+
+---
+
 ### 0.2 必備預備檔案清單（建置前先備妥）
 
 | 類別 | 檔案 / 套件 | 來源與版本 | 放哪裡 / 用途 |

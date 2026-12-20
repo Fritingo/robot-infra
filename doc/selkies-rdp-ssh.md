@@ -22,19 +22,31 @@ Selkies 預設監聽 `8080` 埠，於 v3.0 僅採用穩定的 **X11 (XFCE4)** �
 
 ---
 
-## 2. XRDP 遠端桌面 (`:3389` / `/rdp`)
+## 2. XRDP 遠端桌面（`rdp-router` 單一入口 / `:3389` / `/rdp`）
 
 XRDP 提供傳統 RDP 桌面連線（容器內監聽 `3389`，WebSocket 代理 `rdp-ws` 監聽 `3390`）。
 
 - **動態 TLS 金鑰**：v3.0 映像檔不含靜態金鑰；每次 Pod 啟動時由 `scripts/entrypoint.sh` 動態於 `/run/user/1000/xrdp/` 產生 `key.pem`（`0600`）與 `cert.pem`（`0644`）。
-- **本機 / Port-Forward 直連**：
+- **推薦：單一入口多租戶原生 RDP（`infra/rdp-router`，免 `websocat`、免開 100 個 IP/Port）**：
+  - 全叢集僅於 `ingress-nginx` 暴露 **1 個 TCP `:3389`**（`--tcp-services-configmap` → `robot-rdp-gateway/rdp-router:3389`），由 [infra/rdp-router/](../infra/rdp-router/README.md) 解析 X.224 `Load balance info` / `Cookie` / `tsv://` 並轉發至 `<user>.<team>.svc.cluster.local:3389`。
+  - **Remmina 設定**（請點左上角 **`+`** 新增連線，勿用上方快速列）：
+    - Protocol：`RDP`
+    - Server：`rdp.robot.internal`（單機測試亦可用 `alice.robot.internal`）
+    - Username：`dev`
+    - Password：`<tenant-password>`
+    - **Advanced（進階）→ Load balance info**：`<user>`（例如 `alice`、`bob`）
+  - **FreeRDP (`xfreerdp3`) 連線範例**：
+    ```bash
+    xfreerdp3 /v:rdp.robot.internal /u:dev /p:changeme /load-balance-info:alice /cert:ignore
+    ```
+- **備援 1：本機 / Port-Forward 直連**：
   ```bash
   kubectl -n robot-team-a port-forward svc/<release> 13389:3389
   # 使用 RDP 客戶端連線至 127.0.0.1:13389（帳號 dev）
   ```
-- **透過 HTTP Ingress `/rdp` WebSocket 通道連線**：
+- **備援 2：透過 HTTP Ingress `/rdp` WebSocket 通道連線**：
   ```bash
-  websocat -b tcp-listen:127.0.0.1:13389 ws://<user>.robot.internal/rdp
+  websocat --binary -E tcp-l:127.0.0.1:13389 ws://<user>.robot.internal/rdp
   # 將 RDP 客戶端連線至 127.0.0.1:13389（帳號 dev）
   ```
 

@@ -564,6 +564,13 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
       role: 'Provisioner 按需於 workload=robot-gpu 節點啟動之短暫 helper-pod，執行 setup (mkdir -m 0755 + chown 1000:1000) 與 teardown (rm -rf)，並兼任 Gate C.3 compose 冒煙測試映像（取代 alpine:3.20）。'
     },
     {
+      cat: '1. Air-Gap 執行期 · 單一入口 RDP 路由',
+      image: 'registry.internal:5000/robot-infra/rdp-router:3.0.0',
+      source: 'infra/rdp-router/Dockerfile (Docker Hub: fritingo/robot-infra:rdp-router-3.0.0)',
+      when: '選配（原生 Remmina / xfreerdp3 免 websocat）',
+      role: '零依賴靜態 Go X.224 路由 Proxy（scratch、UID 65532、0 RBAC、Trivy 0/0 CVE）；全叢集只開單一 TCP :3389，依 Load balance info 分流至各租戶。'
+    },
+    {
       cat: '1. Air-Gap 執行期 · 選配內層 / 冒煙',
       image: 'robot-curobo:v2-jazzy · ubuntu:24.04 · busybox:1.38-musl · ros:jazzy-ros-base',
       source: 'robot-curobo/docker/Dockerfile.curobo 與官方映像（皆鏡像至 registry.internal:5000）',
