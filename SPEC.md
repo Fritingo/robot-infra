@@ -163,7 +163,7 @@ Automatic idle-Pod scale-down (`CronJob` + RBAC) is removed in v3.0. Observabili
 
 ## 8. Complete Docker Images Inventory & `local-path-provisioner` Scope
 
-For full air-gap mirroring commands and operational details, see [doc/from-zero-deployment-guide.md](doc/from-zero-deployment-guide.md). All Docker images across the 3-repo ecosystem fall into 4 distinct categories:
+For full air-gap mirroring commands and operational details, see [doc/01-production-deploy.md](doc/01-production-deploy.md) and [doc/04-security-and-images.md](doc/04-security-and-images.md). All Docker images across the 3-repo ecosystem fall into 4 distinct categories:
 
 | Category | Images / Tags | Required When | Role & Boundary |
 | :--- | :--- | :--- | :--- |
@@ -172,5 +172,5 @@ For full air-gap mirroring commands and operational details, see [doc/from-zero-
 | **1c. Optional Single-Entrypoint RDP Router** | `registry.internal:5000/robot-infra/rdp-router:3.0.0` (Docker Hub: `fritingo/robot-infra:rdp-router-3.0.0`) | Optional (native Remmina / `xfreerdp3` without `websocat`) | Zero-dependency Go X.224 routing proxy on `scratch` (`infra/rdp-router/`, Trivy `0/0` CVEs); exposes a single TCP `:3389` on `ingress-nginx` and routes to `<user>.<team>.svc.cluster.local:3389` via `Load balance info`. |
 | **1d. Optional Inner / Smoke Runtime** | `registry.internal:5000/robot-curobo:v2-jazzy` (`localhost/robot-curobo:v2-jazzy`), `library/ubuntu:24.04`, `library/busybox:1.38-musl`, `library/ros:jazzy-ros-base` | Optional (cuRobo v2 / `smoke-test-tenant.sh`) | Inner Rootless Podman workloads (`robot-curobo` motion planning, `SMOKE_GPU_IMAGE`, `SMOKE_COMPOSE_IMAGE` unified on `busybox:1.38-musl` replacing `alpine:3.20`, `SMOKE_ROS_IMAGE`). |
 | **2. Offline Skill Bundles (Not K8s Runtime)** | `fritingo/robot-skill:v3.3.0` (`:v3`, `:latest`), `fritingo/robot-curobo:v1.2.0` (`:v1`, `:latest`) | One-time admin extraction | `busybox:1.38-musl` containers holding `.zip` + `SHA256SUMS`; unpacked once via `docker create && docker cp` onto `/opt/robot-skills` ROX PVC (not run as K8s Pods). |
-| **3. Build-Machine Base Images (`FROM` only)** | `node:22-slim`, `golang:1.26.12-bookworm`, `ubuntu:24.04`, `ros:jazzy-ros-base`, `busybox:1.38-musl` | Build machine only | Used only during `docker build` (`robot-infra/Dockerfile`, `robot-curobo/docker/Dockerfile.curobo`, `Dockerfile.bundle`, `scripts/split-push-b64.sh`); never pulled by the K8s cluster. |
+| **3. Build-Machine Base Images (`FROM` only)** | `node:22-slim`, `golang:1.26.12-bookworm`, `ubuntu:24.04`, `ros:jazzy-ros-base`, `busybox:1.38-musl` | Build machine only | Used only during `docker build` (`robot-infra/Dockerfile`, `robot-curobo/docker/Dockerfile.curobo`, `Dockerfile.bundle`, `scripts/legacy/split-push-b64.sh`); never pulled by the K8s cluster. |
 | **4. Cluster Pre-Existing Infra** | `ingress-nginx`, CoreDNS, NVIDIA GPU Operator / `dcgm-exporter`, Prometheus, Grafana, NAS NFS CSI (`nas-nfs`) | Pre-existing cluster services | Not deployed or modified by `robot-infra`. |

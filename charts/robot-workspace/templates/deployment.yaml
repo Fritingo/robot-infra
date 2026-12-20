@@ -159,6 +159,10 @@ spec:
               value: "/opt/isaac-assets"
             - name: ROBOT_SKILL_DIR
               value: "/opt/robot-skills"
+            {{- if (.Values.storage.sharedRox).isaacSimEnabled }}
+            - name: ISAAC_SIM_RO_DIR
+              value: "/opt/isaac-sim"
+            {{- end }}
             {{- if $gpuEnabled }}
             - name: NVIDIA_DRIVER_CAPABILITIES
               value: "all"
@@ -241,6 +245,11 @@ spec:
             - name: robot-skills-rox
               mountPath: /opt/robot-skills
               readOnly: true
+            {{- if (.Values.storage.sharedRox).isaacSimEnabled }}
+            - name: isaac-sim-rox
+              mountPath: /opt/isaac-sim
+              readOnly: true
+            {{- end }}
             # 3. Local ext4 PVC (default) or emptyDir for rootless Podman overlay graphroot
             - name: containers-storage
               mountPath: /home/dev/.local/share/containers
@@ -273,6 +282,12 @@ spec:
           persistentVolumeClaim:
             claimName: {{ .Values.storage.sharedRox.robotSkillsClaimName | default "robot-skills-rox" }}
             readOnly: true
+        {{- if (.Values.storage.sharedRox).isaacSimEnabled }}
+        - name: isaac-sim-rox
+          persistentVolumeClaim:
+            claimName: {{ .Values.storage.sharedRox.isaacSimClaimName | default "isaac-sim-rox" }}
+            readOnly: true
+        {{- end }}
         - name: containers-storage
           {{- if eq $containersType "pvc" }}
           persistentVolumeClaim:

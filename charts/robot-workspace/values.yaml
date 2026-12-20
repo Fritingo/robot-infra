@@ -119,6 +119,8 @@ storage:
   sharedRox:
     isaacAssetsClaimName: isaac-assets-rox
     robotSkillsClaimName: robot-skills-rox
+    isaacSimEnabled: false
+    isaacSimClaimName: isaac-sim-rox
   registriesConfigMapName: robot-registries-conf
   ephemeral:
     containersSizeLimit: 60Gi

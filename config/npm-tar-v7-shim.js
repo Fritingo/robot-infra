@@ -3,6 +3,8 @@
 // CommonJS compatibility shim allowing npm@12 (pacote, libnpmdiff, npm pack)
 // to run directly on authentic node-tar >= 8.1.x (Web Streams / Promises API),
 // eliminating the 21 tar < 8.0.2 HIGH CVEs (CVE-2026-140118 .. CVE-2026-140252).
+// TRACKING: Temporary shim — remove this file and the Dockerfile patch step once
+// Node.js 22 LTS ships with bundled npm containing tar >= 8.1.10.
 const { Readable, Writable } = require("node:stream");
 const tar8 = require("./index.min.js");
 const { Minipass } = require("minipass");

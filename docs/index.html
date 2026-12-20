@@ -1697,7 +1697,7 @@
           <div class="chapter-eyebrow">CHAPTER 04 · B3 + NAS + LOCAL-PATH STORAGE &amp; GPU NODE TUNING</div>
           <h2 class="chapter-title">B3 + NAS + Local-Path 七重儲存架構、專用 GPU 節點調校與容量規劃</h2>
           <p class="chapter-lead">
-            對應 <code>SPEC.md</code>、<code>doc/b3-nas-developer-guide.md</code> 與 <code>scripts/init-gpu-node.sh</code>，在「叢集僅有 NAS NFS」的限制下，透過七重掛載分離永久資料與高 IOPS 暫存層，並僅於 4 台 <code>workload=robot-gpu</code> 節點執行一次性調校（免 Ansible、免全域 DaemonSet）。
+            對應 <code>SPEC.md</code>、<code>doc/03-tenant-user-guide.md</code> 與 <code>scripts/init-gpu-node.sh</code>，在「叢集僅有 NAS NFS」的限制下，透過七重掛載分離永久資料與高 IOPS 暫存層，並僅於 4 台 <code>workload=robot-gpu</code> 節點執行一次性調校（免 Ansible、免全域 DaemonSet）。
           </p>
 
           <!-- Visual Diagram 5: B3 + NAS + Local-Path 7-Mount Storage Architecture -->
@@ -1908,7 +1908,7 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
 
           <h3 class="sub-title">Docker Images 總覽與 <code>local-path-provisioner</code> 用途說明（4 大分類）</h3>
           <p class="chapter-lead" style="margin-bottom:14px;">
-            對應 <code>doc/from-zero-deployment-guide.md §0.4</code>：清楚區分 Air-Gap 執行期映像、離線技能發佈包與建置機基底映像；其中 <code>rancher/local-path-provisioner:v0.0.39</code> 與 <code>library/busybox:1.38-musl</code> <strong>僅於預設 <code>robot-local-path</code> PVC 模式需要</strong>，採 <code>--containers-mode emptyDir</code> 時完全免用。
+            對應 <code>doc/01-production-deploy.md §0.4</code>：清楚區分 Air-Gap 執行期映像、離線技能發佈包與建置機基底映像；其中 <code>rancher/local-path-provisioner:v0.0.39</code> 與 <code>library/busybox:1.38-musl</code> <strong>僅於預設 <code>robot-local-path</code> PVC 模式需要</strong>，採 <code>--containers-mode emptyDir</code> 時完全免用。
           </p>
           <div class="table-wrap">
             <table>
@@ -2034,7 +2034,7 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
           <div class="chapter-eyebrow">CHAPTER 07 · 3-REPO ECOSYSTEM &amp; REAL GPU E2E</div>
           <h2 class="chapter-title">三倉庫生態（v3.0 × Skill v3.3 × cuRobo v1.2）與實機 E2E 驗證</h2>
           <p class="chapter-lead">
-            依據 <code>doc/v3-cluster-and-skill-verification-report.md</code> 與 <code>doc/e2e-verification-report.md</code>，在 RTX 4070 Ti SUPER (16 GB) 上完成 <code>robot-infra v3.0.0</code>、<code>robot-skill v3.3.0</code> 與 <code>robot-curobo v1.2.0</code> 全鏈路整合實測，以及從 Blender 4.5 到 Isaac Sim 6.2 與 MoveIt 2 的閉迴路驗證。
+            依據 <code>doc/archive/v3-cluster-and-skill-verification-report.md</code> 與 <code>doc/archive/e2e-verification-report.md</code>，在 RTX 4070 Ti SUPER (16 GB) 上完成 <code>robot-infra v3.0.0</code>、<code>robot-skill v3.3.0</code> 與 <code>robot-curobo v1.2.0</code> 全鏈路整合實測，以及從 Blender 4.5 到 Isaac Sim 6.2 與 MoveIt 2 的閉迴路驗證。
           </p>
 
           <!-- Visual Diagram 7: End-to-End 3-Repo Robotics Pipeline -->

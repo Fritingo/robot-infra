@@ -1,6 +1,6 @@
 # End-to-End Real Runtime Verification Report (`robot-infra` + `robot-skill` v3.1.0)
 
-> **Historical Report Note (v2.x):** This document is preserved as the historical v2.x end-to-end GPU verification record. In `robot-infra` v3.0, Helm deployment moved to dual zero-loop charts (`charts/robot-platform` + `charts/robot-workspace`), fleet verification moved to `scripts/render-fleet.sh` + `scripts/verify-deploy.sh`, container user is fixed to `dev` (`/home/dev`), and shared ROX mounts use `/opt/isaac-assets` & `/opt/robot-skills`. See [README.md](../README.md) and [verification-guide.md](verification-guide.md) for v3.0 commands.
+> **Historical Report Note (v2.x):** This document is preserved as the historical v2.x end-to-end GPU verification record. In `robot-infra` v3.0, Helm deployment moved to dual zero-loop charts (`charts/robot-platform` + `charts/robot-workspace`), fleet verification moved to `scripts/render-fleet.sh` + `scripts/verify-deploy.sh`, container user is fixed to `dev` (`/home/dev`), and shared ROX mounts use `/opt/isaac-assets` & `/opt/robot-skills`. See [README.md](../../README.md) and [verification-guide.md](../05-ops-and-troubleshooting.md) for v3.0 commands.
 
 **Date:** 2026-12-13  
 **Target Repository:** `Fritingo/robot-infra` (`main`)  
@@ -36,7 +36,7 @@ Every stage of the robotics development pipeline was executed **end-to-end insid
 
 ## 3. Infrastructure Verification Summary
 
-![Desktop Preflight](assets/e2e-verification/01_desktop_preflight.png)
+![Desktop Preflight](../assets/e2e-verification/01_desktop_preflight.png)
 
 ---
 
@@ -49,7 +49,7 @@ Every stage of the robotics development pipeline was executed **end-to-end insid
 
 | Hero Visual (`COL_Visual`) | Clevis Joint & PBR Closeup | Collision Proxies (`COL_Collision`) |
 |---|---|---|
-| ![Blender Hero](assets/e2e-verification/02a_blender_visual_hero.png) | ![Blender Closeup](assets/e2e-verification/02b_blender_side_closeup.png) | ![Blender Collision](assets/e2e-verification/02c_blender_collision_proxies.png) |
+| ![Blender Hero](../assets/e2e-verification/02a_blender_visual_hero.png) | ![Blender Closeup](../assets/e2e-verification/02b_blender_side_closeup.png) | ![Blender Collision](../assets/e2e-verification/02c_blender_collision_proxies.png) |
 
 ---
 
@@ -69,17 +69,17 @@ Every stage of the robotics development pipeline was executed **end-to-end insid
 
 ## 6. Visual Proof (Isaac Sim 6.2 RTX, RViz2 & Closed-Loop Video)
 
-- **Full H.264 MP4 Recording (1280×720, 20 fps, 547 KB):** [e2e_arm_moveit_ik.mp4](assets/e2e-verification/e2e_arm_moveit_ik.mp4)
+- **Full H.264 MP4 Recording (1280×720, 20 fps, 547 KB):** [e2e_arm_moveit_ik.mp4](../assets/e2e-verification/e2e_arm_moveit_ik.mp4)
 
-![Closed-Loop MoveIt 2 OMPL Preview](assets/e2e-verification/e2e_arm_moveit_ik_preview.gif)
+![Closed-Loop MoveIt 2 OMPL Preview](../assets/e2e-verification/e2e_arm_moveit_ik_preview.gif)
 
 | Imported Arm & SSOT Scene | Home Pose | Target 1 (Red) |
 |---|---|---|
-| ![Isaac Imported](assets/e2e-verification/03_isaac_sim_imported_arm.png) | ![Home](assets/e2e-verification/04a_isaac_home.png) | ![Target 1](assets/e2e-verification/04b_isaac_target1.png) |
+| ![Isaac Imported](../assets/e2e-verification/03_isaac_sim_imported_arm.png) | ![Home](../assets/e2e-verification/04a_isaac_home.png) | ![Target 1](../assets/e2e-verification/04b_isaac_target1.png) |
 
 | Target 2 (Green) | Target 3 (Blue) | RViz2 Live (`MotionPlanning` + `TargetMarkers`) |
 |---|---|---|
-| ![Target 2](assets/e2e-verification/04c_isaac_target2.png) | ![Target 3](assets/e2e-verification/04d_isaac_target3.png) | ![RViz2](assets/e2e-verification/04e_rviz2_moveit_sync.png) |
+| ![Target 2](../assets/e2e-verification/04c_isaac_target2.png) | ![Target 3](../assets/e2e-verification/04d_isaac_target3.png) | ![RViz2](../assets/e2e-verification/04e_rviz2_moveit_sync.png) |
 
 ---
 

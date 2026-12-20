@@ -89,7 +89,7 @@ To verify every container-level v3.0 guarantee on real GPU hardware, `docker.io/
 4. **Version Bump, Hygiene & Tests:** Bumped `1.1.0` → `1.2.0` across `plugin.json`, `Dockerfile.bundle`, `README.md`, `plugins/robot-curobo/README.md`, `rules/AGENTS.md`, `SKILL.md`, references, and `doc/architecture-fixes-and-decisions.md`; removed stale v2 references (legacy Helm scope script and `v2.1.0`); fixed skipped `isaac_sim_curobo_bridge.py` test path and added 4 new v3.0 unit tests (11/11 PASS).
 
 ### 3.4 Cross-Repo Documentation Unification
-- Unified the 3-repository compatibility matrix, fixed `dev` account (`1000:1000`), B3 + NAS 7-mount + optional `/opt/isaac-sim` ROX layout, persistent vs. ephemeral cuRobo/Warp JIT cache guidance, and FastDDS/SHM boundary rules across [README.md](../README.md), [SPEC.md](../SPEC.md), [b3-nas-developer-guide.md](b3-nas-developer-guide.md), and [ros2-rootless-docker.md](ros2-rootless-docker.md), synchronized with `robot-skill` v3.3.0 and `robot-curobo` v1.2.0.
+- Unified the 3-repository compatibility matrix, fixed `dev` account (`1000:1000`), B3 + NAS 7-mount + optional `/opt/isaac-sim` ROX layout, persistent vs. ephemeral cuRobo/Warp JIT cache guidance, and FastDDS/SHM boundary rules across [README.md](../../README.md), [SPEC.md](../SPEC.md), [b3-nas-developer-guide.md](../03-tenant-user-guide.md), and [ros2-rootless-docker.md](ros2-rootless-docker.md), synchronized with `robot-skill` v3.3.0 and `robot-curobo` v1.2.0.
 
 ---
 

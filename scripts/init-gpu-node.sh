@@ -10,10 +10,17 @@ set -euo pipefail
 # cluster nodes, and NEVER deploy it as a cluster-wide DaemonSet.
 # ==============================================================================
 
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SYSCTL_FILE="/etc/sysctl.d/99-robot-gpu-node.conf"
 LOCAL_PATH_DIR="${LOCAL_PATH_DIR:-/var/lib/robot-local-path}"
+SECCOMP_DST="/var/lib/kubelet/seccomp/podman-rootless-seccomp.json"
+DEFAULT_SECCOMP_SRC="${ROOT_DIR}/charts/robot-workspace/files/podman-rootless-seccomp.json"
 DRY_RUN=0
 CHECK_ONLY=0
+INSTALL_SECCOMP=0
+SECCOMP_SRC="${DEFAULT_SECCOMP_SRC}"
+REGISTRY_HOST=""
+INSECURE_REGISTRY=0
 
 declare -A TARGET_SYSCTL=(
   ["fs.inotify.max_user_instances"]="8192"
@@ -37,9 +44,12 @@ One-time manual host tuning and readiness check for the 4 dedicated GPU nodes
 (workload=robot-gpu). NEVER run on non-GPU cluster nodes.
 
 Options:
-  --dry-run    Print planned sysctl changes and run read-only node checks without modifying the host
-  --check      Verify sysctl values, containerd, unprivileged userns, NVIDIA runtime/GPU status, and /var/lib/robot-local-path storage (read-only)
-  -h, --help   Show this help message
+  --dry-run                Print planned changes and run read-only node checks without modifying the host
+  --check                  Verify sysctl values, containerd, unprivileged userns, NVIDIA runtime, /var/lib/robot-local-path, and seccomp profile (read-only)
+  --install-seccomp [PATH] Install podman-rootless-seccomp.json directly to /var/lib/kubelet/seccomp/podman-rootless-seccomp.json
+  --registry HOST          Configure /etc/containerd/certs.d/HOST/hosts.toml and containerd config_path
+  --insecure-registry      Use HTTP (instead of HTTPS) for --registry in hosts.toml
+  -h, --help               Show this help message
 EOF
 }
 
@@ -51,6 +61,23 @@ while [[ $# -gt 0 ]]; do
       ;;
     --check)
       CHECK_ONLY=1
+      shift
+      ;;
+    --install-seccomp)
+      INSTALL_SECCOMP=1
+      if [[ $# -ge 2 && "${2}" != -* ]]; then
+        SECCOMP_SRC="$2"
+        shift 2
+      else
+        shift
+      fi
+      ;;
+    --registry)
+      REGISTRY_HOST="${2:?--registry requires HOST[:PORT]}"
+      shift 2
+      ;;
+    --insecure-registry)
+      INSECURE_REGISTRY=1
       shift
       ;;
     -h|--help)
@@ -148,8 +175,18 @@ check_containerd() {
     fail "containerd is not active and /run/containerd/containerd.sock was not found"
   fi
 
-  if command -v containerd >/dev/null 2>&1; then
-    info "containerd version: $(containerd --version 2>/dev/null || echo unknown)"
+  if [[ -f /etc/containerd/config.toml ]]; then
+    if grep -qiE 'config_path\s*=\s*""' /etc/containerd/config.toml 2>/dev/null; then
+      warn "/etc/containerd/config.toml has an empty config_path=\"\" (containerd 2.x transfer.v1.local may ignore certs.d; set config_path = \"/etc/containerd/certs.d\")"
+    elif grep -qiE 'config_path\s*=\s*".*:.*"' /etc/containerd/config.toml 2>/dev/null; then
+      warn "/etc/containerd/config.toml uses a colon-separated config_path (recommend setting exactly config_path = \"/etc/containerd/certs.d\")"
+    elif grep -qiE 'config_path\s*=\s*"/etc/containerd/certs\.d"' /etc/containerd/config.toml 2>/dev/null; then
+      ok "/etc/containerd/config.toml points config_path to /etc/containerd/certs.d"
+    fi
+  fi
+
+  if [[ -n "$REGISTRY_HOST" && -f "/etc/containerd/certs.d/${REGISTRY_HOST}/hosts.toml" ]]; then
+    ok "Registry hosts.toml exists for ${REGISTRY_HOST}"
   fi
 }
 
@@ -209,8 +246,10 @@ check_nvidia() {
   if [[ -f /etc/containerd/config.toml ]]; then
     if grep -qi 'nvidia' /etc/containerd/config.toml 2>/dev/null; then
       ok "/etc/containerd/config.toml references NVIDIA runtime"
+    elif compgen -G "/etc/containerd/conf.d/*nvidia*.toml" >/dev/null 2>&1; then
+      ok "/etc/containerd/conf.d/*nvidia*.toml configures NVIDIA runtime"
     else
-      warn "/etc/containerd/config.toml has no 'nvidia' runtime stanza (verify GPU Operator / RuntimeClass)"
+      warn "Neither /etc/containerd/config.toml nor /etc/containerd/conf.d/ references NVIDIA runtime (verify GPU Operator / RuntimeClass)"
     fi
   else
     info "/etc/containerd/config.toml not present (may be managed elsewhere or by GPU Operator)"
@@ -288,6 +327,70 @@ check_local_path_storage() {
   fi
 }
 
+install_seccomp_profile() {
+  if [[ "$INSTALL_SECCOMP" -eq 0 ]]; then
+    return 0
+  fi
+  if [[ ! -f "$SECCOMP_SRC" ]]; then
+    echo "[ERROR] Seccomp profile source not found: ${SECCOMP_SRC}" >&2
+    exit 1
+  fi
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    info "DRY-RUN: would install ${SECCOMP_SRC} -> ${SECCOMP_DST} (mode 0644)"
+    return 0
+  fi
+  if [[ "$(id -u)" -ne 0 ]]; then
+    echo "[ERROR] Installing seccomp profile requires root privileges (use sudo)." >&2
+    exit 1
+  fi
+  mkdir -p "$(dirname "$SECCOMP_DST")"
+  install -m 0644 "$SECCOMP_SRC" "$SECCOMP_DST"
+  info "Installed seccomp profile to ${SECCOMP_DST}"
+}
+
+configure_containerd_registry() {
+  if [[ -z "$REGISTRY_HOST" ]]; then
+    return 0
+  fi
+  local scheme="https"
+  [[ "$INSECURE_REGISTRY" -eq 1 ]] && scheme="http"
+  local hosts_file="/etc/containerd/certs.d/${REGISTRY_HOST}/hosts.toml"
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    info "DRY-RUN: would write ${hosts_file} with server = \"${scheme}://${REGISTRY_HOST}\""
+    info "DRY-RUN: would set config_path = \"/etc/containerd/certs.d\" in /etc/containerd/config.toml"
+    return 0
+  fi
+  if [[ "$(id -u)" -ne 0 ]]; then
+    echo "[ERROR] Configuring containerd registry requires root privileges (use sudo)." >&2
+    exit 1
+  fi
+  mkdir -p "$(dirname "$hosts_file")"
+  cat > "$hosts_file" <<EOF
+server = "${scheme}://${REGISTRY_HOST}"
+
+[host."${scheme}://${REGISTRY_HOST}"]
+  capabilities = ["pull", "resolve"]
+EOF
+  chmod 0644 "$hosts_file"
+  if [[ -f /etc/containerd/config.toml ]]; then
+    sed -i 's|config_path = "/etc/containerd/certs.d:/etc/docker/certs.d"|config_path = "/etc/containerd/certs.d"|g' /etc/containerd/config.toml
+    sed -i 's|config_path = ""|config_path = "/etc/containerd/certs.d"|g' /etc/containerd/config.toml
+  fi
+  info "Configured ${hosts_file} (${scheme}). Restart containerd: sudo systemctl restart containerd"
+}
+
+check_seccomp_profile() {
+  echo ""
+  echo "=== 6. Kubelet Seccomp Profile (podman-rootless-seccomp.json) ==="
+  if [[ -f "$SECCOMP_DST" ]]; then
+    ok "Seccomp profile present at ${SECCOMP_DST}"
+  elif [[ -f "/var/lib/kubelet/seccomp/profiles/podman-rootless-seccomp.json" ]]; then
+    warn "Seccomp profile found under seccomp/profiles/ instead of ${SECCOMP_DST} (Kubelet reads ${SECCOMP_DST} for localhostProfile: podman-rootless-seccomp.json)"
+  else
+    warn "Seccomp profile missing at ${SECCOMP_DST} (run with --install-seccomp)"
+  fi
+}
+
 echo "=============================================================================="
 echo " robot-infra v3.0 — Dedicated GPU Node Tuning (workload=robot-gpu ONLY)"
 echo " Hostname: $(hostname 2>/dev/null || echo unknown)"
@@ -297,6 +400,8 @@ echo "==========================================================================
 if [[ "$CHECK_ONLY" -eq 0 ]]; then
   apply_sysctl
   apply_local_path_dir
+  install_seccomp_profile
+  configure_containerd_registry
 fi
 
 check_sysctl_values
@@ -304,6 +409,7 @@ check_containerd
 check_userns
 check_nvidia
 check_local_path_storage
+check_seccomp_profile
 
 echo ""
 echo "=============================================================================="

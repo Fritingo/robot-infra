@@ -128,3 +128,7 @@ sharedStorage:
     enabled: true
     name: robot-skills-rox
     size: 10Gi
+  isaacSim:
+    enabled: false
+    name: isaac-sim-rox
+    size: 50Gi

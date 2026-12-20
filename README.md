@@ -34,11 +34,11 @@
 | **`robot-skill`** | **v3.3.0** | 離線技能包 `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest`（非 K8s Pod 映像） | Blender 4.5 + Isaac Sim 6.2 + ROS 2 Jazzy + MoveIt 2 技能包與預檢工具；於管理機解包一次放上團隊共享 ROX PVC 唯讀掛載於 **`/opt/robot-skills`** |
 | **`robot-curobo`** | **v1.2.0** | 離線技能包 `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`；內層執行期映像 `robot-curobo:v2-jazzy` | 以 Rootless Podman（`mig-podman`）解耦執行 NVIDIA cuRobo v2；外層↔內層強制使用 FastDDS `127.0.0.1` UDPv4-only（`/etc/ros/fastdds-localhost.xml`），持久化 Warp/cuRobo JIT 快取建議導向 `/home/dev/.local/curobo_cache/{warp,curobo}` |
 
-> 整合細節與 B3 + NAS 快取取捨請參閱 [B3 + NAS 開發者使用規範](doc/b3-nas-developer-guide.md) 與 [ROS 2 FastDDS 與 Rootless Docker 指南](doc/ros2-rootless-docker.md)。
+> 整合細節與 B3 + NAS 快取取捨請參閱 [B3 + NAS 開發者使用規範](doc/03-tenant-user-guide.md) 與 [ROS 2 FastDDS 與 Rootless Docker 指南](doc/03-tenant-user-guide.md)。
 
 ## Docker Images 總覽與 `local-path-provisioner` 用途說明
 
-完整 4 大類離線映像清單請見權威總表 [從零開始完整建置與部署手冊 §0.4](doc/from-zero-deployment-guide.md#04-docker-images-完整盤點總表4-大分類與-local-path-provisioner-用途說明)，快速摘要如下：
+完整 4 大類離線映像清單請見權威總表 [從零開始完整建置與部署手冊 §0.4](doc/01-production-deploy.md#04-docker-images-完整盤點總表4-大分類與-local-path-provisioner-用途說明)，快速摘要如下：
 
 1. **Production Air-Gap 執行期映像（須同步至 `registry.internal:5000`）**：
    - **核心工作區（一律必備）**：`registry.internal:5000/robot-infra/workspace:3.0.0`（對應 `fritingo/robot-infra:v3.0.0`）。
@@ -67,7 +67,7 @@ sudo bash scripts/init-gpu-node.sh
 kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml
 ```
 
-> 同時將 `charts/robot-workspace/files/podman-rootless-seccomp.json` 複製至 `/var/lib/kubelet/seccomp/`，並於 Ubuntu 24.04+ 節點安裝 `security/apparmor/install-apparmor-profile.sh`。詳見 [Kubernetes 專用 GPU 節點設定指南](doc/k8s-node-setup.md)。
+> 同時將 `charts/robot-workspace/files/podman-rootless-seccomp.json` 複製至 `/var/lib/kubelet/seccomp/`，並於 Ubuntu 24.04+ 節點安裝 `security/apparmor/install-apparmor-profile.sh`。詳見 [Kubernetes 專用 GPU 節點設定指南](doc/01-production-deploy.md)。
 
 ### 2. 編輯 Fleet 清單並離線渲染 / 驗證
 
@@ -112,17 +112,17 @@ docker run -d --name robot-infra \
 
 ## 詳細操作指南
 
-- [從零開始完整建置與部署手冊（節點設定、StorageClass、Isaac Sim ROX PVC、全車隊上線）](doc/from-zero-deployment-guide.md)
-- [B3 + NAS 開發者使用規範（7 重掛載、持久化與 Air-Gap Registry）](doc/b3-nas-developer-guide.md)
-- [無 HTTPS 內網 Selkies 驗證指引（WebSockets / WebRTC / XRDP / SSH）](doc/selkies-no-https-guide.md)
-- [Selkies 桌面、XRDP 與 SSH 連線指南](doc/selkies-rdp-ssh.md)
-- [雙 Helm Charts、Fleet 清單與多租戶部署指南](doc/helm-multiuser-pvc.md)
-- [Kubernetes 專用 GPU 節點設定與 B3 + NAS 架構指南](doc/k8s-node-setup.md)
-- [ROS 2 FastDDS 與 Rootless Docker 指南](doc/ros2-rootless-docker.md)
-- [Rootless Docker 安全性稽核與強化指南](doc/rootless-docker-security.md)
-- [Blender 4.5 LTS 與 Isaac Sim 6.2 指南](doc/blender-isaac-sim.md)
-- [多租戶 Compose 指南與維運 Runbook](doc/tenant-compose-runbook.md)
-- [完整功能測試與驗證指南（v3.0 Docker、K8s Fleet 與 PVC 災難復原）](doc/verification-guide.md)
-- [v3.0.0 實機驗證與三倉庫改進報告（`robot-infra` v3.0.0 / `robot-skill` v3.3.0 / `robot-curobo` v1.2.0）](doc/v3-cluster-and-skill-verification-report.md)
-- [v3.0.0 Trivy CVE 安全稽核與漏洞修復報告（0 Fixable HIGH/CRITICAL、0 Secrets）](doc/v3-cve-security-audit.md)
-- [歷史報告：v2.x 端對端真實 GPU 驗證報告](doc/e2e-verification-report.md) · [v2.1 強化與修復紀錄](doc/hardening-and-bugfixes-v2.1.md)
+- [從零開始完整建置與部署手冊（節點設定、StorageClass、Isaac Sim ROX PVC、全車隊上線）](doc/01-production-deploy.md)
+- [B3 + NAS 開發者使用規範（7 重掛載、持久化與 Air-Gap Registry）](doc/03-tenant-user-guide.md)
+- [無 HTTPS 內網 Selkies 驗證指引（WebSockets / WebRTC / XRDP / SSH）](doc/03-tenant-user-guide.md)
+- [Selkies 桌面、XRDP 與 SSH 連線指南](doc/03-tenant-user-guide.md)
+- [雙 Helm Charts、Fleet 清單與多租戶部署指南](doc/01-production-deploy.md)
+- [Kubernetes 專用 GPU 節點設定與 B3 + NAS 架構指南](doc/01-production-deploy.md)
+- [ROS 2 FastDDS 與 Rootless Docker 指南](doc/03-tenant-user-guide.md)
+- [Rootless Docker 安全性稽核與強化指南](doc/04-security-and-images.md)
+- [Blender 4.5 LTS 與 Isaac Sim 6.2 指南](doc/03-tenant-user-guide.md)
+- [多租戶 Compose 指南與維運 Runbook](doc/03-tenant-user-guide.md)
+- [完整功能測試與驗證指南（v3.0 Docker、K8s Fleet 與 PVC 災難復原）](doc/05-ops-and-troubleshooting.md)
+- [v3.0.0 實機驗證與三倉庫改進報告（`robot-infra` v3.0.0 / `robot-skill` v3.3.0 / `robot-curobo` v1.2.0）](doc/archive/v3-cluster-and-skill-verification-report.md)
+- [v3.0.0 Trivy CVE 安全稽核與漏洞修復報告（0 Fixable HIGH/CRITICAL、0 Secrets）](doc/archive/v3-cve-security-audit.md)
+- [歷史報告：v2.x 端對端真實 GPU 驗證報告](doc/archive/e2e-verification-report.md) · [v2.1 強化與修復紀錄](doc/archive/hardening-and-bugfixes-v2.1.md)

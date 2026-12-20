@@ -16,7 +16,7 @@ metadata:
     app.kubernetes.io/component: rdp-router
     app.kubernetes.io/name: rdp-router
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: rdp-router
@@ -28,6 +28,13 @@ spec:
         app.kubernetes.io/name: rdp-router
     spec:
       automountServiceAccountToken: false
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: rdp-router
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -101,3 +108,18 @@ spec:
       port: 3389
       targetPort: rdp
       protocol: TCP
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: rdp-router
+  namespace: robot-rdp-gateway
+  labels:
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: rdp-router
+    app.kubernetes.io/name: rdp-router
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rdp-router

@@ -1,25 +1,29 @@
-user,team,gpu_count,cpu_req,cpu_lim,mem_req,mem_lim,nas_gi,udp_port,selkies_mode
-alice,robot-team-a,1,2,8,8Gi,24Gi,40,59001,webrtc
-bob,robot-team-a,1,2,8,8Gi,24Gi,40,0,websockets
-carol,robot-team-b,1,4,8,16Gi,32Gi,40,59002,webrtc
-dave,robot-team-b,1,2,6,8Gi,16Gi,40,0,websockets
-eve,robot-team-c,1,2,8,8Gi,24Gi,60,59003,webrtc
-frank,robot-team-c,1,2,8,8Gi,24Gi,40,0,websockets
-grace,robot-team-d,1,4,8,16Gi,32Gi,40,59004,webrtc
-heidi,robot-team-d,0,2,4,4Gi,12Gi,40,0,websockets
-ivan,robot-team-e,1,2,8,8Gi,24Gi,40,59005,webrtc
-judy,robot-team-e,1,2,8,8Gi,24Gi,40,0,websockets
+user,team,gpu_count,cpu_req,cpu_lim,mem_req,mem_lim,nas_gi,udp_port,selkies_mode,containers_gi
+alice,robot-team-a,1,2,8,8Gi,24Gi,40,59001,webrtc,60
+bob,robot-team-a,1,2,8,8Gi,24Gi,40,0,websockets,60
+carol,robot-team-b,1,4,8,16Gi,32Gi,40,59002,webrtc,60
+dave,robot-team-b,1,2,6,8Gi,16Gi,40,0,websockets,60
+eve,robot-team-c,1,2,8,8Gi,24Gi,60,59003,webrtc,80
+frank,robot-team-c,1,2,8,8Gi,24Gi,40,0,websockets,60
+grace,robot-team-d,1,4,8,16Gi,32Gi,40,59004,webrtc,60
+heidi,robot-team-d,0,2,4,4Gi,12Gi,40,0,websockets,60
+ivan,robot-team-e,1,2,8,8Gi,24Gi,40,59005,webrtc,60
+judy,robot-team-e,1,2,8,8Gi,24Gi,40,0,websockets,60
 # ==============================================================================
 # Expanding to 100 tenants (20 per team across robot-team-a .. robot-team-e):
-#   - user:         DNS-1123 lowercase username (unique across entire fleet)
-#   - team:         must match a key in fleet/teams.yaml (robot-team-a..e)
-#   - gpu_count:    integer >= 0 (0 = CPU-only workspace, 1 = 1 GPU/MIG slice)
-#   - cpu_req/lim:  Kubernetes CPU quantities (e.g. 2, 4, 8)
-#   - mem_req/lim:  Kubernetes memory quantities (e.g. 8Gi, 24Gi)
-#   - nas_gi:       personal /home/dev NAS NFS PVC size in GiB (default 40)
-#   - udp_port:     0 for websockets (no hostPort), OR unique 59001..59100 for
-#                   webrtc (100 ports allocated across the 100-tenant fleet)
-#   - selkies_mode: websockets | webrtc
+#   - user:          DNS-1123 lowercase username (unique across entire fleet)
+#   - team:          must match a key in fleet/teams.yaml (robot-team-a..e)
+#   - gpu_count:     integer >= 0 (0 = CPU-only workspace, 1 = 1 GPU/MIG slice)
+#   - cpu_req/lim:   Kubernetes CPU quantities (e.g. 2, 4, 8)
+#   - mem_req/lim:   Kubernetes memory quantities (e.g. 8Gi, 24Gi)
+#   - nas_gi:        personal /home/dev NAS NFS PVC size in GiB (default 40)
+#   - udp_port:      0 for websockets (no hostPort), OR unique 59001..59100 for
+#                    webrtc (100 ports allocated across the 100-tenant fleet)
+#   - selkies_mode:  websockets | webrtc
+#   - containers_gi: (optional v2 column; blank inherits team default 60Gi)
+#                    per-user Podman container storage size in GiB; applies to
+#                    both robot-local-path PVC size and emptyDir sizeLimit
+#                    (bounded by team LimitRange max 200Gi and ResourceQuota)
 # After editing, run:
 #   ./scripts/render-fleet.sh && ./scripts/verify-deploy.sh
 # ==============================================================================

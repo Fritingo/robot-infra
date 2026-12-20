@@ -74,7 +74,7 @@ root_dir, teams_file, tenants_file, deploy_dir, containers_mode_override = sys.a
 platform_chart = os.path.join(root_dir, "charts", "robot-platform")
 workspace_chart = os.path.join(root_dir, "charts", "robot-workspace")
 
-EXPECTED_HEADER = [
+EXPECTED_HEADER_V1 = [
     "user",
     "team",
     "gpu_count",
@@ -86,6 +86,7 @@ EXPECTED_HEADER = [
     "udp_port",
     "selkies_mode",
 ]
+EXPECTED_HEADER_V2 = EXPECTED_HEADER_V1 + ["containers_gi"]
 DNS1123_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
 
@@ -144,11 +145,16 @@ if not data_lines:
 
 reader = csv.reader(io.StringIO("\n".join(data_lines)))
 header = [h.strip() for h in next(reader)]
-if header != EXPECTED_HEADER:
+if header == EXPECTED_HEADER_V1:
+    active_header = EXPECTED_HEADER_V1
+elif header == EXPECTED_HEADER_V2:
+    active_header = EXPECTED_HEADER_V2
+else:
     print(
         f"ERROR: Unexpected CSV header in {tenants_file}.\n"
-        f"  Expected: {','.join(EXPECTED_HEADER)}\n"
-        f"  Got:      {','.join(header)}",
+        f"  Expected (v1): {','.join(EXPECTED_HEADER_V1)}\n"
+        f"  Expected (v2): {','.join(EXPECTED_HEADER_V2)}\n"
+        f"  Got:           {','.join(header)}",
         file=sys.stderr,
     )
     sys.exit(1)
@@ -159,10 +165,10 @@ seen_udp_ports = {}
 team_counts = {t: 0 for t in teams}
 
 for row_num, raw_row in enumerate(reader, start=2):
-    if len(raw_row) != len(EXPECTED_HEADER):
-        print(f"ERROR: Row {row_num} has {len(raw_row)} columns (expected {len(EXPECTED_HEADER)}): {raw_row}", file=sys.stderr)
+    if len(raw_row) != len(active_header):
+        print(f"ERROR: Row {row_num} has {len(raw_row)} columns (expected {len(active_header)}): {raw_row}", file=sys.stderr)
         sys.exit(1)
-    row = dict(zip(EXPECTED_HEADER, [c.strip() for c in raw_row]))
+    row = dict(zip(active_header, [c.strip() for c in raw_row]))
     user = row["user"]
     team = row["team"]
     if not DNS1123_RE.match(user):
@@ -198,6 +204,18 @@ for row_num, raw_row in enumerate(reader, start=2):
         print(f"ERROR: Row {row_num}: user '{user}' has non-positive nas_gi {nas_gi}", file=sys.stderr)
         sys.exit(1)
 
+    containers_gi_raw = row.get("containers_gi", "")
+    containers_gi = None
+    if containers_gi_raw != "":
+        try:
+            containers_gi = int(containers_gi_raw)
+        except ValueError:
+            print(f"ERROR: Row {row_num}: user '{user}' has invalid containers_gi '{containers_gi_raw}' (must be positive integer or blank)", file=sys.stderr)
+            sys.exit(1)
+        if containers_gi <= 0:
+            print(f"ERROR: Row {row_num}: user '{user}' has non-positive containers_gi {containers_gi}", file=sys.stderr)
+            sys.exit(1)
+
     udp_port = int(row["udp_port"])
     net_cfg = deep_merge(defaults.get("network") or {}, (teams[team] or {}).get("network") or {})
     udp_range = net_cfg.get("udpPortRange") or {}
@@ -232,6 +250,7 @@ for row_num, raw_row in enumerate(reader, start=2):
             "mem_req": row["mem_req"],
             "mem_lim": row["mem_lim"],
             "nas_gi": nas_gi,
+            "containers_gi": containers_gi,
             "udp_port": udp_port,
             "selkies_mode": mode,
             "ros_domain_id": ((len(tenants)) % 232) + 1,
@@ -276,6 +295,14 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
                     "podSelector": reg.get("podSelector", {}),
                     "ports": reg.get("ports", [{"protocol": "TCP", "port": 5000}]),
                 },
+                "rdpRouter": net.get(
+                    "rdpRouter",
+                    {
+                        "enabled": True,
+                        "namespaceSelector": {"kubernetes.io/metadata.name": "robot-rdp-gateway"},
+                        "podSelector": {"app.kubernetes.io/name": "rdp-router"},
+                    },
+                ),
                 "extraEgress": net.get("extraEgress", []),
             },
             "resourceQuota": team_merged.get("resourceQuota", {"enabled": True}),
@@ -292,6 +319,7 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
                 "keepOnDelete": stor.get("keepOnDelete", True),
                 "isaacAssets": stor.get("isaacAssets", {"enabled": True, "name": "isaac-assets-rox", "size": "100Gi"}),
                 "robotSkills": stor.get("robotSkills", {"enabled": True, "name": "robot-skills-rox", "size": "10Gi"}),
+                "isaacSim": stor.get("isaacSim", {"enabled": False, "name": "isaac-sim-rox", "size": "50Gi"}),
             },
         }
 
@@ -319,8 +347,12 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
         existing_secret = f"{user}{secret_suffix}" if secret_suffix else ""
 
         stor_containers = copy.deepcopy(stor.get("containers") or {})
+        stor_ephemeral = copy.deepcopy(stor.get("ephemeral") or {})
         if containers_mode_override:
             stor_containers["type"] = containers_mode_override
+        if t["containers_gi"] is not None:
+            stor_containers["size"] = f"{t['containers_gi']}Gi"
+            stor_ephemeral["containersSizeLimit"] = f"{t['containers_gi']}Gi"
 
         workspace_values = {
             "tenant": {
@@ -383,9 +415,11 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
                 "sharedRox": {
                     "isaacAssetsClaimName": (stor.get("isaacAssets") or {}).get("name", "isaac-assets-rox"),
                     "robotSkillsClaimName": (stor.get("robotSkills") or {}).get("name", "robot-skills-rox"),
+                    "isaacSimEnabled": bool((stor.get("isaacSim") or {}).get("enabled", False)),
+                    "isaacSimClaimName": (stor.get("isaacSim") or {}).get("name", "isaac-sim-rox"),
                 },
                 "registriesConfigMapName": reg.get("configMapName", "robot-registries-conf"),
-                "ephemeral": stor.get("ephemeral", {}),
+                "ephemeral": stor_ephemeral,
             },
             "ingress": {
                 "enabled": ing.get("enabled", True),
@@ -434,4 +468,44 @@ if os.path.isdir(rdp_router_dir) and os.path.abspath(deploy_dir) == os.path.absp
     with open(routes_out, "w", encoding="utf-8") as rf:
         yaml.safe_dump(routes_cm, rf, sort_keys=False)
     print(f"Rendered {len(tenants)} tenant routes ({len(routes)} keys) into {routes_out}")
+
+# Sync companion infra/ manifests from fleet/teams.yaml SSOT when rendering to default deploy/
+if os.path.abspath(deploy_dir) == os.path.abspath(os.path.join(root_dir, "deploy")):
+    def_reg = defaults.get("registry") or {}
+    reg_host = str(def_reg.get("host", "registry.internal:5000")).rstrip("/")
+    infra_imgs = def_reg.get("infraImages") or {}
+    lp_prov = infra_imgs.get("localPathProvisioner")
+    lp_busybox = infra_imgs.get("busybox")
+    rdp_img = infra_imgs.get("rdpRouter")
+
+    def sync_image_lines(path, patterns):
+        if not os.path.isfile(path):
+            return
+        with open(path, "r", encoding="utf-8") as f:
+            orig = f.read()
+        updated = orig
+        for rx, repl in patterns:
+            updated = re.sub(rx, repl, updated)
+        if updated != orig:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(updated)
+            print(f"Synced SSOT image refs in {path}")
+
+    lp_manifest = os.path.join(root_dir, "infra", "local-path-gpu", "local-path-gpu-nodes.yaml")
+    if lp_prov and lp_busybox:
+        sync_image_lines(
+            lp_manifest,
+            [
+                (r"(image:\s*)\S+/rancher/local-path-provisioner:\S+", rf"\g<1>{reg_host}/{lp_prov}"),
+                (r"(image:\s*)\S+/library/busybox:\S+", rf"\g<1>{reg_host}/{lp_busybox}"),
+            ],
+        )
+    rdp_manifest = os.path.join(root_dir, "infra", "rdp-router", "rdp-router.yaml")
+    if rdp_img:
+        sync_image_lines(
+            rdp_manifest,
+            [
+                (r"(image:\s*)\S+/robot-infra/rdp-router:\S+", rf"\g<1>{reg_host}/{rdp_img}"),
+            ],
+        )
 PYEOF

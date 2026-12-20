@@ -261,52 +261,10 @@ RUN set -eux; \
       ln -snf /usr/bin/sudo /usr/bin/sudo-root; \
     fi
 
-COPY config/containers.conf /etc/containers/containers.conf
-COPY config/storage.conf /etc/containers/storage.conf
-COPY config/registries.conf /etc/containers/registries.conf
-
-# Single-UID Rootless Podman：清空 /etc/subuid 與 /etc/subgid，搭配 storage.conf 的 ignore_chown_errors="true"
-RUN : > /etc/subuid && : > /etc/subgid && chmod 0644 /etc/subuid /etc/subgid
-
 # ==============================================================================
-# 5.5 ROS 2 FastDDS Localhost 設定（Pod ↔ Podman ↔ Isaac Sim 跨 /dev/shm UDPv4）
-# ==============================================================================
-RUN mkdir -p /etc/ros
-COPY config/fastdds-localhost.xml /etc/ros/fastdds-localhost.xml
-COPY config/fastdds-shm.xml /etc/ros/fastdds-shm.xml
-RUN chmod 0644 /etc/ros/fastdds-localhost.xml /etc/ros/fastdds-shm.xml
-
-RUN mkdir -p /etc/vulkan/icd.d /etc/vulkan/implicit_layer.d /usr/share/glvnd/egl_vendor.d
-COPY config/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json
-COPY config/nvidia_layers.json /etc/vulkan/implicit_layer.d/nvidia_layers.json
-COPY config/10_nvidia.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
-RUN chmod 0644 /etc/vulkan/icd.d/nvidia_icd.json /etc/vulkan/implicit_layer.d/nvidia_layers.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json \
-    && test -s /etc/vulkan/icd.d/nvidia_icd.json \
-    && test -s /etc/vulkan/implicit_layer.d/nvidia_layers.json \
-    && test -s /usr/share/glvnd/egl_vendor.d/10_nvidia.json
-
-# ==============================================================================
-# 6. 全域 Shell 環境初始化（掛載空白個人 PVC 依然自動載入）
-# ==============================================================================
-COPY config/99-robotics-env.sh /etc/profile.d/99-robotics-env.sh
-
-RUN test -s /etc/profile.d/99-robotics-env.sh \
-    && chmod 0644 /etc/profile.d/99-robotics-env.sh \
-    && echo 'source /etc/profile.d/99-robotics-env.sh' >> /etc/bash.bashrc \
-    && sed -i 's|^PATH="\(.*\)"|PATH="/opt/ros/jazzy/bin:\1"|' /etc/environment \
-    && printf '%s\n' \
-      'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
-      'ROS_DISTRO=jazzy' \
-      'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
-      'ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET' \
-      'FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
-      'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
-      'DOCKER_HOST=unix:///run/user/1000/podman.sock' \
-      >> /etc/environment \
-    && bash -c 'source /opt/ros/jazzy/setup.bash && env | grep -E "^(AMENT_PREFIX_PATH|PYTHONPATH|LD_LIBRARY_PATH|ROS_VERSION|ROS_PYTHON_VERSION)="' >> /etc/environment
-
-# ==============================================================================
-# 7. Node.js 22 LTS + Blender 4.5 LTS + MCP for Blender
+# 6. Heavy runtime layers first (Node.js 22 LTS + Blender 4.5 LTS + MCP + ffmpeg)
+#    Grouped BEFORE fast-changing config/scripts/supervisor COPY layers so
+#    config/script edits rebuild in seconds instead of re-running Blender/ffmpeg.
 # ==============================================================================
 COPY scripts/install-blender-mcp.sh /tmp/install-blender-mcp.sh
 COPY config/blender/99_enable_blender_mcp.py /tmp/99_enable_blender_mcp.py
@@ -314,7 +272,8 @@ COPY config/npm-tar-v7-shim.js /tmp/npm-tar-v7-shim.js
 RUN chmod +x /tmp/install-blender-mcp.sh \
     && /tmp/install-blender-mcp.sh \
     && echo '/opt/mcp-for-blender/lib/python3.12/site-packages' > /usr/local/lib/python3.12/dist-packages/blender_mcp.pth \
-    # Upgrade npm bundled tar to >=8.1.10 (fixes 21 HIGH CVEs CVE-2026-140118..CVE-2026-140252) with CJS v7 shim
+    # Upgrade npm bundled tar to >=8.1.10 (fixes 21 HIGH CVEs CVE-2026-140118..CVE-2026-140252) with temporary CJS v7 shim.
+    # TRACKING: Remove once Node.js 22 LTS ships bundled npm with tar >= 8.1.10.
     && mkdir -p /tmp/npm-tar8-patch \
     && npm --prefix /tmp/npm-tar8-patch install --no-audit --no-fund tar@8.1.10 \
     && rm -rf /usr/local/lib/node_modules/npm/node_modules/tar \
@@ -335,7 +294,59 @@ RUN chmod +x /tmp/install-blender-mcp.sh \
     && /opt/mcp-for-blender/bin/python3 -B -c "import blender_mcp.server; print('MCP_OK')" \
     && blender --version
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
+
 COPY --from=selkies-web-builder /opt/selkies/web-patched /opt/selkies/web-patched
+
+COPY --from=compose-builder /out/docker-compose /usr/local/bin/docker-compose
+RUN chmod 0755 /usr/local/bin/docker-compose \
+    && mkdir -p /usr/libexec/docker/cli-plugins \
+    && ln -snf /usr/local/bin/docker-compose /usr/libexec/docker/cli-plugins/docker-compose \
+    && /usr/local/bin/docker-compose version
+
+# ==============================================================================
+# 7. Fast-changing config, scripts, and consolidated supervisord.conf
+# ==============================================================================
+COPY config/containers.conf /etc/containers/containers.conf
+COPY config/storage.conf /etc/containers/storage.conf
+COPY config/registries.conf /etc/containers/registries.conf
+
+# Single-UID Rootless Podman：清空 /etc/subuid 與 /etc/subgid，搭配 storage.conf 的 ignore_chown_errors="true"
+RUN : > /etc/subuid && : > /etc/subgid && chmod 0644 /etc/subuid /etc/subgid
+
+# ROS 2 FastDDS Localhost 設定（Pod ↔ Podman ↔ Isaac Sim 跨 /dev/shm UDPv4）
+RUN mkdir -p /etc/ros
+COPY config/fastdds-localhost.xml /etc/ros/fastdds-localhost.xml
+COPY config/fastdds-shm.xml /etc/ros/fastdds-shm.xml
+RUN chmod 0644 /etc/ros/fastdds-localhost.xml /etc/ros/fastdds-shm.xml
+
+RUN mkdir -p /etc/vulkan/icd.d /etc/vulkan/implicit_layer.d /usr/share/glvnd/egl_vendor.d
+COPY config/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json
+COPY config/nvidia_layers.json /etc/vulkan/implicit_layer.d/nvidia_layers.json
+COPY config/10_nvidia.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+RUN chmod 0644 /etc/vulkan/icd.d/nvidia_icd.json /etc/vulkan/implicit_layer.d/nvidia_layers.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json \
+    && test -s /etc/vulkan/icd.d/nvidia_icd.json \
+    && test -s /etc/vulkan/implicit_layer.d/nvidia_layers.json \
+    && test -s /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+
+# 全域 Shell 環境初始化（掛載空白個人 PVC 依然自動載入）
+COPY config/99-robotics-env.sh /etc/profile.d/99-robotics-env.sh
+RUN test -s /etc/profile.d/99-robotics-env.sh \
+    && chmod 0644 /etc/profile.d/99-robotics-env.sh \
+    && echo 'source /etc/profile.d/99-robotics-env.sh' >> /etc/bash.bashrc \
+    && sed -i 's|^PATH="\(.*\)"|PATH="/opt/ros/jazzy/bin:\1"|' /etc/environment \
+    && printf '%s\n' \
+      'BASH_ENV=/etc/profile.d/99-robotics-env.sh' \
+      'ROS_DISTRO=jazzy' \
+      'RMW_IMPLEMENTATION=rmw_fastrtps_cpp' \
+      'ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET' \
+      'FASTRTPS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
+      'FASTDDS_DEFAULT_PROFILES_FILE=/etc/ros/fastdds-localhost.xml' \
+      'DOCKER_HOST=unix:///run/user/1000/podman.sock' \
+      >> /etc/environment \
+    && bash -c 'source /opt/ros/jazzy/setup.bash && env | grep -E "^(AMENT_PREFIX_PATH|PYTHONPATH|LD_LIBRARY_PATH|ROS_VERSION|ROS_PYTHON_VERSION)="' >> /etc/environment
 
 COPY --chmod=0755 scripts/browser /usr/local/bin/browser
 RUN mkdir -p /usr/local/share/applications \
@@ -372,10 +383,6 @@ RUN mkdir -p /usr/local/share/applications \
        fi \
     && update-alternatives --install /usr/bin/x-www-browser x-www-browser /usr/local/bin/browser 100
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
-
 COPY --chmod=0755 scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY scripts/init-perms.sh /usr/local/bin/init-perms.sh
 COPY scripts/start-selkies-session.sh /usr/local/bin/start-selkies.sh
@@ -386,7 +393,7 @@ COPY --chmod=0755 scripts/podman-prune-safe /usr/local/bin/podman-prune-safe
 COPY --chmod=0755 scripts/tenant-gpu-status.sh /usr/local/bin/tenant-gpu-status
 COPY scripts/launch-isaac-sim /usr/local/bin/launch-isaac-sim
 COPY scripts/blender-mcp-launch /usr/local/bin/blender-mcp-launch
-RUN mkdir -p /run/sshd /run/user/1000 /etc/supervisor/conf.d \
+RUN mkdir -p /run/sshd /run/user/1000 /etc/supervisor \
     && chown dev:dev /run/sshd \
     && chown 1000:1000 /run/user/1000 \
     && chmod 0700 /run/user/1000 \
@@ -400,13 +407,7 @@ RUN mkdir -p /run/sshd /run/user/1000 /etc/supervisor/conf.d \
     /usr/local/bin/blender-mcp-launch \
     && ln -snf /usr/local/bin/mig-podman /usr/local/bin/docker
 
-COPY --from=compose-builder /out/docker-compose /usr/local/bin/docker-compose
-RUN chmod 0755 /usr/local/bin/docker-compose \
-    && mkdir -p /usr/libexec/docker/cli-plugins \
-    && ln -snf /usr/local/bin/docker-compose /usr/libexec/docker/cli-plugins/docker-compose \
-    && /usr/local/bin/docker-compose version
-
-# 建立專為非 Root (dev) 設計的乾淨 supervisord.conf（pid/sock/log 全寫入 /tmp）
+# Consolidated non-root supervisord.conf (all 7 active programs inline; pid/sock/log under /tmp)
 COPY supervisor/supervisord-nonroot.conf /etc/supervisor/supervisord.conf
 RUN mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
 COPY config/xfwm4.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
@@ -416,14 +417,6 @@ RUN test -s /etc/profile.d/99-robotics-env.sh && test -s /etc/supervisor/supervi
     && rm -f /etc/ssh/sshd_config.d/*.conf || true \
     && sed -i 's/^session\s\+required\s\+pam_loginuid.so/#session required pam_loginuid.so/' /etc/pam.d/sshd \
     && sed -i 's/^session\s\+required\s\+pam_limits.so/#session required pam_limits.so/' /etc/pam.d/sshd
-
-COPY supervisor/init-perms.conf /etc/supervisor/conf.d/init-perms.conf
-COPY supervisor/podman.conf /etc/supervisor/conf.d/podman.conf
-COPY supervisor/selkies.conf /etc/supervisor/conf.d/selkies.conf
-COPY supervisor/sshd.conf /etc/supervisor/conf.d/sshd.conf
-COPY supervisor/ssh-ws.conf /etc/supervisor/conf.d/ssh-ws.conf
-COPY supervisor/xrdp-sesman.conf /etc/supervisor/conf.d/xrdp-sesman.conf
-COPY supervisor/xrdp.conf /etc/supervisor/conf.d/xrdp.conf
 
 # ==============================================================================
 # 7b. Air-Gapped Selkies 設定與 XRDP Server (非 Root + 啟動動態 TLS 金鑰)
@@ -446,10 +439,9 @@ COPY config/xrdp/sesman.ini /etc/xrdp/sesman.ini
 COPY --chmod=0755 scripts/xrdp-startwm.sh /etc/xrdp/startwm.sh
 COPY --chmod=0755 scripts/start-xrdp-sesman.sh /usr/local/bin/start-xrdp-sesman.sh
 COPY --chmod=0755 scripts/start-xrdp.sh /usr/local/bin/start-xrdp.sh
-COPY supervisor/rdp-ws.conf /etc/supervisor/conf.d/rdp-ws.conf
 COPY --chmod=0755 scripts/start-rdp-ws.sh /usr/local/bin/start-rdp-ws.sh
 
-RUN mkdir -p /opt/isaac-assets /opt/robot-skills && chmod 0755 /opt/isaac-assets /opt/robot-skills
+RUN mkdir -p /opt/isaac-assets /opt/robot-skills /opt/isaac-sim && chmod 0755 /opt/isaac-assets /opt/robot-skills /opt/isaac-sim
 
 # ==============================================================================
 # 8. NVIDIA Container Toolkit、Selkies 2.3.0 與 ROS 2 預設環境變數

@@ -516,7 +516,7 @@ done`
 
   nfsStorageMatrix: [
     { mount: '1. /home/dev (個人 PVC)', nfsSafe: 'NAS NFS (永久 RW)', mode: 'RWO 40Gi · keepOnDelete', detail: '存放程式碼、Git、`docker-compose.yml`、Compose bind-mount 資料、`.ssh/host_keys` 與可選持久化 cuRobo/Warp JIT 快取（`/home/dev/.local/curobo_cache/`）。' },
-    { mount: '2. /opt/isaac-assets & /opt/robot-skills', nfsSafe: 'NAS NFS (團隊 ROX)', mode: 'ReadOnlyMany (100Gi / 10Gi)', detail: '全團隊共用 1 份唯讀資產與 `robot-skill v3.3.0`，省下 100 份重複空間（詳見 `doc/from-zero-deployment-guide.md` 靜態 PV 共用與 `/opt/isaac-sim` 掛載指引）。' },
+    { mount: '2. /opt/isaac-assets & /opt/robot-skills', nfsSafe: 'NAS NFS (團隊 ROX)', mode: 'ReadOnlyMany (100Gi / 10Gi)', detail: '全團隊共用 1 份唯讀資產與 `robot-skill v3.3.0`，省下 100 份重複空間（詳見 `doc/01-production-deploy.md` 靜態 PV 共用與 `/opt/isaac-sim` 掛載指引）。' },
     { mount: '3. /home/dev/.local/share/containers', nfsSafe: '禁止放 NAS！(GPU Local ext4)', mode: 'robot-local-path PVC (60Gi 預設) / emptyDir', detail: 'Podman 原生 `overlay` `graphroot`：預設由僅限 `workload=robot-gpu` 節點的 `robot-local-path` 建立本機 ext4 PVC（Pod 重建保留 `docker images`），可透過 `--containers-mode emptyDir` 退回無狀態 `emptyDir`。' },
     { mount: '4. /home/dev/.cache', nfsSafe: '改掛本機減壓 NAS', mode: 'Node 本機 emptyDir (10Gi)', detail: '吸收 VS Code、瀏覽器、pip、npm、Shader 零碎小檔，幫 NAS 降低 **60–80% IOPS 壓力**。' },
     { mount: '5. /tmp', nfsSafe: 'Node 本機暫存', mode: 'Node 本機 emptyDir (8Gi)', detail: '存放 X11 socket、編譯暫存與 Isaac Sim 本機暫存（`ISAAC_CACHE_ROOT`）。' },
@@ -644,7 +644,7 @@ grep -E 'SELKIES_MODE|UDP_MUX|hostPort' deploy/00-robot-team-a/10-alice.yaml dep
 websocat -b tcp-listen:127.0.0.1:13389 ws://alice.robot.internal/rdp`,
       notes: [
         '若同叢集 Ingress 走純 HTTP，Chrome/Edge 封鎖 WebCodecs 時 WebSockets 會自動回退 `jpeg`；或改用 `webrtc` 走 `RTCPeerConnection`',
-        '詳見 `doc/selkies-no-https-guide.md` 完整無 HTTPS 診斷表'
+        '詳見 `doc/03-tenant-user-guide.md` 完整無 HTTPS 診斷表'
       ]
     },
     {
@@ -653,7 +653,7 @@ websocat -b tcp-listen:127.0.0.1:13389 ws://alice.robot.internal/rdp`,
       badge: 'SINGLE-HOST SMOKE TEST',
       gpu: 'All Host GPUs (--gpus all)',
       transport: 'Selkies (:8080) · XRDP (:3389/3390) · SSH (:2222/2223)',
-      desc: '對應 `README.md` 與 `doc/v3-cluster-and-skill-verification-report.md` 實測指令：固定帳號 `dev`（`/home/dev`）、動態 `0600` XRDP key、無 `/dev/net/tun`、49-syscall Seccomp。',
+      desc: '對應 `README.md` 與 `doc/archive/v3-cluster-and-skill-verification-report.md` 實測指令：固定帳號 `dev`（`/home/dev`）、動態 `0600` XRDP key、無 `/dev/net/tun`、49-syscall Seccomp。',
       command: `docker run -d --name robot-infra \\
   --gpus all --shm-size=4g \\
   --security-opt seccomp="$(pwd)/charts/robot-workspace/files/podman-rootless-seccomp.json" \\
@@ -780,7 +780,7 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
 
   pvcMounts: [
     { name: '1. home-nas (<user>-home)', defaultOn: '個人 NAS PVC · 40Gi RWO · keep', mountPath: '/home/dev', access: 'Read-Write (持久)', purpose: '開發程式碼、Git、`docker-compose.yml`、Compose bind-mount 資料、`.ssh/host_keys` 與持久化 cuRobo JIT 快取。' },
-    { name: '2. isaac-assets-rox & robot-skills-rox', defaultOn: '團隊共用 NAS ROX · 100Gi / 10Gi', mountPath: '/opt/isaac-assets · /opt/robot-skills', access: 'Read-Only (共享)', purpose: '100 人唯讀共享 Isaac Sim 資產與 `robot-skill v3.3.0`（詳見 `doc/from-zero-deployment-guide.md` 靜態 PV 共用與 `/opt/isaac-sim` 設定）。' },
+    { name: '2. isaac-assets-rox & robot-skills-rox', defaultOn: '團隊共用 NAS ROX · 100Gi / 10Gi', mountPath: '/opt/isaac-assets · /opt/robot-skills', access: 'Read-Only (共享)', purpose: '100 人唯讀共享 Isaac Sim 資產與 `robot-skill v3.3.0`（詳見 `doc/01-production-deploy.md` 靜態 PV 共用與 `/opt/isaac-sim` 設定）。' },
     { name: '3. containers-storage (<user>-containers)', defaultOn: 'GPU Local-Path PVC · 60Gi RWO (可切 emptyDir)', mountPath: '/home/dev/.local/share/containers', access: 'Read-Write (本機 ext4 持久)', purpose: 'Rootless Podman 原生 `overlay` `graphroot`；Pod 重建免重拉 `docker images`，且 `allowedTopologies` 鎖死 `workload=robot-gpu` 節點。' },
     { name: '4. dev-cache', defaultOn: '節點本機 emptyDir · 10Gi', mountPath: '/home/dev/.cache', access: 'Read-Write (本機)', purpose: '承接瀏覽器、VS Code、pip、npm、Shader 零碎快取，大幅減輕 NAS IOPS 負載。' },
     { name: '5. tmp-dir', defaultOn: '節點本機 emptyDir · 8Gi', mountPath: '/tmp', access: 'Read-Write (本機)', purpose: 'X11 socket、暫存編譯與 `ISAAC_CACHE_ROOT` 暫存區。' },

@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: false
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.16.4"
+
+      - name: Install PyYAML
+        run: python3 -c "import yaml" 2>/dev/null || pip3 install --break-system-packages PyYAML
+
+      - name: Shell syntax checks
+        run: |
+          bash -n scripts/*.sh scripts/mig-podman scripts/launch-isaac-sim scripts/podman-prune-safe config/99-robotics-env.sh
+
+      - name: Helm lint
+        run: helm lint charts/robot-platform charts/robot-workspace
+
+      - name: Render drift check (deploy/ must match fleet/)
+        run: |
+          ./scripts/render-fleet.sh --deploy-dir /tmp/ci-deploy
+          diff -ru deploy /tmp/ci-deploy
+
+      - name: Verify default PVC mode manifests
+        run: ./scripts/verify-deploy.sh --deploy-dir deploy
+
+      - name: Verify emptyDir mode manifests
+        run: |
+          ./scripts/render-fleet.sh --deploy-dir /tmp/ci-empty --containers-mode emptyDir
+          ./scripts/verify-deploy.sh --deploy-dir /tmp/ci-empty
+
+      - name: Test rdp-router (Go unit + loopback proxy tests)
+        working-directory: infra/rdp-router
+        run: go test -v ./...
+
+      - name: Validate YAML and JSON assets
+        run: |
+          python3 - <<'PY'
+          import json, yaml
+          for p in (
+              "fleet/teams.yaml",
+              "infra/local-path-gpu/local-path-gpu-nodes.yaml",
+              "infra/rdp-router/rdp-router.yaml",
+              "infra/rdp-router/routes-configmap.yaml",
+              "monitoring/prometheus-alerts.yaml",
+          ):
+              with open(p, "r", encoding="utf-8") as f:
+                  docs = list(yaml.safe_load_all(f))
+              assert docs, f"empty YAML: {p}"
+              print(f"YAML OK ({len(docs)} docs): {p}")
+          with open("monitoring/grafana-gpu-fleet.json", "r", encoding="utf-8") as f:
+              dash = json.load(f)
+          assert dash.get("panels"), "empty Grafana dashboard"
+          print(f"JSON OK ({len(dash['panels'])} panels): monitoring/grafana-gpu-fleet.json")
+          PY

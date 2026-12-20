@@ -13,6 +13,11 @@ defaults:
     host: "registry.internal:5000"
     insecure: true
     shortNameMode: permissive
+    # Single source of truth for companion air-gap images synced into infra/ manifests by render-fleet.sh
+    infraImages:
+      localPathProvisioner: "rancher/local-path-provisioner:v0.0.39"
+      busybox: "library/busybox:1.38-musl"
+      rdpRouter: "robot-infra/rdp-router:3.0.0"
     cidrs:
       - "10.100.0.0/16"
     namespaceSelector: {}
@@ -60,6 +65,11 @@ defaults:
       enabled: true
       name: robot-skills-rox
       size: 10Gi
+    # Optional shared read-only Isaac Sim 6.2 binary PVC mounted at /opt/isaac-sim
+    isaacSim:
+      enabled: false
+      name: isaac-sim-rox
+      size: 50Gi
     ephemeral:
       containersSizeLimit: 60Gi
       cacheSizeLimit: 10Gi
@@ -80,6 +90,13 @@ defaults:
     dnsPodSelector:
       k8s-app: kube-dns
     dnsCidrs: []
+    # Allow single-entrypoint RDP X.224 multi-tenant router (infra/rdp-router) to reach tenant XRDP (:3389)
+    rdpRouter:
+      enabled: true
+      namespaceSelector:
+        kubernetes.io/metadata.name: robot-rdp-gateway
+      podSelector:
+        app.kubernetes.io/name: rdp-router
     # Add internal APT / PyPI / GitLab mirror CIDRs or Namespace services here if needed
     extraEgress: []
 
@@ -145,78 +162,24 @@ defaults:
 
 # 5 team Namespaces x 20 tenant capacity = 100 tenants total.
 # Namespaces are pre-created by cluster admins; charts NEVER render Namespace objects.
+# Each team automatically inherits `defaults.resourceQuota` unless explicitly overridden.
 teams:
   robot-team-a:
     capacity: 20
     description: "Robotics Team A (Perception & Navigation)"
-    resourceQuota:
-      hard:
-        requests.cpu: "80"
-        limits.cpu: "160"
-        requests.memory: "320Gi"
-        limits.memory: "640Gi"
-        requests.nvidia.com/gpu: "20"
-        limits.nvidia.com/gpu: "20"
-        requests.storage: "2600Gi"
-        persistentvolumeclaims: "45"
-        pods: "25"
 
   robot-team-b:
     capacity: 20
     description: "Robotics Team B (Manipulation & Isaac Sim)"
-    resourceQuota:
-      hard:
-        requests.cpu: "80"
-        limits.cpu: "160"
-        requests.memory: "320Gi"
-        limits.memory: "640Gi"
-        requests.nvidia.com/gpu: "20"
-        limits.nvidia.com/gpu: "20"
-        requests.storage: "2600Gi"
-        persistentvolumeclaims: "45"
-        pods: "25"
 
   robot-team-c:
     capacity: 20
     description: "Robotics Team C (Whole-Body Control & RL)"
-    resourceQuota:
-      hard:
-        requests.cpu: "80"
-        limits.cpu: "160"
-        requests.memory: "320Gi"
-        limits.memory: "640Gi"
-        requests.nvidia.com/gpu: "20"
-        limits.nvidia.com/gpu: "20"
-        requests.storage: "2600Gi"
-        persistentvolumeclaims: "45"
-        pods: "25"
 
   robot-team-d:
     capacity: 20
     description: "Robotics Team D (Fleet Simulation & Digital Twin)"
-    resourceQuota:
-      hard:
-        requests.cpu: "80"
-        limits.cpu: "160"
-        requests.memory: "320Gi"
-        limits.memory: "640Gi"
-        requests.nvidia.com/gpu: "20"
-        limits.nvidia.com/gpu: "20"
-        requests.storage: "2600Gi"
-        persistentvolumeclaims: "45"
-        pods: "25"
 
   robot-team-e:
     capacity: 20
     description: "Robotics Team E (VLA & Skill Policies)"
-    resourceQuota:
-      hard:
-        requests.cpu: "80"
-        limits.cpu: "160"
-        requests.memory: "320Gi"
-        limits.memory: "640Gi"
-        requests.nvidia.com/gpu: "20"
-        limits.nvidia.com/gpu: "20"
-        requests.storage: "2600Gi"
-        persistentvolumeclaims: "45"
-        pods: "25"

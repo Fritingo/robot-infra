@@ -86,3 +86,27 @@ spec:
     requests:
       storage: {{ .Values.sharedStorage.robotSkills.size | default "10Gi" }}
 {{- end }}
+{{- if (.Values.sharedStorage.isaacSim).enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Values.sharedStorage.isaacSim.name | default "isaac-sim-rox" }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "robot-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/storage-type: isaac-sim-rox
+  {{- if .Values.sharedStorage.keepOnDelete }}
+  annotations:
+    "helm.sh/resource-policy": keep
+  {{- end }}
+spec:
+  accessModes:
+    - ReadOnlyMany
+  {{- if .Values.sharedStorage.storageClassName }}
+  storageClassName: {{ .Values.sharedStorage.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.sharedStorage.isaacSim.size | default "50Gi" }}
+{{- end }}
