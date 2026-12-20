@@ -552,14 +552,14 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
     {
       cat: '1. Air-Gap 執行期 · Local-Path PVC 專用',
       image: 'registry.internal:5000/rancher/local-path-provisioner:v0.0.39',
-      source: 'docker.io/rancher/local-path-provisioner:v0.0.39',
+      source: 'docker.io/rancher/local-path-provisioner:v0.0.39（鏡像：fritingo/robot-infra:local-path-provisioner-v0.0.39）',
       when: '僅預設 robot-local-path PVC 模式需要（emptyDir 模式免用）',
       role: '以專屬 PROVISIONER_NAME=robot-infra.io/local-path 監聽 workload=robot-gpu 節點上的 robot-local-path PVC，於 /var/lib/robot-local-path 建立 60Gi 本機 ext4/xfs PV 讓 Podman 映像跨重啟保留（Trivy 0 HIGH/CRITICAL）。'
     },
     {
       cat: '1. Air-Gap 執行期 · Local-Path Helper',
       image: 'registry.internal:5000/library/busybox:1.38-musl',
-      source: 'docker.io/library/busybox:1.38-musl',
+      source: 'docker.io/library/busybox:1.38-musl（鏡像：fritingo/robot-infra:busybox-1.38-musl）',
       when: '僅預設 robot-local-path PVC 模式需要（亦為 SMOKE_COMPOSE_IMAGE 預設映像）',
       role: 'Provisioner 按需於 workload=robot-gpu 節點啟動之短暫 helper-pod，執行 setup (mkdir -m 0755 + chown 1000:1000) 與 teardown (rm -rf)，並兼任 Gate C.3 compose 冒煙測試映像（取代 alpine:3.20）。'
     },
