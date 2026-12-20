@@ -35,6 +35,17 @@ spec:
           port: 3390
         - protocol: TCP
           port: 2223
+    # Allow single-entrypoint RDP X.224 router (infra/rdp-router) to reach tenant XRDP (:3389)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: robot-rdp-gateway
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: rdp-router
+      ports:
+        - protocol: TCP
+          port: 3389
     # Allow internal user CIDRs directly to XRDP (:3389), SSH (:2222), and Selkies WebRTC UDP range
     - from:
         - ipBlock:

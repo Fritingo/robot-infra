@@ -1,0 +1,103 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: robot-rdp-gateway
+  labels:
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: rdp-router
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rdp-router
+  namespace: robot-rdp-gateway
+  labels:
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: rdp-router
+    app.kubernetes.io/name: rdp-router
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rdp-router
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: robot-infra
+        app.kubernetes.io/component: rdp-router
+        app.kubernetes.io/name: rdp-router
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rdp-router
+          image: registry.internal:5000/robot-infra/rdp-router:3.0.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - -listen=:3389
+            - -health=:8081
+            - -routes=/etc/rdp-router/routes.json
+          ports:
+            - name: rdp
+              containerPort: 3389
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            initialDelaySeconds: 2
+            periodSeconds: 15
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "32Mi"
+            limits:
+              cpu: "500m"
+              memory: "128Mi"
+          volumeMounts:
+            - name: routes
+              mountPath: /etc/rdp-router
+              readOnly: true
+      volumes:
+        - name: routes
+          configMap:
+            name: rdp-router-routes
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rdp-router
+  namespace: robot-rdp-gateway
+  labels:
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: rdp-router
+    app.kubernetes.io/name: rdp-router
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: rdp-router
+  ports:
+    - name: rdp
+      port: 3389
+      targetPort: rdp
+      protocol: TCP

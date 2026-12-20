@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rdp-router-routes
+  namespace: robot-rdp-gateway
+  labels:
+    app.kubernetes.io/part-of: robot-infra
+    app.kubernetes.io/component: rdp-router
+    app.kubernetes.io/name: rdp-router
+data:
+  routes.json: "{\n  \"alice\": \"alice.robot-team-a.svc.cluster.local:3389\",\n \
+    \ \"bob\": \"bob.robot-team-a.svc.cluster.local:3389\",\n  \"carol\": \"carol.robot-team-b.svc.cluster.local:3389\"\
+    ,\n  \"dave\": \"dave.robot-team-b.svc.cluster.local:3389\",\n  \"eve\": \"eve.robot-team-c.svc.cluster.local:3389\"\
+    ,\n  \"frank\": \"frank.robot-team-c.svc.cluster.local:3389\",\n  \"grace\": \"\
+    grace.robot-team-d.svc.cluster.local:3389\",\n  \"heidi\": \"heidi.robot-team-d.svc.cluster.local:3389\"\
+    ,\n  \"ivan\": \"ivan.robot-team-e.svc.cluster.local:3389\",\n  \"judy\": \"judy.robot-team-e.svc.cluster.local:3389\"\
+    ,\n  \"robot-team-a/alice\": \"alice.robot-team-a.svc.cluster.local:3389\",\n\
+    \  \"robot-team-a/bob\": \"bob.robot-team-a.svc.cluster.local:3389\",\n  \"robot-team-b/carol\"\
+    : \"carol.robot-team-b.svc.cluster.local:3389\",\n  \"robot-team-b/dave\": \"\
+    dave.robot-team-b.svc.cluster.local:3389\",\n  \"robot-team-c/eve\": \"eve.robot-team-c.svc.cluster.local:3389\"\
+    ,\n  \"robot-team-c/frank\": \"frank.robot-team-c.svc.cluster.local:3389\",\n\
+    \  \"robot-team-d/grace\": \"grace.robot-team-d.svc.cluster.local:3389\",\n  \"\
+    robot-team-d/heidi\": \"heidi.robot-team-d.svc.cluster.local:3389\",\n  \"robot-team-e/ivan\"\
+    : \"ivan.robot-team-e.svc.cluster.local:3389\",\n  \"robot-team-e/judy\": \"judy.robot-team-e.svc.cluster.local:3389\"\
+    \n}\n"

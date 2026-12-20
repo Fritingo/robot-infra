@@ -40,6 +40,21 @@ spec:
           port: {{ $ports.rdpWs | default 3390 }}
         - protocol: TCP
           port: {{ $ports.sshWs | default 2223 }}
+    {{- if ($np.rdpRouter).enabled }}
+    # Allow single-entrypoint RDP X.224 router (infra/rdp-router) to reach tenant XRDP (:3389)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml ($np.rdpRouter.namespaceSelector | default (dict "kubernetes.io/metadata.name" "robot-rdp-gateway")) | nindent 14 }}
+          {{- if $np.rdpRouter.podSelector }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $np.rdpRouter.podSelector | nindent 14 }}
+          {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $ports.xrdp | default 3389 }}
+    {{- end }}
     {{- if $np.ingressClientCidrs }}
     # Allow internal user CIDRs directly to XRDP (:3389), SSH (:2222), and Selkies WebRTC UDP range
     - from:

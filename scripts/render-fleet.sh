@@ -404,4 +404,34 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
 print(f"Rendered {len(teams)} team platforms and {len(tenants)} tenant workspaces into {deploy_dir}")
 for team_name in sorted(teams.keys()):
     print(f"  - 00-{team_name}: 1 platform + {team_counts[team_name]} tenants")
+
+# Also generate the hot-reloaded allowlist ConfigMap for infra/rdp-router when deploying to the default deploy/ dir
+rdp_router_dir = os.path.join(root_dir, "infra", "rdp-router")
+if os.path.isdir(rdp_router_dir) and os.path.abspath(deploy_dir) == os.path.abspath(os.path.join(root_dir, "deploy")):
+    import json as _json
+    routes = {}
+    for t in sorted(tenants, key=lambda x: (x["team"], x["user"])):
+        target = f"{t['user']}.{t['team']}.svc.cluster.local:3389"
+        routes[t["user"].lower()] = target
+        routes[f"{t['team']}/{t['user']}".lower()] = target
+    routes_cm = {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {
+            "name": "rdp-router-routes",
+            "namespace": "robot-rdp-gateway",
+            "labels": {
+                "app.kubernetes.io/part-of": "robot-infra",
+                "app.kubernetes.io/component": "rdp-router",
+                "app.kubernetes.io/name": "rdp-router",
+            },
+        },
+        "data": {
+            "routes.json": _json.dumps(routes, indent=2, sort_keys=True) + "\n",
+        },
+    }
+    routes_out = os.path.join(rdp_router_dir, "routes-configmap.yaml")
+    with open(routes_out, "w", encoding="utf-8") as rf:
+        yaml.safe_dump(routes_cm, rf, sort_keys=False)
+    print(f"Rendered {len(tenants)} tenant routes ({len(routes)} keys) into {routes_out}")
 PYEOF

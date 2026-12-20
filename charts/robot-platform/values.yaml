@@ -6,6 +6,13 @@ networkPolicy:
   ingressControllerNamespaceSelector:
     kubernetes.io/metadata.name: ingress-nginx
   ingressControllerPodSelector: {}
+  # Allow single-entrypoint RDP X.224 multi-tenant router (infra/rdp-router) to reach tenant XRDP (:3389)
+  rdpRouter:
+    enabled: true
+    namespaceSelector:
+      kubernetes.io/metadata.name: robot-rdp-gateway
+    podSelector:
+      app.kubernetes.io/name: rdp-router
   # Internal user networks allowed to reach XRDP (:3389), SSH (:2222), and Selkies WebRTC UDP mux range
   ingressClientCidrs:
     - "10.0.0.0/8"
