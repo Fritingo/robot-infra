@@ -13,7 +13,8 @@
   - `charts/robot-platform/`：每團隊 Namespace 1 份（`NetworkPolicy`、`ResourceQuota`、`LimitRange`、`robot-registries-conf` ConfigMap、共用 ROX PVCs）。
   - `charts/robot-workspace/`：每租戶 1 份（`Deployment`、`Service`、`Ingress`、個人 PVC）。
 - **單一清冊**：
-  - `fleet/teams.yaml`：定義 `defaults.registry.infraImages`、`defaults.storage.{containers,isaacAssets,robotSkills,isaacSim}`、`defaults.network.rdpRouter` 與 **`defaults.resourceQuota`**（各團隊自動繼承，必要時可於個別團隊覆寫）。
+  - `fleet/teams.yaml`：定義 `defaults.registry.infraImages`、`defaults.storage.{containers,isaacAssets,robotSkills,isaacSim}`、`defaults.network.rdpRouter`、`defaults.registry.rolloutOnChange` 與 **`defaults.resourceQuota`**（各團隊自動繼承，必要時可於個別團隊覆寫）。
+  - `fleet/overrides/<user>.yaml`（選填）：單一租戶特例覆寫（如 MIG `gpu.resourceName`、`extraEnv`、`podAnnotations`、`ingress.annotations`、`probes`），自動受 `values.schema.json` 與 `verify-deploy.sh` 驗證。
   - `fleet/tenants.csv`（11 欄，向下相容 10 欄）：
     ```csv
     user,team,gpu_count,cpu_req,cpu_lim,mem_req,mem_lim,nas_gi,udp_port,selkies_mode,containers_gi

@@ -209,18 +209,36 @@ spec:
             - name: blender-mcp
               containerPort: {{ .Values.workspacePorts.blenderMcp | default 9876 }}
               protocol: TCP
+          {{- $probes := .Values.probes | default dict }}
+          {{- $startup := $probes.startup | default dict }}
+          {{- $liveness := $probes.liveness | default dict }}
+          {{- $readiness := $probes.readiness | default dict }}
+          {{- if (default true $startup.enabled) }}
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: selkies
+            initialDelaySeconds: {{ $startup.initialDelaySeconds | default 5 }}
+            periodSeconds: {{ $startup.periodSeconds | default 5 }}
+            timeoutSeconds: {{ $startup.timeoutSeconds | default 3 }}
+            failureThreshold: {{ $startup.failureThreshold | default 24 }}
+          {{- end }}
           livenessProbe:
             httpGet:
               path: /api/health
               port: selkies
-            initialDelaySeconds: 30
-            periodSeconds: 15
+            initialDelaySeconds: {{ $liveness.initialDelaySeconds | default 30 }}
+            periodSeconds: {{ $liveness.periodSeconds | default 15 }}
+            timeoutSeconds: {{ $liveness.timeoutSeconds | default 3 }}
+            failureThreshold: {{ $liveness.failureThreshold | default 3 }}
           readinessProbe:
             httpGet:
               path: /api/health
               port: selkies
-            initialDelaySeconds: 10
-            periodSeconds: 10
+            initialDelaySeconds: {{ $readiness.initialDelaySeconds | default 10 }}
+            periodSeconds: {{ $readiness.periodSeconds | default 10 }}
+            timeoutSeconds: {{ $readiness.timeoutSeconds | default 3 }}
+            failureThreshold: {{ $readiness.failureThreshold | default 3 }}
           resources:
             requests:
               cpu: {{ .Values.resources.requests.cpu | quote }}
@@ -266,6 +284,8 @@ spec:
             - name: runtime-dir
               mountPath: /run/user/1000
             # 8. Shared air-gap registries.conf ConfigMap
+            # Note: subPath mounts do not hot-reload ConfigMap updates; opt into rollout checksum via
+            # defaults.registry.rolloutOnChange=true or render-fleet.sh --rollout-registry-checksum.
             - name: registries-conf
               mountPath: /etc/containers/registries.conf
               subPath: registries.conf

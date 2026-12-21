@@ -29,10 +29,13 @@ jobs:
 
       - name: Shell syntax checks
         run: |
-          bash -n scripts/*.sh scripts/mig-podman scripts/launch-isaac-sim scripts/podman-prune-safe config/99-robotics-env.sh
+          bash -n scripts/*.sh scripts/legacy/*.sh scripts/mig-podman scripts/launch-isaac-sim scripts/podman-prune-safe config/99-robotics-env.sh
 
       - name: Helm lint
         run: helm lint charts/robot-platform charts/robot-workspace
+
+      - name: Helm chart schema & matrix tests
+        run: ./scripts/test-charts.sh
 
       - name: Render drift check (deploy/ must match fleet/)
         run: |

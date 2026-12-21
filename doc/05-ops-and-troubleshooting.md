@@ -9,6 +9,7 @@
 | `./scripts/fleet-ctl.sh render` | 依 `fleet/{teams.yaml,tenants.csv}` 渲染 `deploy/`、`infra/rdp-router/routes-configmap.yaml` 並同步 `infra/` 映像版本 |
 | `./scripts/fleet-ctl.sh verify` | 執行 `helm lint` 與 `scripts/verify-deploy.sh` 靜態安全閘門 |
 | `./scripts/fleet-ctl.sh status` | 彙整 5 個團隊 Namespace 的 Pod Ready、PVC Bound 與 GPU 請求總覽 |
+| `./scripts/fleet-ctl.sh prune` | 比對 `tenants.csv` 列出／清理（加 `--apply`）已移除租戶的孤兒 `Deployment/Service/Ingress`（預設 dry-run，**永不刪除 PVC / Secret**） |
 | `./scripts/fleet-ctl.sh bootstrap-secrets` | 批次補齊遺失的 `<user>-auth` Secret（永不覆蓋既有 Secret） |
 | `./scripts/fleet-ctl.sh export-rdp-profiles` | 依 `tenants.csv` 產出 `<user>.rdp` 與 `<user>.remmina` 設定檔 |
 | `./scripts/fleet-ctl.sh dev-bootstrap` / `dev-teardown` | 單機開發環境建立/清理 `nas-nfs` `hostPath` PVs |
@@ -17,7 +18,7 @@
 
 ## 2. CI 自動化驗證與監控
 
-- **GitHub Actions CI**（`.github/workflows/ci.yml`）：自動執行 `bash -n`、`helm lint`、`render-fleet.sh` diff 檢查、`verify-deploy.sh`（PVC 與 `emptyDir` 雙模式）與 `infra/rdp-router` 的 `go test`。
+- **GitHub Actions CI**（`.github/workflows/ci.yml`）：自動執行 `bash -n`、`helm lint`、`./scripts/test-charts.sh`（13 項正向/負向與 `values.schema.json` 測試）、`render-fleet.sh` diff 檢查、`verify-deploy.sh`（PVC 與 `emptyDir` 雙模式）與 `infra/rdp-router` 的 `go test`。
 - **唯讀監控**（免裝新 Operator）：
   - `monitoring/prometheus-alerts.yaml`：GPU 長期閒置、NAS PVC > 85%、`emptyDir` > 85%、`/var/lib/kubelet` > 80%、OOMKilled 告警。
   - `monitoring/grafana-gpu-fleet.json`：GPU 閒置排行、VRAM、PVC 水位與節點負載分佈。

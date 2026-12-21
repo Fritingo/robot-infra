@@ -204,6 +204,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/storage-type: isaac-assets-rox
   annotations:
+    # Effective for `helm uninstall`; kubectl workflows rely on PV Retain policy and fleet-ctl.sh prune.
     "helm.sh/resource-policy": keep
 spec:
   accessModes:

@@ -1,0 +1,222 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "robot-platform Helm values schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "ingressControllerNamespaceSelector": { "$ref": "#/definitions/labelMap" },
+        "ingressControllerPodSelector": { "$ref": "#/definitions/labelMap" },
+        "rdpRouter": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "namespaceSelector": { "$ref": "#/definitions/labelMap" },
+            "podSelector": { "$ref": "#/definitions/labelMap" }
+          }
+        },
+        "ingressClientCidrs": { "$ref": "#/definitions/cidrList" },
+        "ports": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "selkies": { "$ref": "#/definitions/port" },
+            "rdpWs": { "$ref": "#/definitions/port" },
+            "sshWs": { "$ref": "#/definitions/port" },
+            "xrdp": { "$ref": "#/definitions/port" },
+            "ssh": { "$ref": "#/definitions/port" }
+          }
+        },
+        "udpPortRange": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "from": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "to": { "type": "integer", "minimum": 0, "maximum": 65535 }
+          }
+        },
+        "dnsNamespaceSelector": { "$ref": "#/definitions/labelMap" },
+        "dnsPodSelector": { "$ref": "#/definitions/labelMap" },
+        "dnsCidrs": { "$ref": "#/definitions/cidrList" },
+        "registryEgress": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cidrs": { "$ref": "#/definitions/cidrList" },
+            "namespaceSelector": { "$ref": "#/definitions/labelMap" },
+            "podSelector": { "$ref": "#/definitions/labelMap" },
+            "ports": { "$ref": "#/definitions/portSpecList" }
+          }
+        },
+        "extraEgress": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "cidrs": { "$ref": "#/definitions/cidrList" },
+              "namespaceSelector": { "$ref": "#/definitions/labelMap" },
+              "podSelector": { "$ref": "#/definitions/labelMap" },
+              "ports": { "$ref": "#/definitions/portSpecList" }
+            }
+          }
+        }
+      }
+    },
+    "resourceQuota": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "hard": { "$ref": "#/definitions/quantityMap" },
+        "extraHard": { "$ref": "#/definitions/quantityMap" }
+      }
+    },
+    "limitRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "container": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default": { "$ref": "#/definitions/quantityMap" },
+            "defaultRequest": { "$ref": "#/definitions/quantityMap" },
+            "min": { "$ref": "#/definitions/quantityMap" },
+            "max": { "$ref": "#/definitions/quantityMap" }
+          }
+        },
+        "pvc": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min": { "$ref": "#/definitions/quantityMap" },
+            "max": { "$ref": "#/definitions/quantityMap" }
+          }
+        }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "configMapName": { "type": "string", "minLength": 1 },
+        "host": { "type": "string", "minLength": 1 },
+        "insecure": { "type": "boolean" },
+        "shortNameMode": {
+          "type": "string",
+          "enum": ["enforcing", "permissive", "disabled"]
+        },
+        "mirroredRegistries": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["prefix"],
+                "properties": {
+                  "prefix": { "type": "string", "minLength": 1 },
+                  "subdir": { "type": "string" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "sharedStorage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "storageClassName": { "type": "string" },
+        "keepOnDelete": { "type": "boolean" },
+        "isaacAssets": { "$ref": "#/definitions/sharedPvc" },
+        "robotSkills": { "$ref": "#/definitions/sharedPvc" },
+        "isaacSim": { "$ref": "#/definitions/sharedPvc" }
+      }
+    }
+  },
+  "definitions": {
+    "labelMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "cidrList": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cidr"],
+            "properties": {
+              "cidr": { "type": "string", "minLength": 1 },
+              "except": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "portSpecList": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/definitions/port" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["port"],
+            "properties": {
+              "protocol": { "type": "string", "enum": ["TCP", "UDP", "SCTP"] },
+              "port": { "$ref": "#/definitions/port" },
+              "endPort": { "$ref": "#/definitions/port" }
+            }
+          }
+        ]
+      }
+    },
+    "quantity": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|K|M|G|T|P|E|m|k)?$" },
+        { "type": "number", "minimum": 0 }
+      ]
+    },
+    "quantityMap": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/quantity" }
+    },
+    "sharedPvc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "name": { "type": "string", "minLength": 1 },
+        "size": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei|K|M|G|T|P|E)$"
+        }
+      }
+    }
+  }
+}

@@ -14,6 +14,10 @@ Commands:
   render [args...]              Run scripts/render-fleet.sh (SSOT render -> deploy/, rdp-router, infra/)
   verify [args...]              Run scripts/verify-deploy.sh (helm lint + CI safety & quota gate)
   status [--teams-file PATH]    Show live fleet summary across all team Namespaces via kubectl
+  prune [options]               Find (and optionally delete) orphaned tenant Deployment/Service/Ingress
+      --teams-file PATH         (never deletes PVCs or Secrets; dry-run by default)
+      --tenants-file PATH
+      --apply                   Actually delete orphaned workloads
   bootstrap-secrets [options]   Create missing <user>-auth Secrets (never overwrites existing Secrets)
       --teams-file PATH
       --tenants-file PATH
@@ -106,6 +110,72 @@ PY
     echo "Non-Ready Pods:"
     printf "  - %s\n" "${non_ready[@]}"
   fi
+}
+
+cmd_prune() {
+  local teams="$TEAMS_FILE"
+  local tenants="$TENANTS_FILE"
+  local apply=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --teams-file) teams="$2"; shift 2 ;;
+      --tenants-file) tenants="$2"; shift 2 ;;
+      --apply) apply=1; shift ;;
+      *) echo "ERROR: Unknown option $1" >&2; exit 2 ;;
+    esac
+  done
+  python3 - "$teams" "$tenants" "$apply" <<'PY'
+import csv, io, json, subprocess, sys, yaml
+
+teams_path, tenants_path, apply_flag = sys.argv[1], sys.argv[2], int(sys.argv[3])
+cfg = yaml.safe_load(open(teams_path, encoding="utf-8")) or {}
+team_ns = sorted((cfg.get("teams") or {}).keys())
+
+lines = [l for l in open(tenants_path, encoding="utf-8").read().splitlines() if l.strip() and not l.lstrip().startswith("#")]
+active = set()
+for row in csv.DictReader(io.StringIO("\n".join(lines))):
+    active.add((row["team"].strip(), row["user"].strip()))
+
+orphans = []
+for ns in team_ns:
+    chk = subprocess.run(["kubectl", "get", "ns", ns], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if chk.returncode != 0:
+        continue
+    res = subprocess.run(
+        [
+            "kubectl", "-n", ns, "get", "deployments,services,ingresses",
+            "-l", "app.kubernetes.io/part-of=robot-infra,app.kubernetes.io/component=tenant",
+            "-o", "json",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        print(f"[WARN] Failed querying {ns}: {res.stderr.strip()}", file=sys.stderr)
+        continue
+    items = json.loads(res.stdout).get("items", [])
+    for item in items:
+        kind = item.get("kind", "")
+        name = (item.get("metadata") or {}).get("name", "")
+        user = ((item.get("metadata") or {}).get("labels") or {}).get("app.kubernetes.io/user", "")
+        if user and (ns, user) not in active:
+            orphans.append((ns, kind, name, user))
+
+print("[SAFE] PVCs and Secrets are never deleted by prune.")
+if not orphans:
+    print("No orphaned tenant workloads found.")
+    sys.exit(0)
+
+print(f"Found {len(orphans)} orphaned tenant workload(s):")
+for ns, kind, name, user in orphans:
+    if apply_flag:
+        print(f"  [DELETE] {ns}: {kind}/{name} (removed user={user})")
+        subprocess.check_call(["kubectl", "-n", ns, "delete", kind, name])
+    else:
+        print(f"  [DRY-RUN] would delete {ns}: {kind}/{name} (removed user={user})")
+if not apply_flag:
+    print("Re-run with --apply to delete the orphaned workload(s) above.")
+PY
 }
 
 cmd_bootstrap_secrets() {
@@ -350,6 +420,7 @@ case "$SUB" in
   render) exec "${ROOT_DIR}/scripts/render-fleet.sh" "$@" ;;
   verify) exec "${ROOT_DIR}/scripts/verify-deploy.sh" "$@" ;;
   status) cmd_status "$@" ;;
+  prune) cmd_prune "$@" ;;
   bootstrap-secrets) cmd_bootstrap_secrets "$@" ;;
   export-rdp-profiles) cmd_export_rdp_profiles "$@" ;;
   dev-bootstrap) cmd_dev_bootstrap "$@" ;;

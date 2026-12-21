@@ -13,6 +13,9 @@ defaults:
     host: "registry.internal:5000"
     insecure: true
     shortNameMode: permissive
+    # Opt-in: set true to inject checksum/registries-conf Pod annotation so subPath ConfigMap
+    # updates trigger a controlled rollout (disabled by default to avoid mass restarts).
+    rolloutOnChange: false
     # Single source of truth for companion air-gap images synced into infra/ manifests by render-fleet.sh
     infraImages:
       localPathProvisioner: "rancher/local-path-provisioner:v0.0.39"

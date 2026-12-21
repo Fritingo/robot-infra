@@ -5,15 +5,17 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEAMS_FILE="${ROOT_DIR}/fleet/teams.yaml"
 TENANTS_FILE="${ROOT_DIR}/fleet/tenants.csv"
 DEPLOY_DIR="${ROOT_DIR}/deploy"
+OVERRIDES_DIR="${ROOT_DIR}/fleet/overrides"
 CONTAINERS_MODE=""
+ROLLOUT_REG_CHECKSUM="false"
 
 usage() {
   cat <<EOF
-Usage: $(basename "$0") [--teams-file PATH] [--tenants-file PATH] [--deploy-dir PATH] [--containers-mode pvc|emptyDir]
+Usage: $(basename "$0") [--teams-file PATH] [--tenants-file PATH] [--deploy-dir PATH] [--overrides-dir PATH] [--containers-mode pvc|emptyDir] [--rollout-registry-checksum]
 
 Renders team platform manifests (charts/robot-platform) and single-tenant workspace
-manifests (charts/robot-workspace) from fleet/teams.yaml and fleet/tenants.csv into
-deploy/00-<team>/{00-platform.yaml,10-<user>.yaml}.
+manifests (charts/robot-workspace) from fleet/teams.yaml, fleet/tenants.csv, and optional
+fleet/overrides/<user>.yaml into deploy/00-<team>/{00-platform.yaml,10-<user>.yaml}.
 EOF
 }
 
@@ -30,6 +32,14 @@ while [[ $# -gt 0 ]]; do
     --deploy-dir)
       DEPLOY_DIR="$2"
       shift 2
+      ;;
+    --overrides-dir)
+      OVERRIDES_DIR="$2"
+      shift 2
+      ;;
+    --rollout-registry-checksum)
+      ROLLOUT_REG_CHECKSUM="true"
+      shift
       ;;
     --containers-mode)
       CONTAINERS_MODE="$2"
@@ -58,9 +68,10 @@ for cmd in helm python3; do
   fi
 done
 
-python3 - "${ROOT_DIR}" "${TEAMS_FILE}" "${TENANTS_FILE}" "${DEPLOY_DIR}" "${CONTAINERS_MODE}" <<'PYEOF'
+python3 - "${ROOT_DIR}" "${TEAMS_FILE}" "${TENANTS_FILE}" "${DEPLOY_DIR}" "${CONTAINERS_MODE}" "${OVERRIDES_DIR}" "${ROLLOUT_REG_CHECKSUM}" <<'PYEOF'
 import copy
 import csv
+import hashlib
 import io
 import os
 import re
@@ -70,7 +81,8 @@ import sys
 import tempfile
 import yaml
 
-root_dir, teams_file, tenants_file, deploy_dir, containers_mode_override = sys.argv[1:6]
+root_dir, teams_file, tenants_file, deploy_dir, containers_mode_override, overrides_dir, rollout_reg_checksum_flag = sys.argv[1:8]
+force_rollout_reg_checksum = rollout_reg_checksum_flag.lower() == "true"
 platform_chart = os.path.join(root_dir, "charts", "robot-platform")
 workspace_chart = os.path.join(root_dir, "charts", "robot-workspace")
 
@@ -264,6 +276,34 @@ for entry in os.listdir(deploy_dir):
     if entry.startswith("00-") and os.path.isdir(full):
         shutil.rmtree(full)
 
+def strip_none(obj):
+    if isinstance(obj, dict):
+        return {k: strip_none(v) for k, v in obj.items() if v is not None}
+    if isinstance(obj, list):
+        return [strip_none(x) for x in obj]
+    return obj
+
+
+def load_user_override(user):
+    if not overrides_dir or not os.path.isdir(overrides_dir):
+        return {}
+    for ext in (".yaml", ".yml"):
+        cand = os.path.join(overrides_dir, f"{user}{ext}")
+        if os.path.isfile(cand):
+            with open(cand, "r", encoding="utf-8") as of:
+                data = yaml.safe_load(of) or {}
+            if not isinstance(data, dict):
+                print(f"ERROR: Override file {cand} must contain a YAML mapping", file=sys.stderr)
+                sys.exit(1)
+            ov_user = (data.get("tenant") or {}).get("user")
+            if ov_user is not None and ov_user != user:
+                print(f"ERROR: Override file {cand} cannot change tenant.user ('{ov_user}' != '{user}')", file=sys.stderr)
+                sys.exit(1)
+            return data
+    return {}
+
+
+team_registry_checksums = {}
 with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
     # 1. Render per-team platform manifests
     for team_name in sorted(teams.keys()):
@@ -273,55 +313,49 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
         ing = team_merged.get("ingress") or {}
         stor = team_merged.get("storage") or {}
 
-        platform_values = {
-            "networkPolicy": {
-                "enabled": net.get("enabled", True),
-                "ingressControllerNamespaceSelector": ing.get(
-                    "controllerNamespaceSelector",
-                    {"kubernetes.io/metadata.name": "ingress-nginx"},
-                ),
-                "ingressControllerPodSelector": ing.get("controllerPodSelector", {}),
-                "ingressClientCidrs": net.get("ingressClientCidrs", ["10.0.0.0/8"]),
-                "udpPortRange": net.get("udpPortRange", {"enabled": True, "from": 59001, "to": 59100}),
-                "dnsNamespaceSelector": net.get(
-                    "dnsNamespaceSelector",
-                    {"kubernetes.io/metadata.name": "kube-system"},
-                ),
-                "dnsPodSelector": net.get("dnsPodSelector", {"k8s-app": "kube-dns"}),
-                "dnsCidrs": net.get("dnsCidrs", []),
-                "registryEgress": {
-                    "cidrs": reg.get("cidrs", []),
-                    "namespaceSelector": reg.get("namespaceSelector", {}),
-                    "podSelector": reg.get("podSelector", {}),
-                    "ports": reg.get("ports", [{"protocol": "TCP", "port": 5000}]),
-                },
-                "rdpRouter": net.get(
-                    "rdpRouter",
-                    {
-                        "enabled": True,
-                        "namespaceSelector": {"kubernetes.io/metadata.name": "robot-rdp-gateway"},
-                        "podSelector": {"app.kubernetes.io/name": "rdp-router"},
-                    },
-                ),
-                "extraEgress": net.get("extraEgress", []),
+        np_vals = {
+            "enabled": net.get("enabled"),
+            "ingressControllerNamespaceSelector": ing.get("controllerNamespaceSelector"),
+            "ingressControllerPodSelector": ing.get("controllerPodSelector"),
+            "ingressClientCidrs": net.get("ingressClientCidrs"),
+            "ports": net.get("ports"),
+            "udpPortRange": net.get("udpPortRange"),
+            "dnsNamespaceSelector": net.get("dnsNamespaceSelector"),
+            "dnsPodSelector": net.get("dnsPodSelector"),
+            "dnsCidrs": net.get("dnsCidrs"),
+            "registryEgress": {
+                "cidrs": reg.get("cidrs"),
+                "namespaceSelector": reg.get("namespaceSelector"),
+                "podSelector": reg.get("podSelector"),
+                "ports": reg.get("ports"),
             },
-            "resourceQuota": team_merged.get("resourceQuota", {"enabled": True}),
-            "limitRange": team_merged.get("limitRange", {"enabled": True}),
-            "registry": {
-                "configMapName": reg.get("configMapName", "robot-registries-conf"),
-                "host": reg.get("host", "registry.internal:5000"),
-                "insecure": reg.get("insecure", True),
-                "shortNameMode": reg.get("shortNameMode", "permissive"),
-                "mirroredRegistries": reg.get("mirroredRegistries", []),
-            },
-            "sharedStorage": {
-                "storageClassName": stor.get("nasStorageClass", "nas-nfs"),
-                "keepOnDelete": stor.get("keepOnDelete", True),
-                "isaacAssets": stor.get("isaacAssets", {"enabled": True, "name": "isaac-assets-rox", "size": "100Gi"}),
-                "robotSkills": stor.get("robotSkills", {"enabled": True, "name": "robot-skills-rox", "size": "10Gi"}),
-                "isaacSim": stor.get("isaacSim", {"enabled": False, "name": "isaac-sim-rox", "size": "50Gi"}),
-            },
+            "rdpRouter": net.get("rdpRouter"),
+            "extraEgress": net.get("extraEgress"),
         }
+        reg_vals = {
+            "configMapName": reg.get("configMapName"),
+            "host": reg.get("host"),
+            "insecure": reg.get("insecure"),
+            "shortNameMode": reg.get("shortNameMode"),
+            "mirroredRegistries": reg.get("mirroredRegistries"),
+        }
+        shared_stor_vals = {
+            "storageClassName": stor.get("nasStorageClass"),
+            "keepOnDelete": stor.get("keepOnDelete"),
+            "isaacAssets": stor.get("isaacAssets"),
+            "robotSkills": stor.get("robotSkills"),
+            "isaacSim": stor.get("isaacSim"),
+        }
+
+        platform_values = strip_none({
+            "networkPolicy": np_vals,
+            "resourceQuota": team_merged.get("resourceQuota"),
+            "limitRange": team_merged.get("limitRange"),
+            "registry": reg_vals,
+            "sharedStorage": shared_stor_vals,
+        })
+        if isinstance(team_merged.get("platformValues"), dict):
+            platform_values = deep_merge(platform_values, team_merged["platformValues"])
 
         team_dir = os.path.join(deploy_dir, f"00-{team_name}")
         os.makedirs(team_dir, exist_ok=True)
@@ -330,16 +364,23 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
         with open(out_path, "w", encoding="utf-8") as f:
             f.write(rendered)
 
+        # Compute SHA256 of rendered registries.conf for optional subPath rollout checksum
+        for doc in yaml.safe_load_all(rendered):
+            if isinstance(doc, dict) and doc.get("kind") == "ConfigMap":
+                rc = (doc.get("data") or {}).get("registries.conf")
+                if rc:
+                    team_registry_checksums[team_name] = hashlib.sha256(rc.encode("utf-8")).hexdigest()
+                    break
+
     # 2. Render per-tenant workspace manifests
+    overrides_applied = 0
     for t in tenants:
         team_name = t["team"]
         user = t["user"]
         team_merged = deep_merge(defaults, teams[team_name] or {})
-        img = team_merged.get("image") or {}
         reg = team_merged.get("registry") or {}
         ing = team_merged.get("ingress") or {}
         stor = team_merged.get("storage") or {}
-        sched = team_merged.get("scheduling") or {}
         selk = team_merged.get("selkies") or {}
         auth = team_merged.get("auth") or {}
 
@@ -354,7 +395,16 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
             stor_containers["size"] = f"{t['containers_gi']}Gi"
             stor_ephemeral["containersSizeLimit"] = f"{t['containers_gi']}Gi"
 
-        workspace_values = {
+        selk_vals = copy.deepcopy(selk)
+        selk_vals["mode"] = t["selkies_mode"]
+        selk_vals["enableHttps"] = False
+        selk_vals["udpMuxPort"] = t["udp_port"]
+
+        gpu_vals = copy.deepcopy(team_merged.get("gpu") or {})
+        gpu_vals["enabled"] = t["gpu_count"] > 0
+        gpu_vals["count"] = t["gpu_count"]
+
+        workspace_values = strip_none({
             "tenant": {
                 "user": user,
                 "timezone": "UTC",
@@ -365,26 +415,13 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
                     "passwordKey": "password",
                 },
             },
-            "image": {
-                "repository": img.get("repository", "registry.internal:5000/robot-infra/workspace"),
-                "tag": str(img.get("tag", "3.0.0")),
-                "pullPolicy": img.get("pullPolicy", "IfNotPresent"),
-            },
-            "selkies": {
-                "port": int(selk.get("port", 8080)),
-                "mode": t["selkies_mode"],
-                "encoder": selk.get("encoder", "h264enc,h265enc,vp9enc,av1enc,jpeg"),
-                "enableHttps": False,
-                "enableBasicAuth": bool(selk.get("enableBasicAuth", True)),
-                "framerate": int(selk.get("framerate", 30)),
-                "videoBitrate": int(selk.get("videoBitrate", 4000)),
-                "udpMuxPort": t["udp_port"],
-            },
-            "gpu": {
-                "enabled": t["gpu_count"] > 0,
-                "resourceName": "nvidia.com/gpu",
-                "count": t["gpu_count"],
-            },
+            "image": team_merged.get("image"),
+            "selkies": selk_vals,
+            "xrdp": team_merged.get("xrdp"),
+            "ssh": team_merged.get("ssh"),
+            "podman": team_merged.get("podman"),
+            "workspacePorts": team_merged.get("workspacePorts"),
+            "gpu": gpu_vals,
             "resources": {
                 "requests": {
                     "cpu": t["cpu_req"],
@@ -395,39 +432,49 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
                     "memory": t["mem_lim"],
                 },
             },
-            "scheduling": sched,
+            "probes": team_merged.get("probes"),
+            "scheduling": team_merged.get("scheduling"),
+            "podSecurityContext": team_merged.get("podSecurityContext"),
+            "containerSecurityContext": team_merged.get("containerSecurityContext"),
             "storage": {
                 "home": {
                     "enabled": True,
-                    "storageClassName": stor.get("nasStorageClass", "nas-nfs"),
+                    "storageClassName": stor.get("nasStorageClass"),
                     "accessMode": "ReadWriteOnce",
                     "size": f"{t['nas_gi']}Gi",
-                    "keepOnDelete": stor.get("keepOnDelete", True),
+                    "keepOnDelete": stor.get("keepOnDelete"),
                 },
-                "containers": {
-                    "type": stor_containers.get("type", "pvc"),
-                    "existingClaim": stor_containers.get("existingClaim", ""),
-                    "storageClassName": stor_containers.get("storageClassName", "robot-local-path"),
-                    "accessMode": stor_containers.get("accessMode", "ReadWriteOnce"),
-                    "size": stor_containers.get("size", "60Gi"),
-                    "keepOnDelete": stor_containers.get("keepOnDelete", True),
-                },
+                "containers": stor_containers,
                 "sharedRox": {
-                    "isaacAssetsClaimName": (stor.get("isaacAssets") or {}).get("name", "isaac-assets-rox"),
-                    "robotSkillsClaimName": (stor.get("robotSkills") or {}).get("name", "robot-skills-rox"),
+                    "isaacAssetsClaimName": (stor.get("isaacAssets") or {}).get("name"),
+                    "robotSkillsClaimName": (stor.get("robotSkills") or {}).get("name"),
                     "isaacSimEnabled": bool((stor.get("isaacSim") or {}).get("enabled", False)),
-                    "isaacSimClaimName": (stor.get("isaacSim") or {}).get("name", "isaac-sim-rox"),
+                    "isaacSimClaimName": (stor.get("isaacSim") or {}).get("name"),
                 },
-                "registriesConfigMapName": reg.get("configMapName", "robot-registries-conf"),
+                "registriesConfigMapName": reg.get("configMapName"),
                 "ephemeral": stor_ephemeral,
             },
             "ingress": {
-                "enabled": ing.get("enabled", True),
-                "className": ing.get("className", "nginx"),
-                "baseDomain": ing.get("baseDomain", "robot.internal"),
-                "proxyBodySize": ing.get("proxyBodySize", "4g"),
+                "enabled": ing.get("enabled"),
+                "className": ing.get("className"),
+                "baseDomain": ing.get("baseDomain"),
+                "proxyBodySize": ing.get("proxyBodySize"),
+                "annotations": ing.get("annotations"),
             },
-        }
+            "podAnnotations": team_merged.get("podAnnotations"),
+            "extraEnv": team_merged.get("extraEnv"),
+        })
+
+        if isinstance(team_merged.get("workspaceValues"), dict):
+            workspace_values = deep_merge(workspace_values, team_merged["workspaceValues"])
+
+        if (force_rollout_reg_checksum or bool(reg.get("rolloutOnChange", False))) and team_name in team_registry_checksums:
+            workspace_values.setdefault("podAnnotations", {})["checksum/registries-conf"] = team_registry_checksums[team_name]
+
+        user_override = load_user_override(user)
+        if user_override:
+            workspace_values = deep_merge(workspace_values, user_override)
+            overrides_applied += 1
 
         team_dir = os.path.join(deploy_dir, f"00-{team_name}")
         out_path = os.path.join(team_dir, f"10-{user}.yaml")
@@ -435,7 +482,7 @@ with tempfile.TemporaryDirectory(prefix="robot-fleet-render-") as tmpdir:
         with open(out_path, "w", encoding="utf-8") as f:
             f.write(rendered)
 
-print(f"Rendered {len(teams)} team platforms and {len(tenants)} tenant workspaces into {deploy_dir}")
+print(f"Rendered {len(teams)} team platforms and {len(tenants)} tenant workspaces into {deploy_dir} (overrides applied: {overrides_applied})")
 for team_name in sorted(teams.keys()):
     print(f"  - 00-{team_name}: 1 platform + {team_counts[team_name]} tenants")
 

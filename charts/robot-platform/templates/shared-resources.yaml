@@ -50,6 +50,7 @@ metadata:
     app.kubernetes.io/storage-type: isaac-assets-rox
   {{- if .Values.sharedStorage.keepOnDelete }}
   annotations:
+    # Effective for `helm uninstall`; kubectl workflows rely on PV Retain policy and fleet-ctl.sh prune.
     "helm.sh/resource-policy": keep
   {{- end }}
 spec:
