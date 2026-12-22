@@ -167,7 +167,7 @@ docker run --rm -v "$(pwd)/monitoring:/monitoring:ro" --entrypoint promtool \
 - **GPU 閒置與利用率（Row 1）**：24h GPU 閒置排行榜（101）、閒置租戶數（102）、利用率趨勢（103）。
 - **VRAM（Row 2）**：各租戶 VRAM 用量 `FB_USED`（201）與使用率百分比（202）。
 - **儲存水位（Row 3）**：`*-home` 與 `*-containers` PVC 使用率（301）、GPU 節點 `/` + `/var/lib/kubelet` + `/var/lib/robot-local-path` 磁碟使用率（302）、`emptyDir` 使用率（303）。
-- **節點分佈與健康（Row 4）**：各 GPU 節點租戶分佈（401）、團隊 Namespace 分佈（402）、`OOMKilled` 列表（403）。
+- **節點分佈與健康（Row 4）**：各 GPU 節點租戶分佈（401）、團隊 Namespace 分佈（402）、`OOMKilled` 列表（403）、`Tenant Pod Restarts (1h)`（404）。
 
 ---
 
@@ -180,7 +180,7 @@ docker run --rm -v "$(pwd)/monitoring:/monitoring:ro" --entrypoint promtool \
 | `RobotTenantContainersPvcUsageHigh` | `warning` | `*-containers` PVC 使用率 `> 85%` 持續 `15m` | 執行 `kubectl -n <ns> exec deploy/<user> -- podman-prune-safe` 清理未使用映像與層；若長期不足，調高 `containers_gi`。 |
 | `RobotTenantEmptyDirUsageHigh` | `warning` | `container_fs_usage_bytes` / 限額 `> 85%` 持續 `10m` | 檢查 `/home/dev/.cache` 與 `/tmp`（預設 PVC 模式 fallback 為 `18Gi`；若用 `--containers-mode emptyDir`，需將規則中的 fallback 調為 `78Gi`）。 |
 | `RobotGpuNodeKubeletDiskUsageHigh` | `critical` | GPU 節點 `/`、`/var/lib/kubelet`、`/var/lib/robot-local-path` `> 80%` 持續 `10m` | 先查 `du -sh /var/lib/robot-local-path/*`，要求高用量租戶執行 `podman-prune-safe` 避免觸發 DiskPressure eviction。<br>**提醒**：本規則透過 `node_uname_info.nodename` 對應 `kube_node_labels` 的 `node`，若 OS hostname 與 K8s node name（或 FQDN）不一致，將不會匹配。 |
-| `RobotTenantPodOOMKilled` | `critical` | `last_terminated_reason{reason="OOMKilled"} > 0` 持續 `1m` | 檢查 `kubectl -n <ns> describe pod <pod>`、`/dev/shm`（4Gi）與 `/run/user/1000`（1Gi），必要時調高 `fleet/tenants.csv` 的 `mem_lim`。<br>**提醒**：`last_terminated_reason` 在單次 OOMKilled 後會**常駐觸發**，直到該容器因其他原因終止或 Pod 重建為止。 |
+| `RobotTenantPodOOMKilled` | `critical` | `last_terminated_reason{reason="OOMKilled"} > 0` 且過去 **15 分鐘內 `restarts_total` 有增加**（避免歷史 OOM 永久誤報），持續 `1m` | 檢查 `kubectl -n <ns> describe pod <pod>`、Grafana Panel 404（`Tenant Pod Restarts (1h)`）、`/dev/shm`（4Gi）與 `/run/user/1000`（1Gi），必要時調高 `fleet/tenants.csv` 的 `mem_lim`。 |
 
 ---
 

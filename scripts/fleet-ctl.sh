@@ -18,6 +18,10 @@ Commands:
       --teams-file PATH         (never deletes PVCs or Secrets; dry-run by default)
       --tenants-file PATH
       --apply                   Actually delete orphaned workloads
+  reset-local-pvc [options]     Failover helper: delete ONLY <user>-containers local PVC & restart Pod
+      --user NAME               Tenant username (required)
+      --team NS                 Team namespace (required)
+      --apply                   Actually delete local PVC & restart Deployment (never touches NAS <user>-home)
   bootstrap-secrets [options]   Create missing <user>-auth Secrets (never overwrites existing Secrets)
       --teams-file PATH
       --tenants-file PATH
@@ -176,6 +180,47 @@ for ns, kind, name, user in orphans:
 if not apply_flag:
     print("Re-run with --apply to delete the orphaned workload(s) above.")
 PY
+}
+
+cmd_reset_local_pvc() {
+  local user=""
+  local team=""
+  local apply=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --user) user="$2"; shift 2 ;;
+      --team) team="$2"; shift 2 ;;
+      --apply) apply=1; shift ;;
+      *) echo "ERROR: Unknown option $1" >&2; exit 2 ;;
+    esac
+  done
+  if [[ -z "$user" || -z "$team" ]]; then
+    echo "ERROR: --user and --team are required for reset-local-pvc" >&2
+    exit 2
+  fi
+  local pvc="${user}-containers"
+  echo "[SAFE] Personal NAS PVC ${team}/${user}-home and Secret ${team}/${user}-auth are NEVER touched."
+  local sc
+  if ! sc="$(kubectl -n "$team" get pvc "$pvc" -o jsonpath='{.spec.storageClassName}' 2>/dev/null)"; then
+    echo "ERROR: PVC ${team}/${pvc} not found." >&2
+    exit 1
+  fi
+  if [[ "${sc,,}" == *nfs* ]]; then
+    echo "ERROR: Refusing to delete ${team}/${pvc} because storageClassName '${sc}' contains 'nfs'." >&2
+    exit 1
+  fi
+  if [[ "$apply" -eq 0 ]]; then
+    echo "[DRY-RUN] would delete local PVC ${team}/${pvc} (storageClass=${sc})"
+    echo "[DRY-RUN] would re-apply deploy/00-${team}/10-${user}.yaml (if present) and restart deploy/${user}"
+    echo "Re-run with --apply to execute failover."
+    return 0
+  fi
+  kubectl -n "$team" delete pvc "$pvc" --wait=false
+  if [[ -f "${ROOT_DIR}/deploy/00-${team}/10-${user}.yaml" ]]; then
+    kubectl apply -f "${ROOT_DIR}/deploy/00-${team}/10-${user}.yaml"
+  fi
+  kubectl -n "$team" rollout restart "deploy/${user}"
+  echo "[DONE] Triggered local containers PVC reset and failover for ${team}/${user}."
 }
 
 cmd_bootstrap_secrets() {
@@ -421,6 +466,7 @@ case "$SUB" in
   verify) exec "${ROOT_DIR}/scripts/verify-deploy.sh" "$@" ;;
   status) cmd_status "$@" ;;
   prune) cmd_prune "$@" ;;
+  reset-local-pvc) cmd_reset_local_pvc "$@" ;;
   bootstrap-secrets) cmd_bootstrap_secrets "$@" ;;
   export-rdp-profiles) cmd_export_rdp_profiles "$@" ;;
   dev-bootstrap) cmd_dev_bootstrap "$@" ;;

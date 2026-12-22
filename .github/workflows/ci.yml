@@ -54,6 +54,15 @@ jobs:
         working-directory: infra/rdp-router
         run: go test -v ./...
 
+      - name: Validate Prometheus alerts (promtool)
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/monitoring:/monitoring:ro" \
+            prom/prometheus:latest check rules /monitoring/prometheus-alerts.yaml
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/monitoring:/monitoring:ro" \
+            prom/prometheus:latest test rules /monitoring/prometheus-alerts-test.yaml
+
       - name: Validate YAML and JSON assets
         run: |
           python3 - <<'PY'
@@ -64,6 +73,7 @@ jobs:
               "infra/rdp-router/rdp-router.yaml",
               "infra/rdp-router/routes-configmap.yaml",
               "monitoring/prometheus-alerts.yaml",
+              "monitoring/prometheus-alerts-test.yaml",
           ):
               with open(p, "r", encoding="utf-8") as f:
                   docs = list(yaml.safe_load_all(f))

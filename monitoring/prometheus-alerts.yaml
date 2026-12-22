@@ -157,7 +157,12 @@ groups:
     rules:
       - alert: RobotTenantPodOOMKilled
         expr: |
-          kube_pod_container_status_last_terminated_reason{namespace=~"robot-team-.*", reason="OOMKilled"} > 0
+          (
+            kube_pod_container_status_last_terminated_reason{namespace=~"robot-team-.*", reason="OOMKilled"} > 0
+          )
+          and on (namespace, pod, container) (
+            increase(kube_pod_container_status_restarts_total{namespace=~"robot-team-.*"}[15m]) > 0
+          )
         for: 1m
         labels:
           severity: critical

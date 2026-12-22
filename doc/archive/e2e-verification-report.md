@@ -13,7 +13,7 @@
 
 ## 1. Executive Summary
 
-Every stage of the robotics development pipeline was executed **end-to-end inside the live `fritingo/robot-infra:minimal` GPU container** using a **Single Source of Truth (SSOT)** architecture ([robot_spec.yaml](../examples/e2e_custom_arm/spec/robot_spec.yaml) + [scenario_targets.yaml](../examples/e2e_custom_arm/spec/scenario_targets.yaml)):
+Every stage of the robotics development pipeline was executed **end-to-end inside the live `fritingo/robot-infra:minimal` GPU container** using a **Single Source of Truth (SSOT)** architecture ([robot_spec.yaml](..../examples/e2e_custom_arm/spec/robot_spec.yaml) + [scenario_targets.yaml](..../examples/e2e_custom_arm/spec/scenario_targets.yaml)):
 
 1. **Infrastructure & Multi-Tenant Hardening (L0–L2):** `verify-helm-scope.sh` passed all 13 profiles/manifests (0 cluster-scoped resources). Inside the live GPU container, `env_preflight.py`, `smoke-test-tenant.sh`, and `bridge_verification.sh` passed with Podman `4.9.3`, FastDDS `127.0.0.1` UDPv4-only (`SUBNET`), `SELKIES_ENABLE_INTERPOSERS=false`, `blender_mcp.pth`, and `/opt/isaac-sim` read-only mount.
 2. **Continuous 6-DOF Textured Arm in Blender 4.5 (L2):** Built an 8-link / 6-DOF articulated arm (`base_link` → `link_1..6` → `ee_link`) from scratch with overlapping clevis-fork & rotary-drum joints, `COL_Visual`, `COL_Collision` proxies, and 5× 1024×1024 locally baked PBR PNG textures. Passed `blender_mcp_client.py scene-audit` (`"detached_links": [], "ok": true`), `validate_isaac_ros.py --strict` (0 errors, 0 warnings), `check_urdf`, and `colcon build`.
@@ -42,9 +42,9 @@ Every stage of the robotics development pipeline was executed **end-to-end insid
 
 ## 4. Custom 6-DOF Textured Arm & Blender 4.5 QA Record
 
-- **SSOT Specs:** [robot_spec.yaml](../examples/e2e_custom_arm/spec/robot_spec.yaml) · [scenario_targets.yaml](../examples/e2e_custom_arm/spec/scenario_targets.yaml)
-- **Builder:** [build_custom_6dof_arm.py](../examples/e2e_custom_arm/scripts/build_custom_6dof_arm.py)
-- **URDF:** [custom_arm.urdf](../examples/e2e_custom_arm/ros2_ws/src/custom_arm_moveit_config/urdf/custom_arm.urdf)
+- **SSOT Specs:** [robot_spec.yaml](..../examples/e2e_custom_arm/spec/robot_spec.yaml) · [scenario_targets.yaml](..../examples/e2e_custom_arm/spec/scenario_targets.yaml)
+- **Builder:** [build_custom_6dof_arm.py](..../examples/e2e_custom_arm/scripts/build_custom_6dof_arm.py)
+- **URDF:** [custom_arm.urdf](..../examples/e2e_custom_arm/ros2_ws/src/custom_arm_moveit_config/urdf/custom_arm.urdf)
 - **Blender QA Verdict:** **`SHIP`** (`detached_links: []`, `non_unit_scale: []`, auto-framed 35 mm hero camera).
 
 | Hero Visual (`COL_Visual`) | Clevis Joint & PBR Closeup | Collision Proxies (`COL_Collision`) |
