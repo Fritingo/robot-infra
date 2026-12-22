@@ -282,30 +282,31 @@ window.HANDBOOK_DATA = {
         '**第 2 層（WebSockets 備援）**：`selkies_mode=websockets` 預設納入 `jpeg` 軟體編碼回退（不依賴 WebCodecs），免開 UDP 防火牆。',
         '**第 3 層（XRDP + SSH 保底）**：原生 XRDP（`rdp-router :3389` / `/rdp`）使用啟動動態 `0600` TLS key；OpenSSH（`:2222` / `/ssh`）支援 VS Code Remote。'
       ],
-      snippetTitle: 'fleet/tenants.csv 切換 WebRTC 與 WebSockets 模式',
-      snippet: `# WebRTC 模式（指定唯一 udp_port 59001..59100）
-alice,robot-team-a,1,2,8,8Gi,24Gi,40,59001,webrtc
+      snippetTitle: 'fleet/tenants.csv（11 欄）切換 WebRTC / WebSockets 與單人容器空間',
+      snippet: `# 欄位：user,team,gpu_count,cpu_req,cpu_lim,mem_req,mem_lim,nas_gi,udp_port,selkies_mode,containers_gi
+# WebRTC 模式（指定唯一 udp_port 59001..59100，containers_gi 留空繼承預設 60Gi）
+alice,robot-team-a,1,2,8,8Gi,24Gi,40,59001,webrtc,60
 
-# WebSockets 模式（udp_port=0，免 hostPort，內建 jpeg 保底編碼）
-bob,robot-team-a,1,2,8,8Gi,24Gi,40,0,websockets`
+# WebSockets 模式（udp_port=0，免 hostPort，內建 jpeg 保底編碼；eve 可個別調大容器空間至 80Gi）
+bob,robot-team-a,1,2,8,8Gi,24Gi,40,0,websockets,60
+eve,robot-team-c,1,2,8,8Gi,24Gi,60,59003,webrtc,80`
     },
     {
       id: 'rdp-router-gateway',
-      tag: 'SINGLE-ENTRYPOINT RDP · X.224 ROUTING · ZERO WEBSOCAT · SCRATCH GO',
-      title: '單一入口多租戶 RDP X.224 路由 Proxy（`infra/rdp-router`）',
-      summary: '讓 100 位開發者共享 `ingress-nginx` 上唯一 1 個 TCP `:3389` 入口，使用原生 Remmina / `xfreerdp3` / Windows `mstsc` 直連，免安裝 `websocat` 且零 HTTPS、零 RBAC、Trivy `0/0` CVE。',
+      tag: 'SINGLE-ENTRYPOINT RDP HA · X.224 ROUTING · ZERO WEBSOCAT · SCRATCH GO',
+      title: '單一入口多租戶 RDP X.224 高可用路由 Proxy（`infra/rdp-router`）',
+      summary: '讓 100 位開發者共享 `ingress-nginx` 上唯一 1 個 TCP `:3389` 入口，預設高可用（`replicas: 2` + `topologySpreadConstraints` + `PodDisruptionBudget`），使用原生 Remmina / `xfreerdp3` / Windows `mstsc` 直連，免 `websocat` 且零 RBAC、Trivy `0/0` CVE。',
       bullets: [
         '**X.224 首包解析與安全重寫**：解析 TPKT + X.224 Connection Request 中的 `Load balance info`、`Cookie: msts=`、`mstshash=` 或 `tsv://` Token，核對白名單後剝除路由 Cookie 並完整保留 `RDP_NEG_REQ`。',
-        '**自動熱重載白名單**：`scripts/render-fleet.sh` 依 `fleet/tenants.csv` 自動產出 `infra/rdp-router/routes-configmap.yaml`（同時提供 `<user>` 與 `<team>/<user>` 兩種路由鍵），熱更新免重啟 Proxy。',
+        '**自動熱重載與一鍵匯出設定檔**：`./scripts/fleet-ctl.sh render` 自動同步 `routes-configmap.yaml`（熱重載免重啟）；`./scripts/fleet-ctl.sh export-rdp-profiles` 一鍵批次產出雙擊即用的 `<user>.rdp` 與 `<user>.remmina`。',
         '**極小攻擊面與嚴格 NetworkPolicy**：基於 `scratch` + 靜態 Go（UID `65532`、唯讀根檔案系統、0 RBAC）；租戶 `NetworkPolicy` 僅放行 `robot-rdp-gateway/rdp-router` → `:3389`。'
       ],
-      snippetTitle: '原生 RDP 客戶端連線（免 websocat，共享單一 :3389）',
-      snippet: `# FreeRDP (xfreerdp3)：透過 Load balance info 指定目標租戶
-xfreerdp3 /v:rdp.robot.internal /u:dev /p:changeme /load-balance-info:alice /cert:ignore
+      snippetTitle: '產出雙擊 RDP 設定檔與原生連線（免 websocat，共享單一 :3389）',
+      snippet: `# 1. 批次匯出全艦隊 .rdp / .remmina 設定檔供發放給租戶（輸出於 repo 外）
+./scripts/fleet-ctl.sh export-rdp-profiles --host rdp.robot.internal --out-dir /tmp/robot-rdp-profiles
 
-# Remmina GUI 設定：
-#   Server: rdp.robot.internal  |  User: dev
-#   Advanced → Load balance info: alice  (或 robot-team-a/alice)`
+# 2. FreeRDP (xfreerdp3) 直接連線（帳號固定 dev）
+xfreerdp3 /v:rdp.robot.internal /u:dev /p:changeme /load-balance-info:alice /cert:ignore`
     },
     {
       id: 'podman-b3-migrate',
@@ -347,23 +348,25 @@ docker run --rm --network host ubuntu:24.04 env | grep -E 'RMW_IMPLEMENTATION|FA
     },
     {
       id: 'fleet-pipeline',
-      tag: 'DUAL ZERO-LOOP CHARTS · FOLDER KUBECTL APPLY PIPELINE',
-      title: '無 ArgoCD 資料夾式 Pipeline：雙零迴圈 Chart + `fleet/tenants.csv`',
-      summary: '徹底移除單一 Chart 複雜的 `users` 多層 `range` 迴圈，拆分為團隊層 `robot-platform` 與單租戶層 `robot-workspace`，透過 `render-fleet.sh` 離線編譯為靜態 YAML 目錄與 `rdp-router` 路由表供既有 Pipeline 套用。',
+      tag: 'UNIFIED FLEET-CTL CLI · VALUES SCHEMA · PER-USER OVERRIDES · CI',
+      title: '統一維運 `fleet-ctl.sh`、個別特例覆寫與 13 項 Chart Schema 測試',
+      summary: '拆分為團隊層 `robot-platform` 與單租戶層 `robot-workspace`（兩者皆具 `values.schema.json` 嚴格驗證），以統一 Day-2 CLI `scripts/fleet-ctl.sh` 驅動離線渲染、批次憑證初始化、孤兒清理、故障搬遷與 GitHub Actions CI。',
       bullets: [
-        '**單一真實來源**：團隊共用設定集中於 `fleet/teams.yaml`，100 人明細僅需維護 100 列 `fleet/tenants.csv`。',
-        '**無明文密碼入庫**：`render-fleet.sh` 預設引用每租戶既有 Secret（`<user>-auth`），Git `deploy/` 目錄零明文憑證。',
-        '**自動化 CI 閘門**：`scripts/verify-deploy.sh` 強制攔截 Cluster-Scoped、RBAC、空 `podSelector: {}`、重複 `udpMuxPort`、配額不足與公網 Image。'
+        '**三層 SSOT 清冊**：`fleet/teams.yaml`（團隊共用與 `infraImages` 映像版本）＋ `fleet/tenants.csv`（11 欄含 `containers_gi`）＋ `fleet/overrides/<user>.yaml`（單一租戶 MIG / `extraEnv` / `probes` / `ingress.annotations` 特例）。',
+        '**零明文密碼與防呆清理**：`fleet-ctl.sh bootstrap-secrets` 批次補齊遺失 Secret（CSV 輸出 repo 外 `0600`）；`prune` 與 `reset-local-pvc` 預設乾跑且永不碰觸個人 NAS PVC 與 Secret。',
+        '**完整 CI 與 Schema 閘門**：`.github/workflows/ci.yml` 自動執行 `bash -n`、`helm lint`、`test-charts.sh`（13 項正/負向測試）、`render-fleet.sh` diff、`verify-deploy.sh`（PVC+emptyDir）、`go test` 與 `promtool check/test rules`。'
       ],
-      snippetTitle: '標準日常變更與 Pipeline 交付流程',
-      snippet: `# 1. 編輯 fleet/tenants.csv（1 列 = 1 位租戶）
-# 2. 離線渲染 deploy/00-robot-team-{a..e}/ 與 infra/rdp-router/routes-configmap.yaml
-./scripts/render-fleet.sh
+      snippetTitle: '使用統一維運 CLI（fleet-ctl.sh）完成日常變更與交付',
+      snippet: `# 1. 編輯 fleet/tenants.csv 或 fleet/overrides/<user>.yaml
+# 2. 離線渲染 deploy/、rdp-router 路由表並同步 infra/ 映像版本
+./scripts/fleet-ctl.sh render
 
-# 3. 執行 8 大自動化 CI 安全與配額檢查
-./scripts/verify-deploy.sh
+# 3. 執行 CI 安全、零干擾 NetPol、配額與 13 項 Schema 測試
+./scripts/fleet-ctl.sh verify && ./scripts/test-charts.sh
 
-# 4. Commit & Push → 由既有 Pipeline 掃描 deploy/ 執行 kubectl apply`
+# 4. 批次補齊遺失 Secret（永不覆蓋既有）並檢視艦隊即時狀態
+./scripts/fleet-ctl.sh bootstrap-secrets --create-namespaces --output /tmp/robot-tenant-credentials.csv
+./scripts/fleet-ctl.sh status`
     },
     {
       id: 'trivy-cve-hardening',
@@ -450,7 +453,7 @@ done`
     }
   ],
 
-  /* Chapter 3: Full Trivy Audit Matrix (Aligned with doc/v3-cve-security-audit.md) */
+  /* Chapter 3: Full Trivy Audit Matrix (Aligned with doc/04-security-and-images.md & doc/archive/v3-cve-security-audit.md) */
   trivyAuditTable: [
     {
       image: 'fritingo/robot-infra:v3.0.0',
@@ -537,23 +540,22 @@ done`
       badge: 'PRODUCTION PIPELINE',
       gpu: '5 Team NS × 20 人 · 4 GPU Nodes (workload=robot-gpu)',
       transport: '零 ArgoCD · 資料夾掃描 kubectl apply · 8 項 CI 閘門',
-      desc: 'v3.0 標準交付流程：只需維護 `fleet/teams.yaml` 與 `fleet/tenants.csv`，執行 `render-fleet.sh` 同步產生 `deploy/00-robot-team-{a..e}/` 與 `infra/rdp-router/routes-configmap.yaml`，通過 `verify-deploy.sh` 後交由既有 Pipeline 套用。',
-      command: `# 1. 編輯團隊共用設定與 100 人租戶清冊
-#    fleet/teams.yaml  |  fleet/tenants.csv
+      desc: 'v3.0 標準交付流程（詳見 `doc/01-production-deploy.md`）：維護 `fleet/teams.yaml`、`fleet/tenants.csv`（11 欄）與選填 `fleet/overrides/<user>.yaml`，透過統一 CLI `./scripts/fleet-ctl.sh` 離線渲染、驗證、批次補齊 Secret、匯出 `.rdp`/`.remmina` 並套用至叢集。',
+      command: `# 1. 依 fleet/{teams.yaml,tenants.csv,overrides/} 離線渲染 deploy/、rdp-router 與 infra/ 映像同步
+./scripts/fleet-ctl.sh render
 
-# 2. 離線渲染雙零迴圈 Helm Charts 至 deploy/ 與 rdp-router 路由表
-./scripts/render-fleet.sh
+# 2. 執行 CI 安全、零干擾 NetPol、配額與 Air-Gap 稽核（必須 100% 通過）
+./scripts/fleet-ctl.sh verify
 
-# 3. 執行 CI 安全、零干擾 NetPol、配額與 Air-Gap 稽核（必須 100% 通過）
-./scripts/verify-deploy.sh
+# 3. 批次產生遺失的 <user>-auth Secret（永不覆蓋既有；CSV 權限 0600 存於 repo 外）
+./scripts/fleet-ctl.sh bootstrap-secrets --create-namespaces --output /tmp/robot-tenant-credentials.csv
 
-# 4. 預先建立每租戶 Auth Secret（零明文進 Git）並套用指定團隊目錄
-kubectl -n robot-team-a create secret generic alice-auth \\
-  --from-literal=username=alice --from-literal=password='StrongPass!'
-kubectl apply -f deploy/00-robot-team-a/`,
+# 4. 產出雙擊即用的 .rdp / .remmina 連線設定檔並套用各團隊目錄
+./scripts/fleet-ctl.sh export-rdp-profiles --host rdp.robot.internal --out-dir /tmp/robot-rdp-profiles
+for d in deploy/00-*; do kubectl apply -f "$d/"; done`,
       notes: [
-        '團隊 Namespace（`robot-team-a`..`e`）由叢集管理員預先建立，Chart 絕不渲染 Namespace 或任何 Cluster-Scoped 物件',
-        '每次異動僅修改 `fleet/tenants.csv` 對應列，重新渲染並提交 `deploy/` 與 `infra/rdp-router/routes-configmap.yaml` 即可'
+        '團隊 Namespace（`robot-team-a`..`e`）由叢集管理員或 `--create-namespaces` 建立，Chart 絕不渲染 Namespace 或任何 Cluster-Scoped 物件',
+        '單機個人開發測試改用 `./scripts/fleet-ctl.sh dev-bootstrap`（詳見 `doc/02-single-node-dev.md`）；個別資源調校與離職清理見 `doc/06-resource-tuning-and-monitoring.md`'
       ]
     },
     {
@@ -562,34 +564,35 @@ kubectl apply -f deploy/00-robot-team-a/`,
       badge: 'DEDICATED GPU NODES ONLY',
       gpu: 'Label + Taint: workload=robot-gpu:NoSchedule',
       transport: '免 Ansible · 免全域 DaemonSet · 零影響其他節點',
-      desc: '先對 4 台 GPU 節點打上專屬標籤與污點，於該 4 台手動執行一次 `scripts/init-gpu-node.sh`（先 `--dry-run` 檢查）套用 30 人/節點 sysctl 並建立/驗證 `/var/lib/robot-local-path`；若採預設 `pvc` 模式，再一次性套用 `infra/local-path-gpu/local-path-gpu-nodes.yaml`（`emptyDir` 模式免裝）。',
+      desc: '先對 4 台 GPU 節點打上專屬標籤與污點，再於該 4 台手動執行一次 `scripts/init-gpu-node.sh`（自動套用 30 人/節點 sysctl、安裝 `podman-rootless-seccomp.json`、設定 containerd 內網 Registry 與驗證 `/var/lib/robot-local-path`）；若採預設 `pvc` 模式，再一次性套用 `infra/local-path-gpu/local-path-gpu-nodes.yaml`。',
       command: `# 1. 叢集端隔離 4 台專用 GPU 節點（其他節點完全不動）
 kubectl label nodes gpu-node-{1..4} workload=robot-gpu
 kubectl taint nodes gpu-node-{1..4} workload=robot-gpu:NoSchedule
 
-# 2. 於這 4 台 GPU 節點逐一乾跑與套用 sysctl + /var/lib/robot-local-path（切勿在非 GPU 節點執行！）
-sudo bash scripts/init-gpu-node.sh --dry-run
-sudo bash scripts/init-gpu-node.sh
+# 2. 於這 4 台 GPU 節點先唯讀檢視（--check），再一次性套用 sysctl + Seccomp + 內網 Registry
+./scripts/init-gpu-node.sh --check
+sudo ./scripts/init-gpu-node.sh \\
+  --install-seccomp \\
+  --registry registry.internal:5000 \\
+  --insecure-registry
 
-# 3. 複製 Seccomp Profile（Ubuntu 24.04+ 選裝客製 AppArmor）
-sudo mkdir -p /var/lib/kubelet/seccomp
-sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/
-
-# 4. 一次性安裝 GPU 節點專用 local-path Provisioner（僅預設 pvc 模式需要；emptyDir 模式可略過）
-kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml`,
+# 3. 一次性安裝 GPU 節點專用 local-path Provisioner（僅預設 pvc 模式需要；emptyDir 模式可略過）
+kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml
+kubectl -n robot-local-path rollout status deploy/local-path-provisioner --timeout=120s`,
       notes: [
-        '寫入 `/etc/sysctl.d/99-robot-gpu-node.conf`：`inotify` (8192 / 2097152)、`aio-max-nr` (1048576)、`pid_max` (4194304)，並強制拒絕 NFS 作為 `/var/lib/robot-local-path`',
-        '`local-path-gpu-nodes.yaml` 使用 `rancher/local-path-provisioner:v0.0.39` + `library/busybox:1.38-musl`（Trivy `0/0` CVE）；後續可隨時執行 `sudo bash scripts/init-gpu-node.sh --check` 唯讀巡檢'
+        '若生產環境 Harbor 使用正式 TLS 憑證，請省略 `--insecure-registry`；詳細說明見 `doc/01-production-deploy.md §2–§3`',
+        '寫入 `/etc/sysctl.d/99-robot-gpu-node.conf` 與 `/var/lib/kubelet/seccomp/podman-rootless-seccomp.json`，並強制拒絕 NFS 作為 `/var/lib/robot-local-path`'
       ]
     },
     {
       id: 'rdp-router-deploy',
-      name: '3. 單一入口原生 RDP 路由部署 (rdp-router)',
-      badge: 'OPTIONAL SINGLE-PORT :3389',
+      name: '3. 單一入口原生 RDP 高可用閘道 (rdp-router HA)',
+      badge: 'OPTIONAL SINGLE-PORT :3389 (HA 2×)',
       gpu: '100 租戶共享單一 TCP :3389 · 免 websocat',
-      transport: 'scratch 靜態 Go (UID 65532 · 0 RBAC · Trivy 0/0)',
-      desc: '當開發者希望使用原生 Remmina / `xfreerdp3` / Windows `mstsc` 直連而免除本機安裝 `websocat` 時，一次性部署 `infra/rdp-router` 並於 `ingress-nginx` 暴露單一 TCP `3389`。',
-      command: `# 1. 確保已由 ./scripts/render-fleet.sh 更新 routes-configmap.yaml 後套用 rdp-router
+      transport: 'replicas: 2 · PDB minAvailable: 1 · scratch Go (0 RBAC · Trivy 0/0)',
+      desc: '當開發者希望使用原生 Remmina / `xfreerdp3` / Windows `mstsc` 直連而免除本機安裝 `websocat` 時，一次性部署高可用 `infra/rdp-router`（2 副本 + `PodDisruptionBudget`）並於 `ingress-nginx` 暴露單一 TCP `3389`。',
+      command: `# 1. 確保已由 ./scripts/fleet-ctl.sh render 更新 routes-configmap.yaml 後套用 rdp-router HA
+./scripts/fleet-ctl.sh render
 kubectl apply -f infra/rdp-router/rdp-router.yaml
 kubectl apply -f infra/rdp-router/routes-configmap.yaml
 
@@ -597,34 +600,38 @@ kubectl apply -f infra/rdp-router/routes-configmap.yaml
 #    data:
 #      "3389": "robot-rdp-gateway/rdp-router:3389"
 
-# 3. 驗證部署與以原生 xfreerdp3 連線指定租戶（帳號固定 dev）
-kubectl -n robot-rdp-gateway rollout status deploy/rdp-router
+# 3. 驗證部署、產出雙擊 .rdp/.remmina 設定檔並以原生 xfreerdp3 連線
+kubectl -n robot-rdp-gateway rollout status deploy/rdp-router --timeout=120s
+./scripts/fleet-ctl.sh export-rdp-profiles --host rdp.robot.internal --out-dir /tmp/robot-rdp-profiles
 xfreerdp3 /v:rdp.robot.internal /u:dev /p:changeme /load-balance-info:alice /cert:ignore`,
       notes: [
         '團隊 `NetworkPolicy` 預設已啟用 `networkPolicy.rdpRouter.enabled: true`，僅允許 `robot-rdp-gateway/rdp-router` 存取租戶 TCP `:3389`',
-        '每次新增或刪除租戶後執行 `./scripts/render-fleet.sh` 並 `kubectl apply -f infra/rdp-router/routes-configmap.yaml` 即自動熱重載，免重啟 `rdp-router` Pod'
+        '每次新增或刪除租戶後執行 `./scripts/fleet-ctl.sh render` 並 `kubectl apply -f infra/rdp-router/routes-configmap.yaml` 即自動熱重載，免重啟 `rdp-router` Pod'
       ]
     },
     {
       id: 'nas-rox-isaac',
-      name: '4. NAS 共享資產與 Isaac Sim / Robot-Skills ROX PVC 準備',
+      name: '4. NAS 共享資產與選配 Isaac Sim / Robot-Skills ROX PVC',
       badge: 'SHARED NAS ROX (1 COPY FOR 100 USERS)',
       gpu: 'ReadOnlyMany NAS NFS · 省下 100 倍空間',
-      transport: '管理機離線解包上傳 · 5 Team NS 靜態 PV 共用',
-      desc: '對應 `doc/from-zero-deployment-guide.md §3–§4`：將 Isaac Sim 6.2 資產與離線技能發佈包（`robot-skill:v3.3.0` / `robot-curobo:v1.2.0`）一次上傳至 NAS 唯讀目錄，再以靜態 PV 跨 5 個團隊 Namespace 共用，避免存放 100 份重複大檔。',
+      transport: '管理機離線解包上傳 · 5 Team NS 共用 · 選配 /opt/isaac-sim',
+      desc: '對應 `doc/01-production-deploy.md §4` 與 `doc/03-tenant-user-guide.md §5`：將 Isaac Sim 6.2 資產與離線技能發佈包（`robot-skill:v3.3.0` / `robot-curobo:v1.2.0`）一次上傳至 NAS 唯讀目錄，並可在 `fleet/teams.yaml` 啟用 `defaults.storage.isaacSim.enabled: true` 自動掛載 `/opt/isaac-sim`。',
       command: `# 1. 於管理機自離線技能包取出 .zip（非 K8s 執行映像），校驗 SHA256 後解壓至 NAS /export/robot-skills
 cid=$(docker create registry.internal:5000/fritingo/robot-skill:v3.3.0)
 docker cp "$cid:/bundle/." ./skills-bundle/ && docker rm "$cid"
 (cd skills-bundle && sha256sum -c SHA256SUMS && unzip -o robot-skill-v3-bundle.zip -d /mnt/nas/robot-skills)
 
-# 2. 將 Isaac Sim 6.2 完整套件或資產上傳至 NAS /export/isaac-assets（權限設 0755/0644 唯讀）
+# 2. 將 Isaac Sim 6.2 套件或資產上傳至 NAS（權限設 0755/0644 唯讀）
 rsync -avh --progress ./isaac-sim-assets/ /mnt/nas/isaac-assets/
 
-# 3. 驗證租戶 Pod 內唯讀掛載與本機 /tmp 快取覆寫（防寫入 ROX 目錄）
+# 3. 選配啟用 /opt/isaac-sim：將 fleet/teams.yaml 中 defaults.storage.isaacSim.enabled 設為 true 後重新渲染
+./scripts/fleet-ctl.sh render && ./scripts/fleet-ctl.sh verify
+
+# 4. 驗證租戶 Pod 內唯讀掛載
 kubectl -n robot-team-a exec deploy/alice -- ls -la /opt/robot-skills /opt/isaac-assets`,
       notes: [
         '容器內執行 Isaac Sim 務必搭配 `ISAAC_CACHE_ROOT=/tmp/isaac-cache`，將 Shader/Kit 暫存寫入本機 `emptyDir` 而非唯讀 NAS',
-        '詳見 `doc/from-zero-deployment-guide.md §4` 完整的靜態 PV YAML 與選配 `/opt/isaac-sim` 掛載範本'
+        '詳見 `doc/01-production-deploy.md §4`（生產共享 ROX）與 `doc/02-single-node-dev.md §3`（`fleet-ctl.sh dev-bootstrap` 單機靜態 PV）'
       ]
     },
     {
@@ -676,21 +683,26 @@ websocat -b tcp-listen:127.0.0.1:13389 ws://alice.robot.internal/rdp`,
     },
     {
       id: 'monitoring-import',
-      name: '7. 匯入唯讀 Prometheus 告警與 Grafana 儀表板',
+      name: '7. 匯入唯讀 Prometheus 告警、promtool 測試與 Grafana 儀表板',
       badge: 'READ-ONLY MONITORING (0 RBAC)',
-      gpu: '對接既有 Prometheus + NVIDIA DCGM Exporter + Grafana',
-      transport: '純拉取指標 · 零自動縮容控制器 · 零額外權限',
-      desc: 'v3.0 移除 GPU 閒置回收 CronJob 與 RBAC，改直接將 6 條告警規則與 4 組 Grafana 面板（15 panels）匯入叢集既有監控系統。',
-      command: `# 1. Prometheus：將 monitoring/prometheus-alerts.yaml 加入 prometheus.yml 的 rule_files
-#    或將其 groups: 區塊嵌入既有 PrometheusRule CRD
+      gpu: '對接既有 Prometheus + NVIDIA DCGM Exporter (honor_labels: true) + Grafana',
+      transport: '純拉取指標 · promtool 單元測試 · 零自動縮容控制器',
+      desc: '對應 `doc/06-resource-tuning-and-monitoring.md Part B`：將 6 條告警規則（含 `prometheus-alerts-test.yaml` 單元測試）與 4 列 12 圖表（共 16 panels，含 Panel 404 `Tenant Pod Restarts (1h)`）匯入既有監控系統。',
+      command: `# 1. 離線驗證告警語法與 promtool 單元測試（CI 同步自動執行）
+docker run --rm -v "$(pwd)/monitoring:/monitoring:ro" --entrypoint promtool \\
+  prom/prometheus:latest check rules /monitoring/prometheus-alerts.yaml
+docker run --rm -v "$(pwd)/monitoring:/monitoring:ro" --entrypoint promtool \\
+  prom/prometheus:latest test rules /monitoring/prometheus-alerts-test.yaml
 
-# 2. Grafana：UI → Dashboards → Import → 上傳 monitoring/grafana-gpu-fleet.json
-#    選擇叢集既有 Prometheus 資料來源（含 DCGM Exporter / kube-state-metrics / node-exporter）
+# 2. Prometheus 載入 monitoring/prometheus-alerts.yaml（DCGM scrape 務必設 honor_labels: true）
+# 3. Grafana → Dashboards → Import 上傳 monitoring/grafana-gpu-fleet.json (16 panels)
 
-# 3. 單一租戶即時除錯仍可於 Pod 內手動查詢 JSON 狀態
+# 4. 無監控環境快速巡檢與單租戶即時狀態
+./scripts/fleet-ctl.sh status
 kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
       notes: [
-        '涵蓋 24h GPU 閒置排行（`<5%`）、單人 VRAM（`DCGM_FI_DEV_FB_USED`）、NAS PVC (>85%)、Containers Local-Path PVC (>85%)、本機 `emptyDir` (>85%)、GPU 節點磁碟 (>80%) 與 `OOMKilled`'
+        '**DCGM Exporter 必須設 `honor_labels: true`**，否則 Prometheus 會覆寫 `namespace`/`pod` 標籤導致依租戶篩選之 GPU 告警與 Grafana 面板失效',
+        '`RobotTenantPodOOMKilled` 僅於過去 15 分鐘內 `restarts_total` 有增加時觸發，避免歷史 OOM 造成永久誤報'
       ]
     }
   ],
@@ -775,7 +787,7 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
     { field: 'RobotTenantContainersPvcUsageHigh', source: 'Kubelet (kubelet_volume_stats_*)', meaning: '個人 GPU Local-Path PVC (`<user>-containers` 60Gi，預設 `pvc` 模式) 使用率 `> 85%` 持續 15m 告警，提醒執行 `podman-prune-safe` 清理映像層。' },
     { field: 'RobotTenantEmptyDirUsageHigh', source: 'cAdvisor (container_fs_usage_bytes)', meaning: '個人本機 `emptyDir` 使用率 `> 85%` 持續 10m 告警（預設 PVC 模式預算 `18Gi` = `.cache` 10Gi + `/tmp` 8Gi；`--containers-mode emptyDir` 為 `78Gi`）。' },
     { field: 'RobotGpuNodeKubeletDiskUsageHigh', source: 'Node Exporter × kube_node_labels', meaning: '僅鎖定 `label_workload="robot-gpu"` 4 台 GPU 節點，監控 `/`、`/var/lib/kubelet` 與 `/var/lib/robot-local-path` 使用率 `> 80%` 立即 Critical 告警。' },
-    { field: 'RobotTenantPodOOMKilled', source: 'kube-state-metrics', meaning: '偵測 `reason="OOMKilled"` 立即 Critical 告警，協助核對 `/dev/shm (4Gi)`、`/run/user/1000 (1Gi)` 與 `mem_lim` 配額。' }
+    { field: 'RobotTenantPodOOMKilled', source: 'kube-state-metrics', meaning: '偵測 `last_terminated_reason{reason="OOMKilled"} > 0` 且**過去 15 分鐘內 `restarts_total` 有增加**（避免歷史 OOM 永久誤報）立即 Critical 告警，協助核對 `/dev/shm (4Gi)`、`/run/user/1000 (1Gi)` 與 `mem_lim` 配額。' }
   ],
 
   pvcMounts: [
@@ -791,20 +803,26 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
   operationsTabs: [
     {
       id: 'fleet-ops',
-      label: 'Fleet 渲染與套用',
-      title: '透過 fleet/tenants.csv 管理 100 人、rdp-router 路由與資料夾式 Pipeline 部署',
+      label: 'Fleet CLI 與資源調校',
+      title: '透過 scripts/fleet-ctl.sh、tenants.csv 與 fleet/overrides/<user>.yaml 管理 100 人與 Day-2 搬遷',
       steps: [
         {
-          label: '1. 修改 fleet/tenants.csv 後重新渲染 deploy/ 與 rdp-router 路由表，並通過 CI 安全閘門',
-          code: `./scripts/render-fleet.sh
-./scripts/verify-deploy.sh`
+          label: '1. 修改 tenants.csv / overrides/<user>.yaml 後渲染、驗證並執行 13 項 Chart Schema 測試',
+          code: `./scripts/fleet-ctl.sh render
+./scripts/fleet-ctl.sh verify
+./scripts/test-charts.sh`
         },
         {
-          label: '2. 建立租戶 Auth Secret、套用指定團隊目錄並熱更新 rdp-router 白名單（選配）',
-          code: `kubectl -n robot-team-a create secret generic alice-auth \\
-  --from-literal=username=alice --from-literal=password='StrongPass!'
-kubectl apply -f deploy/00-robot-team-a/
-kubectl apply -f infra/rdp-router/routes-configmap.yaml`
+          label: '2. 批次補齊 Secret、套用變更、離職孤兒清理（prune）與 GPU 節點故障搬遷（reset-local-pvc）',
+          code: `# 批次補齊遺失 Secret（永不覆蓋既有）與檢視 5 個團隊狀態
+./scripts/fleet-ctl.sh bootstrap-secrets --create-namespaces --output /tmp/robot-tenant-credentials.csv
+./scripts/fleet-ctl.sh status
+
+# 離職租戶移除 tenants.csv 列後清理孤兒 Workload（預設乾跑，永不刪 PVC/Secret）
+./scripts/fleet-ctl.sh prune && ./scripts/fleet-ctl.sh prune --apply
+
+# GPU 節點故障時僅重設單租戶 local-path PVC 並重啟（永不動個人 NAS <user>-home）
+./scripts/fleet-ctl.sh reset-local-pvc --user alice --team robot-team-a --apply`
         }
       ]
     },
@@ -904,24 +922,24 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
   verificationItems: [
     {
       id: 'chk-v3-syntax-lint',
-      group: 'A. 離線語法、雙 Helm Charts、Trivy 與 CI 安全閘門',
-      title: '檢查 Shell 語法、雙 Helm Chart Lint，並渲染與驗證 deploy/ 與 rdp-router 全量清單',
-      cmd: 'bash -n scripts/*.sh scripts/mig-podman scripts/launch-isaac-sim scripts/podman-prune-safe config/99-robotics-env.sh && helm lint charts/robot-platform charts/robot-workspace && ./scripts/render-fleet.sh && ./scripts/verify-deploy.sh',
-      expect: '全部 0 錯誤：驗證 0 Cluster-Scoped、0 RBAC、0 空 `podSelector: {}`、0 重複 `udpMuxPort`/Ingress 路由、團隊 `ResourceQuota` 充足、純內網 Image 與 7 重 B3+NAS+Local-Path 掛載。'
+      group: 'A. 離線語法、雙 Helm Charts、Schema 測試與 CI 安全閘門',
+      title: '檢查 Shell 語法、雙 Helm Chart Lint、13 項 Schema/矩陣測試並驗證 deploy/ 全量清單',
+      cmd: 'bash -n scripts/*.sh scripts/legacy/*.sh scripts/mig-podman scripts/launch-isaac-sim scripts/podman-prune-safe config/99-robotics-env.sh && ./scripts/fleet-ctl.sh render && ./scripts/fleet-ctl.sh verify && ./scripts/test-charts.sh',
+      expect: '全部 0 錯誤：`test-charts.sh` 13/13 PASS（驗證 `values.schema.json`、`overrides/`、`--rollout-registry-checksum` 與負向防呆），且 0 Cluster-Scoped、0 RBAC、0 空 `podSelector: {}`、0 重複埠號。'
     },
     {
       id: 'chk-v3-trivy',
-      group: 'A. 離線語法、雙 Helm Charts、Trivy 與 CI 安全閘門',
+      group: 'A. 離線語法、雙 Helm Charts、Schema 測試與 CI 安全閘門',
       title: '對所有推送至內網 Registry 的核心與相依映像執行 Trivy 零可修補漏洞與零密鑰閘道',
       cmd: 'docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 docker.io/fritingo/robot-infra:v3.0.0',
       expect: '回傳 Exit Code 0（`0` 可修補 `HIGH/CRITICAL` 與 `0` 靜態密鑰）；同樣驗證 `local-path-provisioner:v0.0.39`、`busybox:1.38-musl` 與 `rdp-router-3.0.0`。'
     },
     {
       id: 'chk-v3-gpu-node',
-      group: 'A. 離線語法、雙 Helm Charts、Trivy 與 CI 安全閘門',
-      title: '僅於 4 台專用 GPU 節點套用 workload=robot-gpu 標籤/污點與一次性 sysctl',
-      cmd: 'sudo bash scripts/init-gpu-node.sh --dry-run && sudo bash scripts/init-gpu-node.sh',
-      expect: '4 項高密度核心參數（`inotify` 8192/2097152、`aio-max-nr` 1048576、`pid_max` 4194304）、`/var/lib/robot-local-path` 非 NFS 驗證、containerd 與 NVIDIA runtime 全部 PASS；非 GPU 節點零改動。'
+      group: 'A. 離線語法、雙 Helm Charts、Schema 測試與 CI 安全閘門',
+      title: '僅於 4 台專用 GPU 節點套用 workload=robot-gpu 標籤/污點、sysctl、Seccomp 與內網 Registry',
+      cmd: './scripts/init-gpu-node.sh --check && sudo ./scripts/init-gpu-node.sh --install-seccomp --registry registry.internal:5000 --insecure-registry',
+      expect: '4 項高密度核心參數（`inotify` 8192/2097152、`aio-max-nr` 1048576、`pid_max` 4194304）、`/var/lib/kubelet/seccomp/podman-rootless-seccomp.json`、`/var/lib/robot-local-path` 非 NFS 與 containerd 全部 PASS；非 GPU 節點零改動。'
     },
     {
       id: 'chk-v3-smoke',
@@ -940,9 +958,9 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
     {
       id: 'chk-v3-rdp-router',
       group: 'B. 單租戶 Pod 3-Gate 冒煙與無 HTTPS / rdp-router 實測',
-      title: '（選配）實測 rdp-router 單一入口 TCP :3389 依 Load balance info 分流至指定租戶',
-      cmd: 'kubectl -n robot-rdp-gateway rollout status deploy/rdp-router && xfreerdp3 /v:rdp.robot.internal /u:dev /p:changeme /load-balance-info:alice /cert:ignore',
-      expect: '無須 `websocat` 即直達 `alice.robot-team-a.svc.cluster.local:3389` 的 XFCE4 桌面，且未在白名單的任意名稱會被立即拒絕。'
+      title: '（選配）實測 rdp-router HA（replicas: 2）單一入口 TCP :3389 與 Go 單元測試',
+      cmd: '(cd infra/rdp-router && go test -v ./...) && kubectl -n robot-rdp-gateway rollout status deploy/rdp-router && xfreerdp3 /v:rdp.robot.internal /u:dev /p:changeme /load-balance-info:alice /cert:ignore',
+      expect: 'Go 單元與回環代理測試全過；無須 `websocat` 即直達 `alice.robot-team-a.svc.cluster.local:3389` 的 XFCE4 桌面，未在白名單的任意名稱會被立即拒絕。'
     },
     {
       id: 'chk-v3-pvc-chaos',
@@ -954,9 +972,9 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
     {
       id: 'chk-v3-monitoring',
       group: 'C. B3 + NAS + Local-Path 災難復原與監控驗證',
-      title: '匯入 Prometheus 告警與 Grafana 儀表板並核對 DCGM 指標有值',
-      cmd: 'python3 -c "import json; print(len(json.load(open(\'monitoring/grafana-gpu-fleet.json\'))[\'panels\']))"',
-      expect: 'Grafana 15 個面板正常載入並顯示 24h GPU 閒置榜、VRAM（`DCGM_FI_DEV_FB_USED`）、NAS/Containers PVC (>85%)、節點 `/var/lib/kubelet` (>80%) 與 `OOMKilled`。'
+      title: '執行 promtool 告警單元測試並匯入 16-Panel Grafana 儀表板核對 DCGM 指標',
+      cmd: 'docker run --rm -v "$(pwd)/monitoring:/monitoring:ro" --entrypoint promtool prom/prometheus:latest test rules /monitoring/prometheus-alerts-test.yaml && python3 -c "import json; print(len(json.load(open(\'monitoring/grafana-gpu-fleet.json\'))[\'panels\']))"',
+      expect: '`promtool test rules` 全部 PASS，Grafana 16 個面板（4 列 12 圖表，含 Panel 404 `Tenant Pod Restarts (1h)`）正常顯示且 DCGM Exporter 已設 `honor_labels: true`。'
     }
   ],
 
@@ -977,7 +995,13 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
       category: 'Trivy 資安稽核',
       symptom: '對 `fritingo/robot-infra:v3.0.0` 執行 Trivy 不加 `--ignore-unfixed` 時仍看到 `linux-libc-dev` 或 `libwebkitgtk` 告警',
       cause: 'Ubuntu 24.04 官方對 `linux-libc-dev`（43C/595H，僅為 `build-essential` 使用者空間 C 標頭檔，容器內無 Kernel）與 `libwebkitgtk-6.0-4`（2H，`CVE-2026-3909`）尚未釋出修補版本。',
-      fix: '請以 `--scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` 驗證可修補閘道（回報 `0/0` 與 `0` Secrets）；完整風險評估與 RepoDigest 清單見 `doc/v3-cve-security-audit.md §4–§5`。'
+      fix: '請以 `--scanners vuln,secret --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` 驗證可修補閘道（回報 `0/0` 與 `0` Secrets）；完整風險評估與 RepoDigest 清單見 `doc/04-security-and-images.md` 與 `doc/archive/v3-cve-security-audit.md §4–§5`。'
+    },
+    {
+      category: 'GPU 節點故障搬遷 (robot-local-path)',
+      symptom: '某台 GPU 節點硬體故障後，受影響租戶 Pod 卡在 `Pending`（舊 `<user>-containers` PVC 黏在壞節點）',
+      cause: '`robot-local-path` 採 `WaitForFirstConsumer` + `nodeAffinity` + `Retain` 綁定於原 GPU 節點本地 NVMe；個人 NAS `/home/dev` (`<user>-home`) 完全不受影響。',
+      fix: '先對故障節點 `kubectl cordon <dead-node>`，再對受影響租戶執行 `./scripts/fleet-ctl.sh reset-local-pvc --user <user> --team <ns>`（先乾跑確認防呆，再加 `--apply` 僅刪除 `<user>-containers` 並重啟 Pod，永不動 NAS `/home/dev`）；詳見 `doc/05-ops-and-troubleshooting.md §4`。'
     },
     {
       category: '無 HTTPS 網頁桌面',
@@ -989,12 +1013,12 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
       category: 'WebRTC 跨節點漂移 (已修復)',
       symptom: 'WebRTC 模式信令成功但無法建立 UDP 媒體連線（卡在 ICE Connecting）',
       cause: 'Pod 跨 4 台 GPU 節點漂移時，`hostPort` 綁在 GPU 節點 IP，若未注入節點 IP，Selkies SDP 可能廣告無法路由的 Pod CIDR IP。',
-      fix: '`charts/robot-workspace/templates/deployment.yaml` 已內建 Downward API（`status.hostIP`）在 `udpMuxPort > 0` 時自動注入 `SELKIES_WEBRTC_PUBLIC_IP`（若多網卡需指定特定 IP，仍可用 `selkies.publicIpOverride` 覆寫），並確認 `NetworkPolicy` 的 `ingressClientCidrs` 包含用戶端網段。'
+      fix: '`charts/robot-workspace/templates/deployment.yaml` 已內建 Downward API（`status.hostIP`）在 `udpMuxPort > 0` 時自動注入 `SELKIES_WEBRTC_PUBLIC_IP`（若多網卡需指定特定 IP，仍可用 `fleet/overrides/<user>.yaml` 覆寫 `selkies.publicIpOverride`），並確認 `NetworkPolicy` 的 `ingressClientCidrs` 包含用戶端網段。'
     },
     {
       category: 'B3 + NAS + Local-Path 儲存邊界',
       symptom: '想確認 Pod 重建後 `docker images` 是否保留，或避免 NAS IOPS 過高',
-      cause: '為避開 NFS 不支援 `overlay`，`/home/dev/.local/share/containers` (60Gi) 預設掛於僅限 GPU 節點的 `robot-local-path` 本機 ext4 PVC（重啟保留映像；若切 `--containers-mode emptyDir` 則重建清空）。',
+      cause: '為避開 NFS 不支援 `overlay`，`/home/dev/.local/share/containers`（預設 60Gi，可於 `tenants.csv` 第 11 欄 `containers_gi` 逐人調整）掛於僅限 GPU 節點的 `robot-local-path` 本機 ext4 PVC（重啟保留映像；若切 `--containers-mode emptyDir` 則重建清空）。',
       fix: '程式碼、資料庫與 Compose 持久資料一律 bind-mount 於 `/home/dev/...`（NAS 永久保存）；容器映像層由 `robot-local-path` 本機 ext4 PVC 保存；cuRobo/Warp JIT 快取設 `WARP_CACHE_DIR=/home/dev/.local/curobo_cache/warp`。'
     },
     {
@@ -1004,83 +1028,90 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
       fix: '已於 `Dockerfile`、`99-robotics-env.sh`、`init-perms.sh`、`start-sshd.sh` 與 `mig-podman` 全面預設匯出 `RMW_IMPLEMENTATION=rmw_fastrtps_cpp`，且 `mig-podman` 永遠強制對內層注入 `fastdds-localhost.xml`（127.0.0.1 UDPv4）。'
     },
     {
-      category: 'Grafana DCGM VRAM 面板 (已修復)',
-      symptom: '匯入 `monitoring/grafana-gpu-fleet.json` 後，GPU 使用率正常但 VRAM 面板顯示 No Data',
-      cause: '標準 NVIDIA DCGM Exporter 匯出的 VRAM 指標名為 `DCGM_FI_DEV_FB_USED` / `DCGM_FI_DEV_FB_FREE`。',
-      fix: '`monitoring/grafana-gpu-fleet.json` 與 `monitoring/prometheus-alerts.yaml` 已全面對齊標準 `DCGM_FI_DEV_FB_USED` / `DCGM_FI_DEV_FB_FREE` 指標名稱。'
+      category: 'Grafana DCGM 與監控告警',
+      symptom: '匯入 `monitoring/grafana-gpu-fleet.json` 後 GPU / VRAM 面板顯示 No Data 或依租戶篩選失效',
+      cause: 'Prometheus 抓取 NVIDIA DCGM Exporter 時未設定 `honor_labels: true`（導致 `namespace`/`pod` 標籤被覆寫），或節點 OS hostname 與 K8s node name 不一致。',
+      fix: '於 Prometheus DCGM scrape job 加上 `honor_labels: true`（詳見 `doc/06-resource-tuning-and-monitoring.md Part B`）；儀表板與告警規則皆已對齊 `DCGM_FI_DEV_FB_USED` / `DCGM_FI_DEV_FB_FREE`，並可用 `promtool test rules monitoring/prometheus-alerts-test.yaml` 離線驗證。'
     }
   ],
 
   /* Chapter 9: Complete v3.0.0 Dual-Chart & Fleet Parameter Dictionary */
   valuesReference: [
-    { section: 'fleet', key: 'fleet/teams.yaml → defaults.registry.host', def: 'registry.internal:5000', desc: '純內網 Air-Gap Registry 網址，所有團隊 `robot-registries-conf` 與 Image 前綴皆以此為基準。' },
-    { section: 'fleet', key: 'fleet/teams.yaml → defaults.storage.nasStorageClass', def: 'nas-nfs', desc: 'NAS NFS StorageClass 名稱，供個人 `/home/dev` PVC 與團隊共用 ROX PVC 使用。' },
-    { section: 'fleet', key: 'fleet/tenants.csv → udp_port / selkies_mode', def: '59001..59100 / webrtc|websockets', desc: '每列一位租戶；`webrtc` 須配唯一 `udp_port`，`websockets` 設 `0`（免 `hostPort`）。' },
+    { section: 'fleet', key: 'fleet/teams.yaml → defaults.registry.host / infraImages', def: 'registry.internal:5000', desc: '純內網 Air-Gap Registry 網址與輔助映像版本 SSOT（`localPathProvisioner` / `busybox` / `rdpRouter`），由 `fleet-ctl.sh render` 自動同步至 `infra/`。' },
+    { section: 'fleet', key: 'fleet/teams.yaml → defaults.registry.rolloutOnChange', def: 'false', desc: '選配啟用 `checksum/registries-conf` Pod annotation（亦可執行 `render-fleet.sh --rollout-registry-checksum`），讓更新 `robot-registries-conf` 自動觸發可控滾動重啟。' },
+    { section: 'fleet', key: 'fleet/teams.yaml → defaults.storage.nasStorageClass / isaacSim', def: 'nas-nfs / isaacSim.enabled=false', desc: 'NAS NFS StorageClass 名稱與選配團隊共用 `isaac-sim-rox` (50Gi → `/opt/isaac-sim`) 唯讀 PVC 開關。' },
+    { section: 'fleet', key: 'fleet/tenants.csv → udp_port / selkies_mode / containers_gi', def: '59001..59100 / webrtc|websockets / 60', desc: '11 欄扁平清冊（向下相容 10 欄）；`containers_gi` 逐人控制 `robot-local-path` PVC 或 `emptyDir` `sizeLimit`（上限受團隊 `LimitRange` 200Gi 保護）。' },
+    { section: 'fleet', key: 'fleet/overrides/<user>.yaml', def: '選填（見 _example.yaml.tpl）', desc: '單一租戶進階特例覆寫（如 MIG `gpu.resourceName`、`extraEnv`、`scheduling.nodeSelector`、`probes.startup`、`ingress.annotations`），受 `values.schema.json` 驗證。' },
     { section: 'platform-netpol', key: 'networkPolicy.enabled', def: 'true', desc: '建立零干擾團隊 `NetworkPolicy`（`podSelector` 硬鎖 `part-of=robot-infra` + `component=tenant`，絕不用 `{}`）。' },
     { section: 'platform-netpol', key: 'networkPolicy.ingressControllerNamespaceSelector', def: 'kubernetes.io/metadata.name: ingress-nginx', desc: '僅放行指定 Ingress Controller Namespace 存取 `:8080`、`:3390` 與 `:2223`。' },
-    { section: 'platform-netpol', key: 'networkPolicy.rdpRouter (enabled / ns / podSelector)', def: 'true / robot-rdp-gateway / rdp-router', desc: '放行單一入口 RDP X.224 路由 Proxy (`infra/rdp-router`) 連線至租戶 XRDP `:3389`。' },
-    { section: 'platform-netpol', key: 'networkPolicy.ingressClientCidrs / udpPortRange', def: '["10.0.0.0/8"] / 59001..59100', desc: '放行內網用戶直連 XRDP (`:3389`)、SSH (`:2222`) 與 Selkies WebRTC UDP 埠段。' },
+    { section: 'platform-netpol', key: 'networkPolicy.rdpRouter (enabled / ns / podSelector)', def: 'true / robot-rdp-gateway / rdp-router', desc: '放行單一入口 RDP X.224 高可用路由 Proxy (`infra/rdp-router`) 連線至租戶 XRDP `:3389`。' },
+    { section: 'platform-netpol', key: 'networkPolicy.ingressClientCidrs / udpPortRange', def: '["10.0.0.0/8"] / 59001..59100', desc: '放行內網用戶直連 XRDP (`:3389`)、SSH (`:2222`) 與 Selkies WebRTC UDP 埠段（支援 `except` 排除網段）。' },
     { section: 'platform-netpol', key: 'networkPolicy.registryEgress / extraEgress', def: '10.100.0.0/16:5000,80,443 / []', desc: '放行內網 Registry 與選配內網 GitLab/APT/PyPI；預設封鎖公網外洩。' },
-    { section: 'platform-quota', key: 'resourceQuota.hard (cpu/mem/gpu/storage/pvc/pods)', def: '80C/320Gi · 20 GPU · 2600Gi · 45 PVC', desc: '每團隊 20 人配額總上限（含個人 NAS + Local-Path 雙 PVC 與共享 ROX），`verify-deploy.sh` 自動稽核。' },
+    { section: 'platform-quota', key: 'resourceQuota.hard / extraHard', def: '80C/320Gi · 20 GPU · 2600Gi · 45 PVC', desc: '每團隊 20 人配額總上限（含個人 NAS + Local-Path 雙 PVC 與共享 ROX），支援 `extraHard` 擴充並由 `verify-deploy.sh` 稽核。' },
     { section: 'platform-shared', key: 'registry.mirroredRegistries / insecure', def: 'docker.io,ghcr.io,quay.io,nvcr.io / true', desc: '於團隊 1 份 `robot-registries-conf` ConfigMap 內將公網前綴全數重導內網 Registry。' },
-    { section: 'platform-shared', key: 'sharedStorage.isaacAssets / robotSkills', def: 'ROX 100Gi / 10Gi (nas-nfs)', desc: '每團隊建立 1 份唯讀共享 NAS PVC，供所有 20 位成員以 `readOnly: true` 掛載。' },
+    { section: 'platform-shared', key: 'sharedStorage.isaacAssets / robotSkills / isaacSim', def: 'ROX 100Gi / 10Gi / 50Gi(選配)', desc: '每團隊建立 1 份唯讀共享 NAS PVC，供所有 20 位成員以 `readOnly: true` 掛載。' },
     { section: 'workspace-tenant', key: 'tenant.user / tenant.rosDomainId', def: 'developer / 1', desc: '租戶識別名稱（`app.kubernetes.io/user`、PVC/Ingress 名稱）；容器內 Linux 帳號固定為 `dev` (UID 1000)。' },
-    { section: 'workspace-tenant', key: 'tenant.auth.existingSecret', def: '<user>-auth (render-fleet 預設)', desc: '引用預建憑證 Secret（`username`/`password`），確保 Git `deploy/` 目錄零明文密碼。' },
-    { section: 'workspace-desktop', key: 'selkies.mode / selkies.encoder / selkies.udpMuxPort', def: 'websockets / h264..,jpeg / 0', desc: '無 HTTPS 內網雙傳輸開關：`websockets` 內建 `jpeg` 保底；`webrtc` 搭配 `udpMuxPort` 啟用 `ICE_LITE`。' },
+    { section: 'workspace-tenant', key: 'tenant.auth.existingSecret', def: '<user>-auth (fleet-ctl 預設)', desc: '引用預建憑證 Secret（可由 `fleet-ctl.sh bootstrap-secrets` 批次生成），確保 Git `deploy/` 目錄零明文密碼。' },
+    { section: 'workspace-desktop', key: 'selkies.mode / selkies.encoder / selkies.udpMuxPort', def: 'websockets / h264..,jpeg / 0', desc: '無 HTTPS 內網雙傳輸開關：`websockets` 內建 `jpeg` 保底；`webrtc` 搭配 `udpMuxPort` 啟用 `ICE_LITE`（支援 `publicIpOverride`）。' },
     { section: 'workspace-desktop', key: 'xrdp.enabled / port / wsPort / ingressPath', def: 'true / 3389 / 3390 / /rdp', desc: '全員啟用 XRDP + `rdp-ws` 保底桌面，啟動動態產生 `/run/user/1000/xrdp/key.pem` (`0600`)。' },
     { section: 'workspace-desktop', key: 'ssh.enabled / port / wsPort / ingressPath', def: 'true / 2222 / 2223 / /ssh', desc: '固定 `dev` OpenSSH（讀取 `${SSH_PORT:-2222}`）與 `/ssh` WebSocket；Host Keys 存於 NAS `/home/dev/.ssh/host_keys`。' },
     { section: 'workspace-sched', key: 'scheduling.nodeSelector / tolerations / topologySpread', def: 'workload: robot-gpu / maxSkew: 1', desc: '僅調度至 4 台專用 GPU 節點並均勻分散（~25–30 人/節點），完全不碰其他節點。' },
     { section: 'workspace-sec', key: 'podSecurityContext.fsGroupChangePolicy', def: 'OnRootMismatch (UID/GID/fsGroup=1000)', desc: '避免 Pod 重啟時對 NAS 大量檔案遞迴 `chown` 造成啟動卡頓。' },
-    { section: 'workspace-sec', key: 'podSecurityContext.seccompProfile / containerSecurityContext', def: 'podman-rootless-seccomp.json / drop ALL + 6 Caps', desc: '封鎖 49 項高風險 Syscall、`privileged: false`、`automountServiceAccountToken: false`。' },
+    { section: 'workspace-sec', key: 'podSecurityContext.seccompProfile / containerSecurityContext', def: 'podman-rootless-seccomp.json / drop ALL + 6 Caps', desc: '封鎖 49 項高風險 Syscall、`privileged: false`、`automountServiceAccountToken: false`（`values.schema.json` 強制阻擋提權）。' },
     { section: 'workspace-storage', key: 'storage.home.storageClassName / size', def: 'nas-nfs / 40Gi (RWO, keepOnDelete)', desc: '個人持久化 NAS PVC，掛載至 `/home/dev`。' },
-    { section: 'workspace-storage', key: 'storage.containers.type / storageClassName / size', def: 'pvc / robot-local-path / 60Gi (可切 emptyDir)', desc: 'Podman 原生 `overlay` 層：預設使用僅限 GPU 節點的本機 ext4 PVC（重啟免重拉映像），內建 Helm 檢查嚴禁 NFS。' },
+    { section: 'workspace-storage', key: 'storage.containers.type / storageClassName / size', def: 'pvc / robot-local-path / 60Gi (可切 emptyDir)', desc: 'Podman 原生 `overlay` 層：預設使用僅限 GPU 節點的本機 ext4 PVC（重啟免重拉映像），內建 Helm 檢查與 Schema 嚴禁 NFS。' },
     { section: 'workspace-storage', key: 'storage.ephemeral.cacheSizeLimit / tmpSizeLimit', def: '10Gi / 8Gi (Disk emptyDir)', desc: 'B3 本機高速隔離區：減壓 NAS 之 `.cache` 與 `/tmp`。' },
     { section: 'workspace-storage', key: 'storage.ephemeral.shmSizeLimit / runtimeDirSizeLimit', def: '4Gi / 1Gi (Memory emptyDir)', desc: '`/dev/shm` 與 `/run/user/1000` 記憶體掛載上限。' },
-    { section: 'workspace-ingress', key: 'ingress.className / baseDomain / proxyBodySize', def: 'nginx / robot.internal / 4g', desc: 'HTTP-only Ingress（強制 `ssl-redirect: "false"`、`force-ssl-redirect: "false"`，3600s 超時）。' }
+    { section: 'workspace-ingress', key: 'ingress.className / baseDomain / proxyBodySize', def: 'nginx / robot.internal / 4g', desc: 'HTTP-only Ingress（強制 `ssl-redirect: "false"`、`force-ssl-redirect: "false"`，3600s 超時，支援 `ingress.annotations` 覆寫）。' }
   ],
 
-  repoTree: `robot-infra/  (v3.0.0 — 100 Tenants / 4 GPU Nodes / 5 Team NS / B3+NAS+Local-Path / rdp-router / Trivy 0 CVE)
+  repoTree: `robot-infra/  (v3.0.0 — 100 Tenants / 4 GPU Nodes / 5 Team NS / B3+NAS+Local-Path / rdp-router HA / Trivy 0 CVE)
 ├── Dockerfile                                    # 固定 dev(1000)、X11 only、鎖定 Go 1.26.12 + Compose v5.8.1 + Trivy 0 Fixable CVE
 ├── README.md                                     # v3.0 總覽、三倉庫版本矩陣與快速開始
 ├── SPEC.md                                       # v3.0 完整架構規格書（含 B3+NAS+Local-Path、零干擾 NetPol 與 cuRobo 快取指引）
+├── .github/workflows/ci.yml                      # GitHub Actions 8 階段自動化 CI（bash -n / helm lint / test-charts / drift / go test / promtool）
 ├── infra/                                        # 一次性由叢集管理員安裝（完全獨立於 deploy/ 與 charts/）
 │   ├── local-path-gpu/                           # 僅綁 workload=robot-gpu 之 StorageClass (robot-local-path, Retain, non-default)
 │   │   ├── local-path-gpu-nodes.yaml             # Provisioner v0.0.39 + busybox:1.38-musl + PROVISIONER_NAME=robot-infra.io/local-path
 │   │   └── README.md
-│   └── rdp-router/                               # 選配單一入口多租戶 RDP X.224 路由 Proxy（scratch 靜態 Go, 0 RBAC, Trivy 0/0）
+│   └── rdp-router/                               # 選配單一入口高可用 RDP X.224 Proxy（replicas: 2 + PDB, scratch Go, 0 RBAC, Trivy 0/0）
 │       ├── Dockerfile · go.mod · main.go · main_test.go
 │       ├── rdp-router.yaml · routes-configmap.yaml
 │       └── README.md
 ├── fleet/                                        # 100 人單一真實來源 (SSOT)
-│   ├── teams.yaml                                # 5 個團隊 NS、內網 Registry、NAS/Local-Path SC、Quota 與 NetPol 設定
-│   └── tenants.csv                               # 租戶扁平清冊（1 列 = 1 人，含 udp_port 與 webrtc/websockets 模式）
-├── charts/                                       # 雙零迴圈 Helm Charts (v3.0.0, 0 Cluster-Scoped, 0 RBAC)
+│   ├── teams.yaml                                # 5 團隊 NS、內網 Registry、infraImages、NAS/Local-Path/IsaacSim SC、Quota 與 NetPol
+│   ├── tenants.csv                               # 11 欄租戶扁平清冊（1 列 = 1 人，含 udp_port、selkies_mode 與 containers_gi）
+│   └── overrides/                                # 選填單一租戶進階特例覆寫（<user>.yaml，自動受 values.schema.json 驗證）
+│       ├── README.md · _example.yaml.tpl
+├── charts/                                       # 雙零迴圈 Helm Charts (v3.0.0, 0 Cluster-Scoped, 0 RBAC, JSON Schema 驗證)
 │   ├── robot-platform/                           # 團隊平台層 (1× / Team NS)
-│   │   ├── Chart.yaml / values.yaml
+│   │   ├── Chart.yaml · values.yaml · values.schema.json
 │   │   └── templates/{_helpers.tpl,networkpolicy.yaml,resourcequota.yaml,limitrange.yaml,shared-resources.yaml}
 │   └── robot-workspace/                          # 單租戶工作區層 (1× / User, 零 range 迴圈)
-│       ├── Chart.yaml / values.yaml
+│       ├── Chart.yaml · values.yaml · values.schema.json
 │       ├── files/podman-rootless-seccomp.json    # 封鎖 49 項高風險 Syscall
 │       └── templates/{_helpers.tpl,deployment.yaml,service.yaml,ingress.yaml,pvc.yaml}
 ├── deploy/                                       # 離線渲染產出（供既有資料夾掃描 Pipeline 執行 kubectl apply）
 │   ├── 00-robot-team-a/{00-platform.yaml,10-alice.yaml,10-bob.yaml}
 │   └── 00-robot-team-{b..e}/...                  # 5 團隊 × (平台 + 租戶 YAML)
 ├── monitoring/                                   # 純唯讀監控（對接既有 Prometheus + DCGM Exporter + Grafana）
-│   ├── prometheus-alerts.yaml                    # 6 條告警規則（GPU 24h 閒置 / NAS / Containers PVC / emptyDir / 節點 / OOM）
-│   └── grafana-gpu-fleet.json                    # 15-Panel 唯讀艦隊儀表板
+│   ├── prometheus-alerts.yaml                    # 6 條告警規則（GPU 24h 閒置 / NAS / Containers PVC / emptyDir / 節點 / OOM 15m）
+│   ├── prometheus-alerts-test.yaml               # promtool test rules 離線單元測試集
+│   └── grafana-gpu-fleet.json                    # 16-Panel (4 列 12 圖表) 唯讀艦隊儀表板
 ├── config/                                       # 99-robotics-env.sh、npm-tar-v7-shim.js、storage.conf (overlay)、雙 FastDDS、XRDP、Air-Gap Selkies
-├── scripts/                                      # render-fleet.sh、verify-deploy.sh、init-gpu-node.sh、smoke-test-tenant.sh、test-pvc-recovery.sh、start-*
+├── scripts/                                      # fleet-ctl.sh、render-fleet.sh、verify-deploy.sh、test-charts.sh、init-gpu-node.sh、smoke-test-tenant.sh、test-pvc-recovery.sh、start-*
+│   └── legacy/split-push-b64.sh                  # 舊版空氣隔離分片工具（封存）
 ├── security/apparmor/                            # 客製 AppArmor Profile (podman-rootless) 與安裝腳本
-├── supervisor/                                   # 非 Root supervisord 程序定義（7 服務）
-├── doc/                                          # v3.0 技術文件與實測報告
-│   ├── from-zero-deployment-guide.md             # 從零開始完整建置與部署手冊（節點設定、SC、Isaac Sim ROX PVC、全車隊上線）
-│   ├── b3-nas-developer-guide.md                 # B3 + NAS + Local-Path 七重掛載、Compose 持久化與 cuRobo JIT 快取規範
-│   ├── selkies-no-https-guide.md                 # 無 HTTPS 內網 Selkies WebRTC / WebSockets / XRDP 驗證指引
-│   ├── v3-cluster-and-skill-verification-report.md # v3.0.0 + robot-skill v3.3.0 + robot-curobo v1.2.0 實機驗證與修復報告
-│   ├── v3-cve-security-audit.md                  # v3.0.0 Trivy CVE 安全稽核與漏洞修復報告（0 Fixable HIGH/CRITICAL）
-│   ├── helm-multiuser-pvc.md · k8s-node-setup.md · ros2-rootless-docker.md · rootless-docker-security.md
-│   └── selkies-rdp-ssh.md · blender-isaac-sim.md · tenant-compose-runbook.md · verification-guide.md
-└── docs/                                         # 互動式可視化架構與操作手冊 (GitHub Pages / 本網站)
+├── supervisor/                                   # 單一整合檔 supervisord-nonroot.conf（7 項常駐服務，移除分散 .conf）
+├── doc/                                          # v3.0 6 篇精簡權威手冊 + archive 歷史審計報告
+│   ├── 01-production-deploy.md                   # 生產環境部署指南（100 租戶 / 4 GPU 節點 / Air-Gap / HA rdp-router）
+│   ├── 02-single-node-dev.md                     # 個人單機測試部署指南（fleet-ctl.sh dev-bootstrap）
+│   ├── 03-tenant-user-guide.md                   # 租戶與開發者使用手冊（連線 / 7 條掛載 / Rootless Compose / ROS 2 / Blender / Isaac）
+│   ├── 04-security-and-images.md                 # 安全架構重點與權威 4 類 Docker 映像檔清單
+│   ├── 05-ops-and-troubleshooting.md             # Day-2 維運 CLI（fleet-ctl.sh）、CI、故障排除與 GPU 節點搬遷 SOP
+│   ├── 06-resource-tuning-and-monitoring.md      # 個別資源調整 SOP（tenants.csv / overrides）與監控告警處置手冊
+│   └── archive/                                  # 歷史驗證與 CVE 審計報告（v3-cve-security-audit / v3-cluster-and-skill / e2e / v2.1）
+└── docs/                                         # 互動式可視化架構與操作手冊 (GitHub Pages / 本網站，支援手機與電腦桌面切換)
     ├── .nojekyll
     ├── index.html
     └── assets/handbook-data.js`

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" data-theme="light">
+<html lang="zh-Hant" data-theme="light" data-view="desktop">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>robot-infra v3.0 可視化架構與操作手冊 — 100-Tenant Air-Gap GPU Robotics Platform</title>
-  <meta name="description" content="robot-infra v3.0.0 百人多租戶無外網 GPU 機器人開發架構與可視化操作手冊：涵蓋 5 團隊 Namespace、4 台專用 GPU 節點、雙零迴圈 Charts、零干擾 NetworkPolicy、B3 + NAS + Local-Path 七重儲存、rdp-router 單一入口原生 RDP、Trivy 0 可修補 CVE 與唯讀 Prometheus/DCGM 監控。" />
+  <meta name="description" content="robot-infra v3.0.0 百人多租戶無外網 GPU 機器人開發架構與可視化操作手冊：涵蓋 5 團隊 Namespace、4 台專用 GPU 節點、雙零迴圈 Charts（JSON Schema 驗證）、fleet-ctl 統一維運、零干擾 NetworkPolicy、B3 + NAS + Local-Path 七重儲存、rdp-router HA 單一入口原生 RDP、Trivy 0 可修補 CVE 與唯讀 Prometheus/DCGM 監控。" />
   <meta property="og:title" content="robot-infra v3.0 可視化架構與操作手冊" />
-  <meta property="og:description" content="以互動拓撲與原理圖解掌握 100 租戶 / 4 GPU 節點、雙零迴圈 Helm Charts、零干擾 NetworkPolicy、B3+NAS+Local-Path 七重儲存、rdp-router 單一入口與 Trivy 0 CVE 安全基線。" />
+  <meta property="og:description" content="以互動拓撲與原理圖解掌握 100 租戶 / 4 GPU 節點、雙零迴圈 Helm Charts、fleet-ctl 維運、零干擾 NetworkPolicy、B3+NAS+Local-Path 七重儲存、rdp-router HA 單一入口與 Trivy 0 CVE 安全基線。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -132,13 +132,55 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-shrink: 0;
     }
+
+    /* Segmented View Mode Toggle (Desktop / Mobile) */
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .view-switch-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 10px;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .view-switch-btn:hover { color: var(--ink); }
+    .view-switch-btn.active {
+      background: var(--surface);
+      color: var(--accent);
+      border-color: var(--border);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+    .view-switch-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .view-switch-btn svg { width: 14px; height: 14px; flex-shrink: 0; }
 
     .btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
-      height: 32px;
+      height: 34px;
       padding: 0 11px;
       border: 1px solid var(--border);
       background: var(--surface);
@@ -147,6 +189,8 @@
       font-family: var(--font-sans);
       font-size: 13px;
       font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
       transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
     }
@@ -170,6 +214,16 @@
     }
 
     .mobile-menu-btn { display: none; }
+
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(2px);
+      z-index: 29;
+    }
+    .sidebar-backdrop.open { display: block; }
 
     /* Layout Shell */
     .layout {
@@ -252,7 +306,7 @@
       padding: 36px 40px 96px;
     }
     .container {
-      max-width: 1060px;
+      max-width: 1100px;
       margin: 0 auto;
     }
 
@@ -832,19 +886,21 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
     table {
       width: 100%;
       border-collapse: collapse;
       font-size: 13.5px;
       text-align: left;
+      line-height: 1.55;
     }
     th {
       background: var(--surface-subtle);
       color: var(--ink-secondary);
       font-weight: 600;
       font-size: 12px;
-      padding: 10px 14px;
+      padding: 11px 14px;
       border-bottom: 1px solid var(--border);
       white-space: nowrap;
     }
@@ -854,6 +910,7 @@
       vertical-align: top;
       color: var(--ink-secondary);
     }
+    tbody tr:hover td { background: var(--surface-subtle); }
     tr:last-child td { border-bottom: none; }
     td strong, td .cell-primary { color: var(--ink); font-weight: 600; }
     .text-danger { color: var(--danger); font-weight: 700; }
@@ -871,29 +928,40 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
       padding: 8px 12px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.16);
       font-family: var(--font-mono);
       font-size: 11.5px;
       color: #94a3b8;
     }
+    .code-head span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .copy-btn {
-      border: 1px solid rgba(148, 163, 184, 0.25);
+      border: 1px solid rgba(148, 163, 184, 0.28);
       background: transparent;
       color: #cbd5e1;
       font-family: var(--font-mono);
-      font-size: 11px;
-      padding: 3px 8px;
+      font-size: 11.5px;
+      padding: 4px 10px;
       border-radius: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     }
-    .copy-btn:hover { background: rgba(148, 163, 184, 0.14); color: #ffffff; }
+    .copy-btn:hover { background: rgba(148, 163, 184, 0.16); color: #ffffff; border-color: rgba(148, 163, 184, 0.45); }
     pre.code-body {
       margin: 0;
       padding: 14px;
       overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
       font-size: 12.5px;
-      line-height: 1.6;
+      line-height: 1.62;
       color: var(--code-text);
     }
     p code, li code, td code {
@@ -903,6 +971,7 @@
       padding: 1px 5px;
       font-size: 0.88em;
       color: var(--ink);
+      overflow-wrap: anywhere;
     }
 
     /* Subsystem & Security Tier Cards */
@@ -1086,24 +1155,266 @@
     .search-item-title { font-weight: 600; font-size: 13.5px; }
     .search-item-sub { font-size: 12px; color: var(--ink-muted); font-family: var(--font-mono); margin-top: 2px; }
 
-    /* Responsive */
-    @media (max-width: 1080px) {
-      .topo-body { grid-template-columns: 1fr; }
-      .topo-stage { border-right: none; border-bottom: 1px solid var(--border); }
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-2, .grid-3, .cve-grid { grid-template-columns: 1fr; }
+    /* Mobile Bottom Quick Navigation (Hidden in Desktop Mode) */
+    .mobile-bottom-nav {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(54px + env(safe-area-inset-bottom, 0px));
+      padding: 0 6px env(safe-area-inset-bottom, 0px);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      z-index: 38;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-items: center;
     }
-    @media (max-width: 860px) {
-      .mobile-menu-btn { display: inline-flex; }
-      .brand-meta { display: none; }
-      .sidebar {
-        transform: translateX(-100%);
-        transition: transform 180ms ease;
+    .mbn-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-height: 44px;
+      padding: 4px 2px;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      text-decoration: none;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+    .mbn-item svg { width: 17px; height: 17px; }
+    .mbn-item.active, .mbn-item:hover { color: var(--accent); font-weight: 600; }
+
+    .mobile-scroll-hint {
+      display: none;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      text-align: center;
+      padding: 6px 10px;
+      background: var(--surface-subtle);
+      border-top: 1px solid var(--border);
+    }
+
+    /* Desktop Mode Overrides (Guaranteed full desktop layout even on narrow screens when explicitly selected) */
+    @media (max-width: 1160px) {
+      html[data-view="desktop"] .topo-body { grid-template-columns: 1fr; }
+      html[data-view="desktop"] .topo-stage { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+    @media (max-width: 960px) {
+      html[data-view="desktop"] body {
+        min-width: 1080px;
+        overflow-x: auto;
+      }
+      html[data-view="desktop"] .topbar {
+        min-width: 1080px;
+      }
+    }
+
+    /* Explicit Mobile Mode (Works identically on phones AND when toggled to Mobile View on desktop monitors) */
+    html[data-view="mobile"] {
+      --header-h: 52px;
+    }
+    html[data-view="mobile"] body {
+      font-size: 14.5px;
+      line-height: 1.65;
+    }
+    html[data-view="mobile"] .topbar {
+      padding: 0 12px;
+      gap: 8px;
+    }
+    html[data-view="mobile"] .topbar-left { gap: 8px; }
+    html[data-view="mobile"] .brand-meta,
+    html[data-view="mobile"] .kbd,
+    html[data-view="mobile"] .search-label-full { display: none; }
+    html[data-view="mobile"] .brand { font-size: 14px; gap: 7px; }
+    html[data-view="mobile"] .mobile-menu-btn {
+      display: inline-flex;
+      min-height: 36px;
+      padding: 0 9px;
+      font-size: 12.5px;
+    }
+    html[data-view="mobile"] .view-switch-btn {
+      padding: 0 8px;
+      font-size: 12px;
+    }
+    html[data-view="mobile"] .btn {
+      min-height: 36px;
+      padding: 0 9px;
+      font-size: 12.5px;
+    }
+    html[data-view="mobile"] .sidebar {
+      width: min(296px, 84vw);
+      transform: translateX(-104%);
+      transition: transform 200ms ease;
+      box-shadow: var(--shadow-float);
+      z-index: 45;
+      top: 0;
+      padding-top: 18px;
+    }
+    html[data-view="mobile"] .sidebar.open { transform: translateX(0); }
+    html[data-view="mobile"] .nav-link {
+      min-height: 44px;
+      align-items: center;
+      font-size: 14px;
+      padding: 10px 12px;
+    }
+    html[data-view="mobile"] .main {
+      margin-left: 0;
+      padding: 18px 14px 86px;
+    }
+    html[data-view="mobile"] .container {
+      max-width: 100%;
+    }
+    /* Crisp centered phone frame when previewing Mobile Mode on wide desktop screens */
+    @media (min-width: 600px) {
+      html[data-view="mobile"] body {
+        background: var(--surface-subtle);
+      }
+      html[data-view="mobile"] .main {
+        max-width: 480px;
+        margin: 14px auto 74px;
+        padding: 20px 16px 32px;
+        background: var(--bg);
+        border: 1px solid var(--border-strong);
+        border-radius: 16px;
         box-shadow: var(--shadow-float);
       }
-      .sidebar.open { transform: translateX(0); }
-      .main { margin-left: 0; padding: 24px 18px 72px; }
+      html[data-view="mobile"] .mobile-bottom-nav {
+        max-width: 480px;
+        left: 50%;
+        right: auto;
+        width: 100%;
+        transform: translateX(-50%);
+        border-left: 1px solid var(--border-strong);
+        border-right: 1px solid var(--border-strong);
+        border-radius: 12px 12px 0 0;
+      }
     }
+    html[data-view="mobile"] .hero {
+      padding-bottom: 22px;
+      margin-bottom: 24px;
+    }
+    html[data-view="mobile"] .meta-line {
+      font-size: 11px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+    html[data-view="mobile"] .hero h1 {
+      font-size: 22px;
+      line-height: 1.28;
+    }
+    html[data-view="mobile"] .hero-desc {
+      font-size: 14px;
+      margin-bottom: 18px;
+    }
+    html[data-view="mobile"] section.chapter {
+      padding-top: 16px;
+      margin-bottom: 40px;
+    }
+    html[data-view="mobile"] section.chapter + section.chapter {
+      padding-top: 32px;
+    }
+    html[data-view="mobile"] .chapter-title { font-size: 20px; }
+    html[data-view="mobile"] .chapter-lead { font-size: 14px; margin-bottom: 18px; }
+    html[data-view="mobile"] .kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    html[data-view="mobile"] .kpi-card { padding: 12px; }
+    html[data-view="mobile"] .kpi-value { font-size: 14px; }
+    html[data-view="mobile"] .kpi-sub { font-size: 11px; }
+    html[data-view="mobile"] .grid-2,
+    html[data-view="mobile"] .grid-3,
+    html[data-view="mobile"] .cve-grid,
+    html[data-view="mobile"] .topo-body {
+      grid-template-columns: 1fr;
+    }
+    html[data-view="mobile"] .topo-stage {
+      border-right: none;
+      border-bottom: 1px solid var(--border);
+      padding: 12px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    html[data-view="mobile"] #topologySvg,
+    html[data-view="mobile"] .principle-svg {
+      min-width: 680px;
+    }
+    html[data-view="mobile"] .diagram-body {
+      padding: 12px;
+    }
+    html[data-view="mobile"] .diagram-head {
+      padding: 12px 14px;
+    }
+    html[data-view="mobile"] .mobile-scroll-hint { display: block; }
+    html[data-view="mobile"] .topo-toolbar {
+      padding: 12px;
+      flex-direction: column;
+      align-items: stretch;
+    }
+    html[data-view="mobile"] .flow-tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 4px;
+      scrollbar-width: thin;
+    }
+    html[data-view="mobile"] .tab-btn {
+      flex-shrink: 0;
+      min-height: 40px;
+      padding: 0 12px;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    html[data-view="mobile"] .card,
+    html[data-view="mobile"] .subsystem-card { padding: 15px; }
+    html[data-view="mobile"] .faq-item summary {
+      min-height: 48px;
+      padding: 12px 14px;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+    html[data-view="mobile"] .check-item { padding: 12px; }
+    html[data-view="mobile"] .check-item input[type="checkbox"] {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    html[data-view="mobile"] .copy-btn {
+      min-height: 32px;
+      padding: 4px 10px;
+    }
+    html[data-view="mobile"] pre.code-body {
+      padding: 12px;
+      font-size: 12px;
+    }
+    html[data-view="mobile"] th,
+    html[data-view="mobile"] td {
+      padding: 9px 10px;
+      font-size: 12.8px;
+    }
+    html[data-view="mobile"] .filter-bar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    html[data-view="mobile"] .search-input {
+      max-width: none;
+      min-width: 0;
+      width: 100%;
+      height: 42px;
+      font-size: 14px;
+    }
+    html[data-view="mobile"] .tour-keys { display: none; }
+    html[data-view="mobile"] .mobile-bottom-nav { display: grid; }
   </style>
 </head>
 <body>
@@ -1112,18 +1423,30 @@
       <button id="mobileMenuBtn" class="btn mobile-menu-btn" type="button" aria-label="開啟章節導覽">目錄</button>
       <a class="brand" href="#overview">
         <span class="brand-mark">RI</span>
-        <span>robot-infra 可視化手冊</span>
+        <span>robot-infra 手冊</span>
       </a>
-      <span class="brand-meta">v3.0.0 · 100 Tenants / 4 GPU Nodes · B3+NAS+Local-Path · rdp-router · Trivy 0 CVE · 0 RBAC</span>
+      <span class="brand-meta">v3.0.0 · 100 Tenants / 4 GPU Nodes · fleet-ctl · B3+NAS+Local-Path · rdp-router HA · Trivy 0 CVE</span>
     </div>
     <div class="topbar-right">
+      <div class="view-switch" role="group" aria-label="電腦版與手機版顯示切換">
+        <button id="viewDesktopBtn" class="view-switch-btn active" type="button" data-view-mode="desktop" aria-pressed="true" title="切換為電腦桌面排版">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <span>電腦版</span>
+        </button>
+        <button id="viewMobileBtn" class="view-switch-btn" type="button" data-view-mode="mobile" aria-pressed="false" title="切換為手機單欄觸控排版">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+          <span>手機版</span>
+        </button>
+      </div>
       <button id="openSearchBtn" class="btn" type="button" aria-label="開啟全文搜尋">
-        <span>搜尋手冊</span>
+        <span>搜尋</span><span class="search-label-full">手冊</span>
         <span class="kbd">⌘K</span>
       </button>
-      <button id="themeToggleBtn" class="btn" type="button" aria-label="切換深淺色主題">深色模式</button>
+      <button id="themeToggleBtn" class="btn" type="button" aria-label="切換深淺色主題">深色</button>
     </div>
   </header>
+
+  <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
   <div class="layout">
     <aside id="sidebar" class="sidebar" aria-label="手冊章節目錄">
@@ -1131,7 +1454,8 @@
       <ul id="navList" class="nav-list"></ul>
       <div class="sidebar-footer">
         <div><strong>內網單一映像</strong><br /><span class="mono">registry.internal:5000/.../workspace:3.0.0</span></div>
-        <div><strong>雙零迴圈 Helm Charts</strong><br /><span class="mono">robot-platform + robot-workspace (v3.0.0)</span></div>
+        <div><strong>雙零迴圈 Helm Charts</strong><br /><span class="mono">robot-platform + robot-workspace (Schema)</span></div>
+        <div><strong>統一 Day-2 CLI 與 CI</strong><br /><span class="mono">scripts/fleet-ctl.sh · test-charts.sh</span></div>
         <div><strong>核心邊界原則</strong><br />0 Cluster-Scoped · 0 RBAC · Trivy 0/0 CVE</div>
       </div>
     </aside>
@@ -1142,10 +1466,10 @@
         <!-- ================= CHAPTER 01: OVERVIEW & INTERACTIVE TOPOLOGY ================= -->
         <section id="overview" class="chapter">
           <div class="hero">
-            <div class="meta-line">v3.0.0 FLEET · 100 TENANTS / 4 GPU NODES / 5 TEAM NS · B3+NAS+LOCAL-PATH · RDP-ROUTER · TRIVY 0 FIXABLE CVE · 0 RBAC</div>
+            <div class="meta-line">v3.0.0 FLEET · 100 TENANTS / 4 GPU NODES / 5 TEAM NS · FLEET-CTL CLI · B3+NAS+LOCAL-PATH · RDP-ROUTER HA · TRIVY 0 CVE</div>
             <h1>百人離線多租戶 GPU 機器人開發架構與操作手冊（v3.0）</h1>
             <p class="hero-desc">
-              <code>robot-infra v3.0.0</code> 專為無外網、無 HTTPS、無 ArgoCD 且僅有 NAS NFS 的企業級 K8s 叢集打造：將 100 位機器人開發者均攤於 4 台專用 GPU 節點（<code>workload=robot-gpu</code>）與 5 個團隊 Namespace（<code>robot-team-a..e</code>），透過雙零迴圈 Helm Charts（<code>robot-platform</code> + <code>robot-workspace</code>）、<strong>零干擾 NetworkPolicy</strong>、<strong>B3 + NAS + Local-Path 七重儲存掛載</strong>、選配 <strong><code>rdp-router</code> 單一入口原生 RDP</strong> 與 <strong>Trivy 0 可修補 HIGH/CRITICAL CVE</strong> 安全基線，讓全員安全使用 ROS 2 Jazzy、MoveIt 2、Isaac Sim、Blender MCP 與 Rootless <code>docker compose</code>，並對叢集既有業務零侵入。
+              <code>robot-infra v3.0.0</code> 專為無外網、無 HTTPS、無 ArgoCD 且僅有 NAS NFS 的企業級 K8s 叢集打造：將 100 位機器人開發者均攤於 4 台專用 GPU 節點（<code>workload=robot-gpu</code>）與 5 個團隊 Namespace（<code>robot-team-a..e</code>），透過雙零迴圈 Helm Charts（含 <code>values.schema.json</code> 驗證）、統一維運 CLI <code>scripts/fleet-ctl.sh</code>、<strong>零干擾 NetworkPolicy</strong>、<strong>B3 + NAS + Local-Path 七重儲存掛載</strong>、高可用 <strong><code>rdp-router</code> 單一入口原生 RDP</strong> 與 <strong>Trivy 0 可修補 HIGH/CRITICAL CVE</strong> 安全基線，讓全員安全使用 ROS 2 Jazzy、MoveIt 2、Isaac Sim、Blender MCP 與 Rootless <code>docker compose</code>，並對叢集既有業務零侵入。
             </p>
             <div class="kpi-grid">
               <div class="kpi-card">
@@ -1154,19 +1478,19 @@
                 <div class="kpi-sub">5 Team NS × 20 人 · workload=robot-gpu</div>
               </div>
               <div class="kpi-card">
-                <div class="kpi-label">安全邊界與 Trivy 稽核</div>
+                <div class="kpi-label">安全邊界與 CI 驗證</div>
                 <div class="kpi-value">0 RBAC · Trivy 0/0</div>
-                <div class="kpi-sub">零干擾 NetPol · 0 靜態密鑰 · 8 項 CI 閘門</div>
+                <div class="kpi-sub">零干擾 NetPol · Schema · 13 項 Chart 測試</div>
               </div>
               <div class="kpi-card">
                 <div class="kpi-label">B3 + NAS + Local-Path 儲存</div>
                 <div class="kpi-value">40G NAS · 60G PVC · 18G Cache</div>
-                <div class="kpi-sub">預設 robot-local-path · 可切 emptyDir</div>
+                <div class="kpi-sub">逐人 containers_gi · 可切 emptyDir</div>
               </div>
               <div class="kpi-card">
                 <div class="kpi-label">無 HTTPS 三層保底連線</div>
-                <div class="kpi-value">WebRTC · WS · rdp-router</div>
-                <div class="kpi-sub">共享單一 :3389 · 動態 0600 TLS Key</div>
+                <div class="kpi-value">WebRTC · WS · rdp-router HA</div>
+                <div class="kpi-sub">2× 副本 PDB · 共享單一 :3389 · 0600 Key</div>
               </div>
             </div>
           </div>
@@ -1334,6 +1658,7 @@
                     <text class="node-sub" x="410" y="406">RAM: /dev/shm 4Gi + /run/user/1000 1Gi · robot-registries-conf</text>
                   </g>
                 </svg>
+                <div class="mobile-scroll-hint">← 左右滑動檢視完整互動拓撲，點擊節點看規格 →</div>
               </div>
 
               <aside class="topo-inspector" aria-label="選取節點詳細資訊">
@@ -1657,7 +1982,7 @@
             </table>
           </div>
           <div class="card" style="margin-bottom:24px;padding:14px 18px;font-size:13.3px;color:var(--ink-secondary);">
-            <strong style="color:var(--ink);">上游未修補（Unfixed Upstream）CVE 透明揭露（詳見 <code>doc/v3-cve-security-audit.md §4</code>）：</strong>
+            <strong style="color:var(--ink);">上游未修補（Unfixed Upstream）CVE 透明揭露（詳見 <code>doc/04-security-and-images.md</code> 與 <code>doc/archive/v3-cve-security-audit.md §4</code>）：</strong>
             執行 <code>trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1</code> 回報 <strong>0 項可修補漏洞</strong>；不加 <code>--ignore-unfixed</code> 時之 640 項均屬 Ubuntu 24.04 官方尚未釋出修補版本之兩組套件——<code>linux-libc-dev</code>（43C/595H，僅為 <code>build-essential</code> 使用者空間 C 標頭檔，容器內不執行 Linux Kernel）與 <code>libwebkitgtk-6.0-4</code>（2H，<code>CVE-2026-3909</code>，受純內網無公網 Egress 隔離保護）。
           </div>
 
@@ -1812,11 +2137,12 @@
                   <button class="copy-btn" type="button" data-copy="kubectl label nodes gpu-node-{1..4} workload=robot-gpu
 kubectl taint nodes gpu-node-{1..4} workload=robot-gpu:NoSchedule
 
-# 於每台專用 GPU 節點先乾跑再套用（切勿於非 GPU 節點執行）
-sudo bash scripts/init-gpu-node.sh --dry-run
-sudo bash scripts/init-gpu-node.sh
-sudo mkdir -p /var/lib/kubelet/seccomp
-sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/
+# 於每台專用 GPU 節點先唯讀檢視（--check）再套用 sysctl + Seccomp + 內網 Registry
+./scripts/init-gpu-node.sh --check
+sudo ./scripts/init-gpu-node.sh \
+  --install-seccomp \
+  --registry registry.internal:5000 \
+  --insecure-registry
 
 # 一次性安裝 GPU Local-Path Provisioner（僅預設 pvc 模式需要；emptyDir 模式可略過）
 kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml">複製指令</button>
@@ -1825,15 +2151,14 @@ kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml">複製指令</b
 kubectl label nodes gpu-node-{1..4} workload=robot-gpu
 kubectl taint nodes gpu-node-{1..4} workload=robot-gpu:NoSchedule
 
-# 2. 於每台 GPU 節點執行一次性初始化（寫入 99-robot-gpu-node.conf 與 /var/lib/robot-local-path）
-sudo bash scripts/init-gpu-node.sh --dry-run
-sudo bash scripts/init-gpu-node.sh
+# 2. 於每台 GPU 節點先 --check，再一次套用 sysctl + Seccomp + containerd Registry
+./scripts/init-gpu-node.sh --check
+sudo ./scripts/init-gpu-node.sh \
+  --install-seccomp \
+  --registry registry.internal:5000 \
+  --insecure-registry
 
-# 3. 部署 49-syscall Seccomp Profile（可選安裝客製 AppArmor）
-sudo mkdir -p /var/lib/kubelet/seccomp
-sudo cp charts/robot-workspace/files/podman-rootless-seccomp.json /var/lib/kubelet/seccomp/
-
-# 4. 一次性安裝 GPU Local-Path Provisioner（僅預設 pvc 模式需要；emptyDir 模式免裝）
+# 3. 一次性安裝 GPU Local-Path Provisioner（僅預設 pvc 模式需要；emptyDir 模式免裝）
 kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml</pre>
               </div>
             </div>
@@ -1860,7 +2185,7 @@ kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml</pre>
           <div class="chapter-eyebrow">CHAPTER 05 · FLEET REGISTRY &amp; OFFLINE PIPELINE</div>
           <h2 class="chapter-title">Fleet 清冊與 7 大離線部署流水線情境</h2>
           <p class="chapter-lead">
-            無 ArgoCD、無外網環境下的標準化交付流程：透過 <code>fleet/teams.yaml</code> + <code>fleet/tenants.csv</code> 離線渲染靜態 YAML 至 <code>deploy/</code> 與 <code>infra/rdp-router/routes-configmap.yaml</code>，經 <code>verify-deploy.sh</code> 8 大安全閘門把關後直接交由既有資料夾掃描 Pipeline 執行 <code>kubectl apply</code>。
+            無 ArgoCD、無外網環境下的標準化交付流程（詳見 <code>doc/01-production-deploy.md</code>）：透過 <code>fleet/teams.yaml</code> + 11 欄 <code>fleet/tenants.csv</code> + 選填 <code>fleet/overrides/&lt;user&gt;.yaml</code>，以統一 CLI <code>scripts/fleet-ctl.sh</code> 離線渲染靜態 YAML 至 <code>deploy/</code> 與 <code>infra/rdp-router/routes-configmap.yaml</code>，經 <code>verify-deploy.sh</code> 與 <code>test-charts.sh</code>（13 項 Schema 測試）把關後交由既有 Pipeline 執行 <code>kubectl apply</code>。
           </p>
 
           <div class="card">
@@ -1870,45 +2195,47 @@ kubectl apply -f infra/local-path-gpu/local-path-gpu-nodes.yaml</pre>
 
           <div class="grid-2" style="margin-top:16px;">
             <div class="card">
-              <div class="sub-kicker">OFFLINE FLEET PIPELINE</div>
-              <h3 style="margin:6px 0 8px;font-size:15.5px;">一鍵渲染 deploy/ + rdp-router 並通過 8 項 CI 安全閘門</h3>
+              <div class="sub-kicker">UNIFIED FLEET-CTL PIPELINE</div>
+              <h3 style="margin:6px 0 8px;font-size:15.5px;">一鍵渲染 deploy/ + rdp-router 並通過 CI 與 Schema 閘門</h3>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
-                使用 <code>scripts/render-fleet.sh</code> 將雙零迴圈 Chart 渲染成 <code>deploy/00-robot-team-{a..e}/{00-platform,10-&lt;user&gt;}.yaml</code> 並同步產出 <code>rdp-router</code> 路由表，再執行 <code>scripts/verify-deploy.sh</code> 強制稽核零干擾規則。
+                使用 <code>scripts/fleet-ctl.sh</code> 渲染 <code>deploy/00-robot-team-{a..e}/</code>、同步 <code>infra/</code> 映像與 <code>rdp-router</code> 路由表，並執行 <code>verify</code> 與 13 項 <code>test-charts.sh</code> 驗證。
               </p>
               <div class="code-card">
                 <div class="code-head">
-                  <span>離線渲染與 CI 閘門檢查</span>
-                  <button class="copy-btn" type="button" data-copy="./scripts/render-fleet.sh
-./scripts/verify-deploy.sh">複製</button>
+                  <span>離線渲染與 CI / Schema 閘門</span>
+                  <button class="copy-btn" type="button" data-copy="./scripts/fleet-ctl.sh render
+./scripts/fleet-ctl.sh verify
+./scripts/test-charts.sh">複製</button>
                 </div>
-                <pre class="code-body">./scripts/render-fleet.sh
-./scripts/verify-deploy.sh</pre>
+                <pre class="code-body">./scripts/fleet-ctl.sh render
+./scripts/fleet-ctl.sh verify
+./scripts/test-charts.sh</pre>
               </div>
             </div>
 
             <div class="card">
-              <div class="sub-kicker">ZERO-PLAINTEXT AUTH SECRET</div>
-              <h3 style="margin:6px 0 8px;font-size:15.5px;">預建租戶憑證 Secret 與資料夾式 kubectl apply</h3>
+              <div class="sub-kicker">ZERO-PLAINTEXT AUTH SECRET &amp; RDP PROFILES</div>
+              <h3 style="margin:6px 0 8px;font-size:15.5px;">批次補齊憑證 Secret、產出 .rdp 設定檔與目錄套用</h3>
               <p style="margin:0 0 10px;font-size:13.5px;color:var(--ink-secondary);">
-                <code>deploy/</code> 內零明文密碼：由管理員預建團隊 Namespace 與 <code>&lt;user&gt;-auth</code> Secret，再交由既有 Pipeline 掃描各團隊目錄執行 <code>kubectl apply</code>。
+                <code>deploy/</code> 內零明文密碼：以 <code>bootstrap-secrets</code> 批次補齊遺失 Secret（永不覆蓋既有；CSV 權限 <code>0600</code> 輸出於 repo 外）並批次匯出雙擊即用的 <code>.rdp</code> / <code>.remmina</code>。
               </p>
               <div class="code-card">
                 <div class="code-head">
-                  <span>建立認證 Secret 並套用團隊目錄</span>
-                  <button class="copy-btn" type="button" data-copy="kubectl -n robot-team-a create secret generic alice-auth \
-  --from-literal=username=alice --from-literal=password='StrongPass!'
-kubectl apply -f deploy/00-robot-team-a/">複製</button>
+                  <span>批次建立 Secret、匯出 RDP 檔並套用團隊目錄</span>
+                  <button class="copy-btn" type="button" data-copy="./scripts/fleet-ctl.sh bootstrap-secrets --create-namespaces --output /tmp/robot-tenant-credentials.csv
+./scripts/fleet-ctl.sh export-rdp-profiles --host rdp.robot.internal --out-dir /tmp/robot-rdp-profiles
+for d in deploy/00-*; do kubectl apply -f &quot;$d/&quot;; done">複製</button>
                 </div>
-                <pre class="code-body">kubectl -n robot-team-a create secret generic alice-auth \
-  --from-literal=username=alice --from-literal=password='StrongPass!'
-kubectl apply -f deploy/00-robot-team-a/</pre>
+                <pre class="code-body">./scripts/fleet-ctl.sh bootstrap-secrets --create-namespaces --output /tmp/robot-tenant-credentials.csv
+./scripts/fleet-ctl.sh export-rdp-profiles --host rdp.robot.internal --out-dir /tmp/robot-rdp-profiles
+for d in deploy/00-*; do kubectl apply -f "$d/"; done</pre>
               </div>
             </div>
           </div>
 
           <h3 class="sub-title">Docker Images 總覽與 <code>local-path-provisioner</code> 用途說明（4 大分類）</h3>
           <p class="chapter-lead" style="margin-bottom:14px;">
-            對應 <code>doc/01-production-deploy.md §0.4</code>：清楚區分 Air-Gap 執行期映像、離線技能發佈包與建置機基底映像；其中 <code>rancher/local-path-provisioner:v0.0.39</code> 與 <code>library/busybox:1.38-musl</code> <strong>僅於預設 <code>robot-local-path</code> PVC 模式需要</strong>，採 <code>--containers-mode emptyDir</code> 時完全免用。
+            對應 <code>doc/04-security-and-images.md §2</code>：清楚區分 Air-Gap 執行期映像、離線技能發佈包與建置機基底映像；其中 <code>rancher/local-path-provisioner:v0.0.39</code> 與 <code>library/busybox:1.38-musl</code> <strong>僅於預設 <code>robot-local-path</code> PVC 模式需要</strong>，採 <code>--containers-mode emptyDir</code> 時完全免用。
           </p>
           <div class="table-wrap">
             <table>
@@ -1953,7 +2280,7 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
           <div class="diagram-card">
             <div class="diagram-head">
               <div class="diagram-title">原理圖 6：純唯讀多租戶 GPU / NAS / 本機磁碟監控資料流（零自動縮容控制器 · 零 RBAC）</div>
-              <div class="diagram-caption">monitoring/prometheus-alerts.yaml · monitoring/grafana-gpu-fleet.json · tenant-gpu-status</div>
+              <div class="diagram-caption">prometheus-alerts.yaml · prometheus-alerts-test.yaml · grafana-gpu-fleet.json (16 Panels) · DCGM honor_labels: true</div>
             </div>
             <div class="diagram-body">
               <svg class="principle-svg" viewBox="0 0 880 184" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="v3.0 唯讀 Prometheus 與 DCGM 監控架構圖">
@@ -1965,30 +2292,30 @@ kubectl apply -f deploy/00-robot-team-a/</pre>
                 <rect class="svg-box" x="14" y="22" width="234" height="140" />
                 <text class="svg-kicker" x="26" y="42">1. 叢集既有 EXPORTERS</text>
                 <text class="svg-heading" x="26" y="62">零額外安裝 · 直接沿用</text>
-                <text class="svg-sub" x="26" y="82">NVIDIA DCGM Exporter (GPU/VRAM)</text>
+                <text class="svg-sub" x="26" y="82">NVIDIA DCGM (honor_labels: true)</text>
                 <text class="svg-sub" x="26" y="98">Kubelet / cAdvisor (NAS/emptyDir)</text>
                 <text class="svg-sub" x="26" y="114">Node Exporter (4 台 GPU 硬碟)</text>
-                <text class="svg-muted" x="26" y="138">kube-state-metrics (OOMKilled / Labels)</text>
+                <text class="svg-muted" x="26" y="138">kube-state-metrics (OOM / Restarts)</text>
 
                 <path class="svg-arrow" d="M 248 92 L 282 92" marker-end="url(#gArrow)" />
 
                 <rect class="svg-box-accent" x="286" y="22" width="268" height="140" />
-                <text class="svg-kicker" x="298" y="42">2. PROMETHEUS 6 條告警規則</text>
-                <text class="svg-heading" x="298" y="62">monitoring/prometheus-alerts.yaml</text>
-                <text class="svg-sub" x="298" y="82">GPU 24h &lt;5% · NAS / Containers PVC &gt;85%</text>
-                <text class="svg-sub" x="298" y="98">本機 emptyDir &gt;85% · OOMKilled</text>
+                <text class="svg-kicker" x="298" y="42">2. PROMETHEUS 6 條規則 + 單元測試</text>
+                <text class="svg-heading" x="298" y="62">prometheus-alerts.yaml + test</text>
+                <text class="svg-sub" x="298" y="82">GPU 24h &lt;5% · NAS / Containers &gt;85%</text>
+                <text class="svg-sub" x="298" y="98">本機 emptyDir &gt;85% · OOM (15m 防誤報)</text>
                 <text class="svg-sub" x="298" y="114">GPU 節點 kubelet/local-path &gt;80%</text>
-                <text class="svg-muted" x="298" y="138">純告警通知，絕不自動刪除或縮容 Pod</text>
+                <text class="svg-muted" x="298" y="138">promtool test rules · 絕不自動縮容 Pod</text>
 
                 <path class="svg-arrow" d="M 554 92 L 588 92" marker-end="url(#gArrow)" />
 
                 <rect class="svg-box" x="592" y="22" width="274" height="140" />
-                <text class="svg-kicker" x="604" y="42">3. 唯讀 GRAFANA + 單人診斷</text>
-                <text class="svg-heading" x="604" y="62">grafana-gpu-fleet.json (15 Panels)</text>
-                <text class="svg-sub" x="604" y="82">Row 1: 100 人總覽 &amp; 24h 閒置榜</text>
-                <text class="svg-sub" x="604" y="98">Row 2–4: 單人 GPU / 磁碟 / OOM</text>
-                <text class="svg-muted" x="604" y="122">搭配單 Pod /usr/local/bin/tenant-gpu-status</text>
-                <text class="svg-muted" x="604" y="140">由管理員通知或人工釋放資源</text>
+                <text class="svg-kicker" x="604" y="42">3. 唯讀 GRAFANA + 輕量巡檢</text>
+                <text class="svg-heading" x="604" y="62">grafana-gpu-fleet.json (16 Panels)</text>
+                <text class="svg-sub" x="604" y="82">Row 1–2: 24h 閒置榜 &amp; VRAM 用量</text>
+                <text class="svg-sub" x="604" y="98">Row 3–4: 儲存水位 · OOM · Restarts(1h)</text>
+                <text class="svg-muted" x="604" y="122">搭配 fleet-ctl.sh status / tenant-gpu-status</text>
+                <text class="svg-muted" x="604" y="140">詳見 doc/06-resource-tuning-and-monitoring.md</text>
               </svg>
             </div>
           </div>
@@ -2167,7 +2494,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
           <div class="chapter-eyebrow">CHAPTER 08 · CI GATES, 3-GATE SMOKE &amp; TROUBLESHOOTING</div>
           <h2 class="chapter-title">CI 安全閘門、3-Gate 冒煙與 v3.0 排錯指南</h2>
           <p class="chapter-lead">
-            整合 <code>scripts/verify-deploy.sh</code>（8 大 CI 離線安全與配額閘門）、<code>scripts/init-gpu-node.sh</code>、<code>scripts/smoke-test-tenant.sh</code>（48 項 3-Gate 實機測試）與 <code>scripts/test-pvc-recovery.sh</code>，並收錄實跑 3 項修復與深度審計提醒；勾選進度自動儲存於瀏覽器。
+            整合 <code>.github/workflows/ci.yml</code>（8 階段自動化 CI）、<code>scripts/verify-deploy.sh</code>、<code>scripts/test-charts.sh</code>（13 項 Schema 與負向測試）、<code>scripts/init-gpu-node.sh</code>、<code>scripts/smoke-test-tenant.sh</code>（48 項 3-Gate 實機測試）與 <code>scripts/test-pvc-recovery.sh</code>，並收錄實跑修復、GPU 節點搬遷與監控排錯；勾選進度自動儲存於瀏覽器。
           </p>
 
           <div class="check-header">
@@ -2183,13 +2510,13 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
         <!-- ================= CHAPTER 09: DUAL-CHART PARAMETER REFERENCE & REPO TREE ================= -->
         <section id="reference" class="chapter">
           <div class="chapter-eyebrow">CHAPTER 09 · REFERENCE &amp; REPOSITORY</div>
-          <h2 class="chapter-title">雙 Chart 參數字典、Fleet 欄位與專案目錄結構</h2>
+          <h2 class="chapter-title">雙 Chart 參數字典、權威文件索引與專案目錄結構</h2>
           <p class="chapter-lead">
-            完整收錄 <code>fleet/teams.yaml</code>、<code>fleet/tenants.csv</code>、<code>charts/robot-platform/values.yaml</code> 與 <code>charts/robot-workspace/values.yaml</code> 核心參數；點擊參數鍵名即可快速複製。
+            完整收錄 <code>fleet/teams.yaml</code>、11 欄 <code>fleet/tenants.csv</code>、<code>fleet/overrides/&lt;user&gt;.yaml</code> 與雙 Chart（皆具 <code>values.schema.json</code>）核心參數；點擊參數鍵名即可快速複製。
           </p>
 
           <div class="filter-bar">
-            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 networkPolicy, rdpRouter, udpMuxPort, storage.containers, nasStorageClass, existingSecret）..." aria-label="篩選 v3.0 參數" />
+            <input id="refSearchInput" class="search-input" type="search" placeholder="篩選參數鍵名或說明（例如 overrides, containers_gi, isaacSim, rdpRouter, rolloutOnChange）..." aria-label="篩選 v3.0 參數" />
             <div id="refSectionTabs" class="flow-tabs" role="tablist" aria-label="依區塊篩選參數"></div>
           </div>
 
@@ -2207,6 +2534,56 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
             </table>
           </div>
 
+          <h3 class="sub-title">v3.0 精簡權威文件導覽（<code>doc/01..06</code> + <code>doc/archive/</code>）</h3>
+          <div class="table-wrap" style="margin-bottom:24px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>文件路徑</th>
+                  <th>對象與適用情境</th>
+                  <th>涵蓋重點</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="mono"><span class="cell-primary">doc/01-production-deploy.md</span></td>
+                  <td>叢集管理員 / SRE</td>
+                  <td>100 租戶 / 4 GPU 節點生產部署：SSOT、Harbor vs registry:2、<code>init-gpu-node.sh</code>、PVC vs emptyDir、HA <code>rdp-router</code> 與 <code>fleet-ctl.sh</code>。</td>
+                </tr>
+                <tr>
+                  <td class="mono"><span class="cell-primary">doc/02-single-node-dev.md</span></td>
+                  <td>開發者 / 單機測試</td>
+                  <td>個人單機 K8s 快速驗證：本機 <code>registry:2</code>、<code>fleet-ctl.sh dev-bootstrap</code> 靜態 PV、免埠 Ingress 與 <code>dev-teardown</code>。</td>
+                </tr>
+                <tr>
+                  <td class="mono"><span class="cell-primary">doc/03-tenant-user-guide.md</span></td>
+                  <td>100 位機器人開發者</td>
+                  <td>純 HTTP 連線入口（Selkies / <code>rdp-router</code> / SSH）、7 條掛載規範、Rootless Compose、ROS 2 FastDDS、Blender MCP 與 Isaac Sim 6.2。</td>
+                </tr>
+                <tr>
+                  <td class="mono"><span class="cell-primary">doc/04-security-and-images.md</span></td>
+                  <td>資安稽核 / 維運</td>
+                  <td>零 RBAC、零干擾 NetPol、動態 0600 XRDP Key、單一 <code>supervisord-nonroot.conf</code>、Trivy 0/0 CVE 與權威 4 類 Docker 映像清單。</td>
+                </tr>
+                <tr>
+                  <td class="mono"><span class="cell-primary">doc/05-ops-and-troubleshooting.md</span></td>
+                  <td>Day-2 維運 / SRE</td>
+                  <td><code>fleet-ctl.sh</code> 8 大指令表、GitHub Actions CI、故障速查表與 GPU 節點故障搬遷 SOP（<code>reset-local-pvc</code>）。</td>
+                </tr>
+                <tr>
+                  <td class="mono"><span class="cell-primary">doc/06-resource-tuning-and-monitoring.md</span></td>
+                  <td>團隊管理員 / 監控維運</td>
+                  <td>Part A：個別租戶（<code>tenants.csv</code> / <code>overrides/</code>）與團隊資源調校與 <code>prune</code>；Part B：Prometheus DCGM <code>honor_labels</code>、<code>promtool</code> 測試與 6 條告警 Runbook。</td>
+                </tr>
+                <tr>
+                  <td class="mono"><span class="cell-primary">doc/archive/*.md</span></td>
+                  <td>稽核追溯 / 歷史紀錄</td>
+                  <td>封存 Trivy CVE 完整審計報告、v3 叢集與三倉庫驗證報告、Blender→Isaac→MoveIt 2 E2E 報告與 v2.1 強化紀錄。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
           <h3 class="sub-title">v3.0.0 專案目錄結構</h3>
           <div class="code-card">
             <div class="code-head">
@@ -2221,11 +2598,35 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
     </main>
   </div>
 
+  <!-- Mobile Bottom Quick-Nav Bar (Visible in Mobile Mode only) -->
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="手機版快速導覽">
+    <a class="mbn-item active" href="#overview" data-mbn="overview">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      <span>拓撲</span>
+    </a>
+    <a class="mbn-item" href="#security" data-mbn="security">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span>安全</span>
+    </a>
+    <a class="mbn-item" href="#node-storage" data-mbn="node-storage">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/></svg>
+      <span>儲存</span>
+    </a>
+    <a class="mbn-item" href="#quickstart" data-mbn="quickstart">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg>
+      <span>部署</span>
+    </a>
+    <button id="mbnMenuBtn" class="mbn-item" type="button" aria-label="開啟完整章節目錄">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <span>目錄</span>
+    </button>
+  </nav>
+
   <!-- Global Command Palette Search Modal -->
   <div id="searchModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="全域手冊搜尋">
     <div class="modal-box">
       <div class="modal-input-row">
-        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、rdp-router、Trivy CVE、robot-local-path、零干擾 NetPol、db.sql、RMW 或參數..." />
+        <input id="modalSearchInput" class="modal-input" type="search" placeholder="搜尋章節、fleet-ctl、overrides、rdp-router、Trivy CVE、robot-local-path、NetPol 或參數..." />
         <button id="closeSearchBtn" class="btn" type="button">Esc</button>
       </div>
       <div id="modalResults" class="modal-results"></div>
@@ -2258,7 +2659,7 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       const savedTheme = localStorage.getItem('robot-infra-theme') || 'light';
       function applyTheme(theme) {
         htmlEl.setAttribute('data-theme', theme);
-        themeBtn.textContent = theme === 'dark' ? '淺色模式' : '深色模式';
+        themeBtn.textContent = theme === 'dark' ? '淺色' : '深色';
         localStorage.setItem('robot-infra-theme', theme);
       }
       applyTheme(savedTheme);
@@ -2266,12 +2667,53 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
         applyTheme(htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
       });
 
-      /* ---------------- Mobile Sidebar ---------------- */
+      /* ---------------- Desktop / Mobile View Mode Switcher ---------------- */
+      const VIEW_KEY = 'robot-infra-viewmode';
+      const viewDesktopBtn = document.getElementById('viewDesktopBtn');
+      const viewMobileBtn = document.getElementById('viewMobileBtn');
       const sidebar = document.getElementById('sidebar');
+      const sidebarBackdrop = document.getElementById('sidebarBackdrop');
       const mobileMenuBtn = document.getElementById('mobileMenuBtn');
-      mobileMenuBtn.addEventListener('click', () => sidebar.classList.toggle('open'));
+      const mbnMenuBtn = document.getElementById('mbnMenuBtn');
 
-      /* ---------------- Sidebar Nav + ScrollSpy ---------------- */
+      function closeSidebarDrawer() {
+        sidebar.classList.remove('open');
+        sidebarBackdrop.classList.remove('open');
+        sidebarBackdrop.setAttribute('aria-hidden', 'true');
+      }
+      function toggleSidebarDrawer() {
+        const willOpen = !sidebar.classList.contains('open');
+        sidebar.classList.toggle('open', willOpen);
+        sidebarBackdrop.classList.toggle('open', willOpen);
+        sidebarBackdrop.setAttribute('aria-hidden', String(!willOpen));
+      }
+
+      function applyViewMode(mode, persist) {
+        const normalized = mode === 'mobile' ? 'mobile' : 'desktop';
+        htmlEl.setAttribute('data-view', normalized);
+        viewDesktopBtn.classList.toggle('active', normalized === 'desktop');
+        viewMobileBtn.classList.toggle('active', normalized === 'mobile');
+        viewDesktopBtn.setAttribute('aria-pressed', String(normalized === 'desktop'));
+        viewMobileBtn.setAttribute('aria-pressed', String(normalized === 'mobile'));
+        closeSidebarDrawer();
+        if (persist) {
+          localStorage.setItem(VIEW_KEY, normalized);
+        }
+      }
+
+      const savedView = localStorage.getItem(VIEW_KEY);
+      const initialView = (savedView === 'mobile' || savedView === 'desktop')
+        ? savedView
+        : (window.matchMedia('(max-width: 860px)').matches ? 'mobile' : 'desktop');
+      applyViewMode(initialView, false);
+
+      viewDesktopBtn.addEventListener('click', () => applyViewMode('desktop', true));
+      viewMobileBtn.addEventListener('click', () => applyViewMode('mobile', true));
+      mobileMenuBtn.addEventListener('click', toggleSidebarDrawer);
+      if (mbnMenuBtn) mbnMenuBtn.addEventListener('click', toggleSidebarDrawer);
+      sidebarBackdrop.addEventListener('click', closeSidebarDrawer);
+
+      /* ---------------- Sidebar Nav + Mobile Bottom Nav + ScrollSpy ---------------- */
       const navList = document.getElementById('navList');
       navList.innerHTML = DATA.chapters.map((c, idx) => `
         <li>
@@ -2283,15 +2725,18 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
       `).join('');
 
       navList.addEventListener('click', (e) => {
-        if (e.target.closest('a')) sidebar.classList.remove('open');
+        if (e.target.closest('a')) closeSidebarDrawer();
       });
 
       const navLinks = Array.from(navList.querySelectorAll('.nav-link'));
+      const mbnLinks = Array.from(document.querySelectorAll('.mbn-item[data-mbn]'));
       const sections = DATA.chapters.map(c => document.getElementById(c.id)).filter(Boolean);
       const spy = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
           if (entry.isIntersecting) {
-            navLinks.forEach(a => a.classList.toggle('active', a.dataset.section === entry.target.id));
+            const id = entry.target.id;
+            navLinks.forEach(a => a.classList.toggle('active', a.dataset.section === id));
+            mbnLinks.forEach(a => a.classList.toggle('active', a.dataset.mbn === id));
           }
         });
       }, { rootMargin: '-20% 0px -65% 0px' });
@@ -2931,8 +3376,9 @@ export CUROBO_CACHE_DIR=/home/dev/.local/curobo_cache/curobo</pre>
           e.preventDefault();
           if (searchModal.classList.contains('open')) closeSearch();
           else openSearch();
-        } else if (e.key === 'Escape' && searchModal.classList.contains('open')) {
-          closeSearch();
+        } else if (e.key === 'Escape') {
+          if (searchModal.classList.contains('open')) closeSearch();
+          else if (sidebar.classList.contains('open')) closeSidebarDrawer();
         }
       });
     })();
