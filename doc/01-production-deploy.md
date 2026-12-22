@@ -107,4 +107,4 @@ for d in deploy/00-*; do
 done
 ```
 
-相關文件：[03-tenant-user-guide.md](03-tenant-user-guide.md) | [04-security-and-images.md](04-security-and-images.md) | [05-ops-and-troubleshooting.md](05-ops-and-troubleshooting.md)
+相關文件：[03-tenant-user-guide.md](03-tenant-user-guide.md) | [04-security-and-images.md](04-security-and-images.md) | [05-ops-and-troubleshooting.md](05-ops-and-troubleshooting.md) | [06-resource-tuning-and-monitoring.md](06-resource-tuning-and-monitoring.md)

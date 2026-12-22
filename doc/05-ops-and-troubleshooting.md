@@ -39,4 +39,4 @@
 | Remmina 輸入 `http://.../rdp` 或搜尋列直連失敗 | Remmina 搜尋列不支援 URL 與 `Load balance info` | 點左上角 **`+`** 新增設定檔（或匯入 `fleet-ctl.sh export-rdp-profiles` 產出的 `.remmina`），Server 填 `rdp.robot.internal`，`Load balance info` 填 `<user>` |
 | 租戶 `containers` 空間接近上限 | 舊映像或 build cache 累積 | 租戶內執行 `podman-prune-safe`；若長期需要更大空間，調整 `fleet/tenants.csv` 該使用者的 `containers_gi` |
 
-歷史驗證與修正紀錄請參閱 `doc/archive/`。
+歷史驗證與修正紀錄請參閱 `doc/archive/`。個別資源調整與監控告警詳見 [06-resource-tuning-and-monitoring.md](06-resource-tuning-and-monitoring.md)。

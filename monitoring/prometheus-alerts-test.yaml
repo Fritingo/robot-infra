@@ -1,0 +1,85 @@
+rule_files:
+  - prometheus-alerts.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'DCGM_FI_DEV_GPU_UTIL{namespace="robot-team-a", pod="alice-0", gpu="0", Hostname="gpu-node-01"}'
+        values: '2x1500'
+    alert_rule_test:
+      - eval_time: 24h35m
+        alertname: RobotTenantGpuLongTermIdle
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: robot-infra
+              category: gpu-utilization
+              namespace: robot-team-a
+              pod: alice-0
+              gpu: "0"
+              Hostname: gpu-node-01
+            exp_annotations:
+              summary: "Tenant GPU idle (<5% avg over 24h) in robot-team-a/alice-0"
+              description: "Pod alice-0 in namespace robot-team-a (node gpu-node-01, GPU 0) has averaged 2.0% GPU utilization over the past 24 hours. Review the Grafana GPU Fleet idle leaderboard and contact the tenant owner before manually releasing the GPU."
+
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="robot-team-a", persistentvolumeclaim="alice-home"}'
+        values: '90x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="robot-team-a", persistentvolumeclaim="alice-home"}'
+        values: '100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RobotTenantNasPvcUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: robot-infra
+              category: nas-pvc
+              namespace: robot-team-a
+              persistentvolumeclaim: alice-home
+            exp_annotations:
+              summary: "Tenant NAS PVC >85% full: robot-team-a/alice-home"
+              description: "Personal NAS PVC alice-home in namespace robot-team-a is at 90% capacity (threshold: 85%). Ask the developer to clean up build artifacts or move transient caches out of /home/dev, or increase `nas_gi` in fleet/tenants.csv."
+
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{namespace="robot-team-a", persistentvolumeclaim="alice-containers"}'
+        values: '92x30'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="robot-team-a", persistentvolumeclaim="alice-containers"}'
+        values: '100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: RobotTenantContainersPvcUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              component: robot-infra
+              category: containers-pvc
+              namespace: robot-team-a
+              persistentvolumeclaim: alice-containers
+            exp_annotations:
+              summary: "Tenant local containers PVC >85% full: robot-team-a/alice-containers"
+              description: "Local containers PVC alice-containers in namespace robot-team-a is at 92% capacity (threshold: 85%). Run `podman-prune-safe` inside the tenant pod to reclaim unused images/layers before /home/dev/.local/share/containers fills up."
+
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_last_terminated_reason{namespace="robot-team-a", pod="alice-0", container="workspace", reason="OOMKilled"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RobotTenantPodOOMKilled
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              component: robot-infra
+              category: pod-oom
+              namespace: robot-team-a
+              pod: alice-0
+              container: workspace
+              reason: OOMKilled
+            exp_annotations:
+              summary: "Tenant container OOMKilled: robot-team-a/alice-0 (workspace)"
+              description: "Container workspace in tenant pod alice-0 (namespace robot-team-a) last terminated with reason OOMKilled. Verify /dev/shm (4Gi Memory emptyDir), /run/user/1000 (1Gi Memory emptyDir), and tenant memory limit (`mem_lim` in fleet/tenants.csv)."

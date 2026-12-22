@@ -123,6 +123,7 @@ docker run -d --name robot-infra \
 - [Blender 4.5 LTS 與 Isaac Sim 6.2 指南](doc/03-tenant-user-guide.md)
 - [多租戶 Compose 指南與維運 Runbook](doc/03-tenant-user-guide.md)
 - [完整功能測試與驗證指南（v3.0 Docker、K8s Fleet 與 PVC 災難復原）](doc/05-ops-and-troubleshooting.md)
+- [個別資源調整與監控告警操作手冊（`tenants.csv` / `overrides` / Prometheus / Grafana Runbook）](doc/06-resource-tuning-and-monitoring.md)
 - [v3.0.0 實機驗證與三倉庫改進報告（`robot-infra` v3.0.0 / `robot-skill` v3.3.0 / `robot-curobo` v1.2.0）](doc/archive/v3-cluster-and-skill-verification-report.md)
 - [v3.0.0 Trivy CVE 安全稽核與漏洞修復報告（0 Fixable HIGH/CRITICAL、0 Secrets）](doc/archive/v3-cve-security-audit.md)
 - [歷史報告：v2.x 端對端真實 GPU 驗證報告](doc/archive/e2e-verification-report.md) · [v2.1 強化與修復紀錄](doc/archive/hardening-and-bugfixes-v2.1.md)

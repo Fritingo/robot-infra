@@ -15,6 +15,18 @@
 #   - kubelet / cAdvisor (kubelet_volume_stats_*, container_fs_usage_bytes)
 #   - kube-state-metrics (kube_node_labels, kube_pod_container_status_*, kube_pod_container_resource_limits)
 #   - node-exporter (node_filesystem_avail_bytes, node_filesystem_size_bytes, node_uname_info)
+#
+# Sample Prometheus scrape_configs snippet (IMPORTANT: honor_labels: true is required for DCGM Exporter
+# so that exported `namespace` and `pod` labels are not overwritten by the exporter's own labels):
+#   scrape_configs:
+#     - job_name: dcgm-exporter
+#       honor_labels: true
+#       kubernetes_sd_configs:
+#         - role: endpoints
+#       relabel_configs:
+#         - source_labels: [__meta_kubernetes_service_label_app]
+#           regex: nvidia-dcgm-exporter
+#           action: keep
 
 groups:
   - name: robot-infra-gpu-fleet
@@ -31,8 +43,8 @@ groups:
         annotations:
           summary: "Tenant GPU idle (<5% avg over 24h) in {{ $labels.namespace }}/{{ $labels.pod }}"
           description: >-
-            Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} (node {{ $labels.Hostname | default $labels.instance }},
-            GPU {{ $labels.gpu | default $labels.UUID }}) has averaged {{ printf "%.1f" $value }}% GPU utilization over the past 24 hours.
+            Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} (node {{ if $labels.Hostname }}{{ $labels.Hostname }}{{ else }}{{ $labels.instance }}{{ end }},
+            GPU {{ if $labels.gpu }}{{ $labels.gpu }}{{ else }}{{ $labels.UUID }}{{ end }}) has averaged {{ printf "%.1f" $value }}% GPU utilization over the past 24 hours.
             Review the Grafana GPU Fleet idle leaderboard and contact the tenant owner before manually releasing the GPU.
 
   - name: robot-infra-storage-watermarks
@@ -54,7 +66,7 @@ groups:
           summary: "Tenant NAS PVC >85% full: {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}"
           description: >-
             Personal NAS PVC {{ $labels.persistentvolumeclaim }} in namespace {{ $labels.namespace }} is at
-            {{ printf "%.1f" (mul $value 100) }}% capacity (threshold: 85%). Ask the developer to clean up build artifacts
+            {{ $value | humanizePercentage }} capacity (threshold: 85%). Ask the developer to clean up build artifacts
             or move transient caches out of /home/dev, or increase `nas_gi` in fleet/tenants.csv.
 
       - alert: RobotTenantContainersPvcUsageHigh
@@ -73,7 +85,7 @@ groups:
           summary: "Tenant local containers PVC >85% full: {{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}"
           description: >-
             Local containers PVC {{ $labels.persistentvolumeclaim }} in namespace {{ $labels.namespace }} is at
-            {{ printf "%.1f" (mul $value 100) }}% capacity (threshold: 85%). Run `podman-prune-safe` inside the tenant pod
+            {{ $value | humanizePercentage }} capacity (threshold: 85%). Run `podman-prune-safe` inside the tenant pod
             to reclaim unused images/layers before /home/dev/.local/share/containers fills up.
 
       - alert: RobotTenantEmptyDirUsageHigh
@@ -104,7 +116,7 @@ groups:
           summary: "Tenant local emptyDir/ephemeral storage >85% in {{ $labels.namespace }}/{{ $labels.pod }}"
           description: >-
             Tenant pod {{ $labels.pod }} in namespace {{ $labels.namespace }} is using
-            {{ printf "%.1f" (mul $value 100) }}% of its local emptyDir/ephemeral storage budget
+            {{ $value | humanizePercentage }} of its local emptyDir/ephemeral storage budget
             (default PVC mode: /home/dev/.cache 10Gi + /tmp 8Gi = 18Gi; adjust fallback to 78Gi if running in --containers-mode emptyDir).
             Clean transient caches under /home/dev/.cache or /tmp (or run `podman-prune-safe` in emptyDir mode) to avoid kubelet pod eviction.
 
@@ -136,7 +148,7 @@ groups:
           summary: "Dedicated GPU node {{ $labels.nodename }} {{ $labels.mountpoint }} disk >80% full"
           description: >-
             Dedicated GPU node {{ $labels.nodename }} (workload=robot-gpu) filesystem {{ $labels.mountpoint }}
-            is at {{ printf "%.1f" (mul $value 100) }}% usage (threshold: 80%). Up to 30 tenant local-path PVCs
+            is at {{ $value | humanizePercentage }} usage (threshold: 80%). Up to 30 tenant local-path PVCs
             (/var/lib/robot-local-path) and emptyDir volumes (/var/lib/kubelet) share local NVMe storage on this node;
             check high-usage tenant pods and run `podman-prune-safe` before kubelet DiskPressure eviction triggers.
 
