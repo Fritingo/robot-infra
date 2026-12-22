@@ -31,7 +31,7 @@
 | 倉庫 | 統一版本 | 映像 / Bundle 標籤 | 職責與整合路徑 |
 | :--- | :---: | :--- | :--- |
 | **`robot-infra`** | **v3.0.0** | `fritingo/robot-infra:v3.0.0`, `:minimal`, `:latest`（內網鏡像如 `registry.internal:5000/robot-infra/workspace:3.0.0`） | 100 租戶 Air-Gap Kubernetes GPU 桌面平台、固定帳號 `dev`（UID/GID `1000`）、B3 + NAS 七重掛載、雙零迴圈 Helm Charts（`robot-platform` + `robot-workspace` `3.0.0`） |
-| **`robot-skill`** | **v3.3.0** | 離線技能包 `fritingo/robot-skill:v3`, `:v3.3.0`, `:latest`（非 K8s Pod 映像） | Blender 4.5 + Isaac Sim 6.2 + ROS 2 Jazzy + MoveIt 2 技能包與預檢工具；於管理機解包一次放上團隊共享 ROX PVC 唯讀掛載於 **`/opt/robot-skills`** |
+| **`robot-skill`** | **v3.7.0** | 離線技能包 `fritingo/robot-skill:v3`, `:v3.7.0`, `:latest`（非 K8s Pod 映像） | Blender 4.5 + Isaac Sim 6.2 + ROS 2 Jazzy + MoveIt 2 技能包與預檢工具；於管理機解包一次放上團隊共享 ROX PVC 唯讀掛載於 **`/opt/robot-skills`** |
 | **`robot-curobo`** | **v1.2.0** | 離線技能包 `fritingo/robot-curobo:v1`, `:v1.2.0`, `:latest`；內層執行期映像 `robot-curobo:v2-jazzy` | 以 Rootless Podman（`mig-podman`）解耦執行 NVIDIA cuRobo v2；外層↔內層強制使用 FastDDS `127.0.0.1` UDPv4-only（`/etc/ros/fastdds-localhost.xml`），持久化 Warp/cuRobo JIT 快取建議導向 `/home/dev/.local/curobo_cache/{warp,curobo}` |
 
 > 整合細節與 B3 + NAS 快取取捨請參閱 [B3 + NAS 開發者使用規範](doc/03-tenant-user-guide.md) 與 [ROS 2 FastDDS 與 Rootless Docker 指南](doc/03-tenant-user-guide.md)。
@@ -48,7 +48,7 @@
      - **若採舊版 B3 暫存模式（`storage.containers.type: emptyDir` / `./scripts/render-fleet.sh --containers-mode emptyDir`），完全不需要 `local-path-provisioner`，也無須安裝 `infra/local-path-gpu/local-path-gpu-nodes.yaml`。**
    - **單一入口多租戶 RDP 路由（選配免 `websocat`）**：`registry.internal:5000/robot-infra/rdp-router:3.0.0`（Docker Hub：`fritingo/robot-infra:rdp-router-3.0.0`，見 [infra/rdp-router/README.md](infra/rdp-router/README.md)），僅開放單一 TCP `:3389`，依 Remmina `Load balance info` / `Cookie` / `tsv://` 分流至各租戶。
    - **選配內層 / 冒煙映像**：`robot-curobo:v2-jazzy`（cuRobo v2 執行期）、`library/ubuntu:24.04`（`SMOKE_GPU_IMAGE`）、`library/busybox:1.38-musl`（`SMOKE_COMPOSE_IMAGE`，與 Local-Path Helper 共用，免額外鏡像 `alpine`）、`library/ros:jazzy-ros-base`（`SMOKE_ROS_IMAGE` / cuRobo 基底）。
-2. **離線技能發佈包（非 K8s 執行期 Pod）**：`fritingo/robot-skill:v3.3.0` 與 `fritingo/robot-curobo:v1.2.0`（基於 `busybox:1.38-musl` 封裝 `.zip`），於管理機解包一次放上 `/opt/robot-skills` ROX PVC。
+2. **離線技能發佈包（非 K8s 執行期 Pod）**：`fritingo/robot-skill:v3.7.0` 與 `fritingo/robot-curobo:v1.2.0`（基於 `busybox:1.38-musl` 封裝 `.zip`），於管理機解包一次放上 `/opt/robot-skills` ROX PVC。
 3. **外網建置機 `FROM` 基底映像（K8s 不拉取）**：`node:22-slim`、`golang:1.26.12-bookworm`、`ubuntu:24.04`、`ros:jazzy-ros-base`、`busybox:1.38-musl`。
 4. **叢集既有基礎設施（不由本倉庫部署）**：`ingress-nginx`、CoreDNS、NVIDIA GPU Operator / `dcgm-exporter`、Prometheus / Grafana、既有 NAS NFS CSI（`nas-nfs`）。
 

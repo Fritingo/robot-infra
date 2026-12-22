@@ -28,7 +28,7 @@
 | **2. 本地 NVMe PVC 元件**（僅預設 PVC 模式需要） | `rancher/local-path-provisioner:v0.0.39` | `registry.internal:5000/rancher/local-path-provisioner:v0.0.39` | GPU 節點本地 NVMe 動態 PVC（`/var/lib/robot-local-path`） | `0 / 0` |
 | **2b. Helper / Smoke 基礎映像** | `busybox:1.38-musl` | `registry.internal:5000/library/busybox:1.38-musl` | `local-path-provisioner` setup/teardown helper 與 `SMOKE_COMPOSE_IMAGE` | `0 / 0` |
 | **3. 單一入口 RDP 閘道** | `fritingo/robot-infra:rdp-router-3.0.0`（視發布 tag） | `registry.internal:5000/robot-infra/rdp-router:3.0.0` | X.224 `Load balance info` 多租戶 RDP 代理（HA `replicas: 2`） | `0 / 0` |
-| **4. 選配離線 Skill Bundle** | `fritingo/robot-skill:v3`（`:v3.3.0`, `:latest`）<br>`fritingo/robot-curobo:v1`（`:v1.2.0`, `:latest`） | 依需求匯入內網 Registry | 離線 zip Skill 套件（`busybox:1.38-musl`）；cuRobo 實作容器則於租戶內以 `mig-podman` 建置 `localhost/robot-curobo:v2-jazzy` | `0 / 0` |
+| **4. 選配離線 Skill Bundle** | `fritingo/robot-skill:v3`（`:v3.7.0`, `:latest`）<br>`fritingo/robot-curobo:v1`（`:v1.2.0`, `:latest`） | 依需求匯入內網 Registry | 離線 zip Skill 套件（`busybox:1.38-musl`）；cuRobo 實作容器則於租戶內以 `mig-podman` 建置 `localhost/robot-curobo:v2-jazzy` | `0 / 0` |
 
 ### 掃描指令
 

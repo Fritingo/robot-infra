@@ -12,7 +12,7 @@ window.HANDBOOK_DATA = {
     blenderVersion: '4.5.17 LTS + mcp-for-blender',
     nodeVersion: '22 LTS (tar@8.1.10 shim)',
     isaacVersion: 'Isaac Sim 6.2 (Shared NAS ROX PVC)',
-    ecosystem: 'robot-infra v3.0.0 · robot-skill v3.3.0 · robot-curobo v1.2.0'
+    ecosystem: 'robot-infra v3.0.0 · robot-skill v3.7.0 · robot-curobo v1.2.0'
   },
 
   chapters: [
@@ -176,10 +176,10 @@ window.HANDBOOK_DATA = {
       'pod-blender': {
         id: 'pod-blender',
         title: 'Blender 4.5.17 + Isaac 6.2 + Skill',
-        subtitle: 'robot-skill v3.3.0 · robot-curobo v1.2.0',
+        subtitle: 'robot-skill v3.7.0 · robot-curobo v1.2.0',
         layer: '3D, Simulation & Ecosystem',
         port: ':9876 (MCP) · :8226 (Isaac API)',
-        desc: '整合三倉庫統一規範：團隊共享 ROX `/opt/robot-skills`（`robot-skill v3.3.0`）與 `/opt/isaac-assets`，內層 `mig-podman` 執行 `robot-curobo v1.2.0` 並將 Warp/cuRobo JIT 快取持久化於 NAS `/home/dev/.local/curobo_cache/`。',
+        desc: '整合三倉庫統一規範：團隊共享 ROX `/opt/robot-skills`（`robot-skill v3.7.0`）與 `/opt/isaac-assets`，內層 `mig-podman` 執行 `robot-curobo v1.2.0` 並將 Warp/cuRobo JIT 快取持久化於 NAS `/home/dev/.local/curobo_cache/`。',
         metrics: { cpu: 36, ram: 34, gpu: 62, cpuText: '2.9 / 8 cores', ramText: '8.2 / 24 GiB', gpuText: 'RTX/cuRobo 62%' },
         details: [
           'Isaac Sim `:ro` 掛載搭配 `ISAAC_CACHE_ROOT` 覆寫避開唯讀與 NAS IOPS 熱點',
@@ -488,7 +488,7 @@ done`
       summary: '`golang:1.26.12-bookworm` 零依賴靜態編譯至 `scratch`（UID `65532`、唯讀根檔案系統、0 RBAC）。'
     },
     {
-      image: 'robot-skill:v3.3.0 · robot-curobo:v1.2.0',
+      image: 'robot-skill:v3.7.0 · robot-curobo:v1.2.0',
       before: '0 C / 0 H',
       after: '0 C / 0 H',
       secrets: '0 → 0',
@@ -519,7 +519,7 @@ done`
 
   nfsStorageMatrix: [
     { mount: '1. /home/dev (個人 PVC)', nfsSafe: 'NAS NFS (永久 RW)', mode: 'RWO 40Gi · keepOnDelete', detail: '存放程式碼、Git、`docker-compose.yml`、Compose bind-mount 資料、`.ssh/host_keys` 與可選持久化 cuRobo/Warp JIT 快取（`/home/dev/.local/curobo_cache/`）。' },
-    { mount: '2. /opt/isaac-assets & /opt/robot-skills', nfsSafe: 'NAS NFS (團隊 ROX)', mode: 'ReadOnlyMany (100Gi / 10Gi)', detail: '全團隊共用 1 份唯讀資產與 `robot-skill v3.3.0`，省下 100 份重複空間（詳見 `doc/01-production-deploy.md` 靜態 PV 共用與 `/opt/isaac-sim` 掛載指引）。' },
+    { mount: '2. /opt/isaac-assets & /opt/robot-skills', nfsSafe: 'NAS NFS (團隊 ROX)', mode: 'ReadOnlyMany (100Gi / 10Gi)', detail: '全團隊共用 1 份唯讀資產與 `robot-skill v3.7.0`，省下 100 份重複空間（詳見 `doc/01-production-deploy.md` 靜態 PV 共用與 `/opt/isaac-sim` 掛載指引）。' },
     { mount: '3. /home/dev/.local/share/containers', nfsSafe: '禁止放 NAS！(GPU Local ext4)', mode: 'robot-local-path PVC (60Gi 預設) / emptyDir', detail: 'Podman 原生 `overlay` `graphroot`：預設由僅限 `workload=robot-gpu` 節點的 `robot-local-path` 建立本機 ext4 PVC（Pod 重建保留 `docker images`），可透過 `--containers-mode emptyDir` 退回無狀態 `emptyDir`。' },
     { mount: '4. /home/dev/.cache', nfsSafe: '改掛本機減壓 NAS', mode: 'Node 本機 emptyDir (10Gi)', detail: '吸收 VS Code、瀏覽器、pip、npm、Shader 零碎小檔，幫 NAS 降低 **60–80% IOPS 壓力**。' },
     { mount: '5. /tmp', nfsSafe: 'Node 本機暫存', mode: 'Node 本機 emptyDir (8Gi)', detail: '存放 X11 socket、編譯暫存與 Isaac Sim 本機暫存（`ISAAC_CACHE_ROOT`）。' },
@@ -615,9 +615,9 @@ xfreerdp3 /v:rdp.robot.internal /u:dev /p:changeme /load-balance-info:alice /cer
       badge: 'SHARED NAS ROX (1 COPY FOR 100 USERS)',
       gpu: 'ReadOnlyMany NAS NFS · 省下 100 倍空間',
       transport: '管理機離線解包上傳 · 5 Team NS 共用 · 選配 /opt/isaac-sim',
-      desc: '對應 `doc/01-production-deploy.md §4` 與 `doc/03-tenant-user-guide.md §5`：將 Isaac Sim 6.2 資產與離線技能發佈包（`robot-skill:v3.3.0` / `robot-curobo:v1.2.0`）一次上傳至 NAS 唯讀目錄，並可在 `fleet/teams.yaml` 啟用 `defaults.storage.isaacSim.enabled: true` 自動掛載 `/opt/isaac-sim`。',
+      desc: '對應 `doc/01-production-deploy.md §4` 與 `doc/03-tenant-user-guide.md §5`：將 Isaac Sim 6.2 資產與離線技能發佈包（`robot-skill:v3.7.0` / `robot-curobo:v1.2.0`）一次上傳至 NAS 唯讀目錄，並可在 `fleet/teams.yaml` 啟用 `defaults.storage.isaacSim.enabled: true` 自動掛載 `/opt/isaac-sim`。',
       command: `# 1. 於管理機自離線技能包取出 .zip（非 K8s 執行映像），校驗 SHA256 後解壓至 NAS /export/robot-skills
-cid=$(docker create registry.internal:5000/fritingo/robot-skill:v3.3.0)
+cid=$(docker create registry.internal:5000/fritingo/robot-skill:v3.7.0)
 docker cp "$cid:/bundle/." ./skills-bundle/ && docker rm "$cid"
 (cd skills-bundle && sha256sum -c SHA256SUMS && unzip -o robot-skill-v3-bundle.zip -d /mnt/nas/robot-skills)
 
@@ -746,7 +746,7 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
     },
     {
       cat: '2. 離線技能發佈包（非 K8s Pod）',
-      image: 'fritingo/robot-skill:v3.3.0 (:v3) · fritingo/robot-curobo:v1.2.0 (:v1)',
+      image: 'fritingo/robot-skill:v3.7.0 (:v3) · fritingo/robot-curobo:v1.2.0 (:v1)',
       source: 'robot-skill/Dockerfile.bundle · robot-curobo/Dockerfile.bundle (busybox:1.38-musl)',
       when: '管理機一次性解包上傳 NAS',
       role: '封裝 .zip + SHA256SUMS；於管理機 docker create && docker cp 解包一次放上 /opt/robot-skills ROX PVC（注意：非 cuRobo 執行期容器）。'
@@ -792,7 +792,7 @@ kubectl -n robot-team-a exec deploy/alice -- /usr/local/bin/tenant-gpu-status`,
 
   pvcMounts: [
     { name: '1. home-nas (<user>-home)', defaultOn: '個人 NAS PVC · 40Gi RWO · keep', mountPath: '/home/dev', access: 'Read-Write (持久)', purpose: '開發程式碼、Git、`docker-compose.yml`、Compose bind-mount 資料、`.ssh/host_keys` 與持久化 cuRobo JIT 快取。' },
-    { name: '2. isaac-assets-rox & robot-skills-rox', defaultOn: '團隊共用 NAS ROX · 100Gi / 10Gi', mountPath: '/opt/isaac-assets · /opt/robot-skills', access: 'Read-Only (共享)', purpose: '100 人唯讀共享 Isaac Sim 資產與 `robot-skill v3.3.0`（詳見 `doc/01-production-deploy.md` 靜態 PV 共用與 `/opt/isaac-sim` 設定）。' },
+    { name: '2. isaac-assets-rox & robot-skills-rox', defaultOn: '團隊共用 NAS ROX · 100Gi / 10Gi', mountPath: '/opt/isaac-assets · /opt/robot-skills', access: 'Read-Only (共享)', purpose: '100 人唯讀共享 Isaac Sim 資產與 `robot-skill v3.7.0`（詳見 `doc/01-production-deploy.md` 靜態 PV 共用與 `/opt/isaac-sim` 設定）。' },
     { name: '3. containers-storage (<user>-containers)', defaultOn: 'GPU Local-Path PVC · 60Gi RWO (可切 emptyDir)', mountPath: '/home/dev/.local/share/containers', access: 'Read-Write (本機 ext4 持久)', purpose: 'Rootless Podman 原生 `overlay` `graphroot`；Pod 重建免重拉 `docker images`，且 `allowedTopologies` 鎖死 `workload=robot-gpu` 節點。' },
     { name: '4. dev-cache', defaultOn: '節點本機 emptyDir · 10Gi', mountPath: '/home/dev/.cache', access: 'Read-Write (本機)', purpose: '承接瀏覽器、VS Code、pip、npm、Shader 零碎快取，大幅減輕 NAS IOPS 負載。' },
     { name: '5. tmp-dir', defaultOn: '節點本機 emptyDir · 8Gi', mountPath: '/tmp', access: 'Read-Write (本機)', purpose: 'X11 socket、暫存編譯與 `ISAAC_CACHE_ROOT` 暫存區。' },
@@ -913,7 +913,7 @@ avg_over_time(DCGM_FI_DEV_GPU_UTIL{namespace=~"robot-team-.*"}[24h]) < 5
     { metric: 'v3.0.0 實機 3-Gate 冒煙', value: 'PASS 48 / FAIL 0 / SKIP 0', note: 'RTX 4070 Ti SUPER (16 GB) + Driver 595.112.07 完整通過 Preflight 1–9 + Gate A/B/C' },
     { metric: 'Trivy v0.77.0 全映像 CVE 閘道', value: '0 Fixable C/H · 0 Secrets', note: '涵蓋 workspace:3.0.0、local-path-provisioner:v0.0.39、busybox:1.38-musl、rdp-router-3.0.0 與兩套技能包' },
     { metric: 'v3.0.0 自訂埠 + SHM + Air-Gap', value: 'PASS 35 / FAIL 0', note: '驗證 SSH_PORT=2225、ROS_FASTDDS_PROFILE=shm 與 robot-registries-conf TOML' },
-    { metric: 'robot-skill v3.3.0 整合驗證', value: '55/55 Tests · 0 Errors', note: 'validate_isaac_ros.py --strict 零警告；env_preflight.py 對齊 dev/B3/動態 XRDP TLS' },
+    { metric: 'robot-skill v3.7.0 整合驗證', value: '77/77 Tests · 0 Errors', note: 'validate_isaac_ros.py --strict 零警告；env_preflight.py 對齊 dev/B3/動態 XRDP TLS' },
     { metric: 'robot-curobo v1.2.0 實機實測', value: '11/11 Tests · 300.21ms JIT', note: 'Warp CUDA JIT (sm_89) 持久化寫入 /home/dev/.local/curobo_cache/warp；跨容器 FastDDS 收到 pong_v3' },
     { metric: 'Blender → Isaac → MoveIt 2 E2E', value: '3/3 Targets · 0/33 碰撞', note: '6-DOF 客製機械臂閉迴路追蹤誤差 ≤ 0.0162 rad (0.93°)，對比無規劃 7/21 碰撞' }
   ],
